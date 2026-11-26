@@ -19,7 +19,7 @@ export const devicesData: DeviceCategory = {
 	PC: [
 		{
 			name: "整机",
-			image: "/images/device/PC.jpg", // 路径: public/images/device/laptop.png
+			image: "/images/device/PC.png", // 路径: public/images/device/laptop.png
 			specs: "Core Ultra 7 270K Plus / RTX 5070 Ti / 32GB DDR5",
 			description: "自己 DIY 的机器. 好看, 好强.",
 			link: "",
@@ -40,7 +40,7 @@ export const devicesData: DeviceCategory = {
 		},
 		{
 			name: "主板: 七彩虹 CVN Z890M",
-			image: "/images/device/motherboard.webp",
+			image: "/images/device/motherboard.png",
 			specs: "MATX / 5 个 M.2 插槽",
 			description: "豪华供电, 豪华插槽, 但不到 999 价格.",
 			link: "https://www.colorful.cn/home/product?mid=84&id=89e7216a-0c8e-4988-bea3-175f9a915ea0",
@@ -51,6 +51,13 @@ export const devicesData: DeviceCategory = {
 			specs: "DDR5 / 6000MHz / CL30 / 2024红点奖",
 			description: "用笔记本条子换的, 约等于不要钱.",
 			link: "https://www.teamgroupinc.com/cn/product-detail/memory/T-CREATE/expert-u-dimm-ddr5-black/expert-u-dimm-ddr5-black-CTCED548G7200HC34ADC01/",
+		},
+		{
+			name: "硬盘: 三星 990 EVO Plus 4TB",
+			image: "/images/device/NVME.png",
+			specs: "NVMe / PCIe Gen4 / 4TB",
+			description: "高速低温, 幸运在涨价前拿下.",
+			link: "https://www.samsung.com.cn/memory-storage/nvme-ssd/990-evo-plus-4tb-nvme-pcie-gen-4-mz-v9s4t0bw/",
 		},
 		{
 			name: "散热: 酷冷至尊 Hyper 612 Apex",
@@ -81,22 +88,6 @@ export const devicesData: DeviceCategory = {
 			link: "https://www.jonsbo.com/products/ZA-360---zhengyefanye-.html",
 		},
 	],
-	笔记本电脑: [
-		// {
-		// 	name: "Thinkbook 16p gen4 (2023)",
-		// 	image: "/images/device/laptop.png", // 路径: public/images/device/laptop.png
-		// 	specs: "i9-13900H / 4060",
-		// 	description: "足够使用, 足够商务. 生产力工具必不可少.",
-		// 	link: "https://www.thinkpad.com/device/thinkbook16-2023-i9?preview=true",
-		// },
-		{
-			name: "MacBook Air M4 13inch (2024)",
-			image: "/images/device/mba.png",
-			specs: "Apple M4 / 8 + 256",
-			description: "足够轻便, 单核很强. 有win之后的最佳之选.",
-			link: "https://support.apple.com/zh-cn/122209",
-		},
-	],
 	显示器: [
 		{
 			name: "泰坦军团 P275MV PLUS",
@@ -113,7 +104,7 @@ export const devicesData: DeviceCategory = {
 			link: "https://mall.hisense.com/items/5947",
 		},
 	],
-	键鼠: [
+	外设: [
 		{
 			name: "塔塔次方 DP 104",
 			image: "/images/device/DP104.png",
@@ -145,19 +136,26 @@ export const devicesData: DeviceCategory = {
 			link: "https://rog.asus.com.cn/mice-mouse-pads/mice/ambidextrous/rog-harpe-ii-ace/",
 		},
 		{
-			name: "腹灵 OG98 机械键盘",
-			image: "/images/device/OG98.png",
-			specs: "3模 / 98键 / 冰薄荷轴 / 复古简约",
-			description: "前办公游戏主力, 目前退居二线.",
-			link: "https://www.flesports.com/index.php/product/og98r/",
+			name: "飞智黑武士 4 Pro",
+			image: "/images/device/Controller.png",
+			specs: "xbox / 1k回报率 / 多背键",
+			description: "除了FPS, 打游戏用手柄真舒服吧.",
+			link: "https://www.flydigi.com/index/good/index/goods_id/88?nav_id=1",
 		},
-		{
-			name: "Cherry K37 薄膜键盘",
-			image: "/images/device/Cherry.png",
-			specs: "薄膜 / 更安静 / 防水",
-			description: "安静(不完全)+耐用, 手感不差.",
-			link: "https://www.cherry.cn/kbgame-6412.html",
-		},
+		// {
+		// 	name: "腹灵 OG98 机械键盘",
+		// 	image: "/images/device/OG98.png",
+		// 	specs: "3模 / 98键 / 冰薄荷轴 / 复古简约",
+		// 	description: "前办公游戏主力, 目前退居二线.",
+		// 	link: "https://www.flesports.com/index.php/product/og98r/",
+		// },
+		// {
+		// 	name: "Cherry K37 薄膜键盘",
+		// 	image: "/images/device/Cherry.png",
+		// 	specs: "薄膜 / 更安静 / 防水",
+		// 	description: "安静(不完全)+耐用, 手感不差.",
+		// 	link: "https://www.cherry.cn/kbgame-6412.html",
+		// },
 		{
 			name: "漫步者 G5M Pro 鼠标",
 			image: "/images/device/Mouse.png",
@@ -168,19 +166,26 @@ export const devicesData: DeviceCategory = {
 	],
 	耳机: [
 		{
+			name: "Nicehck Rockies",
+			image: "/images/device/Nicehck-Rockies.png",
+			specs: "HiFi / 1DD+ 2BA +2EST",
+			description: "初烧即退烧, 好看好听.",
+			link: "https://www.nicehck.cn/store/rockies",
+		},
+		{
 			name: "松下 Technics EAH-A800",
 			image: "/images/device/Technics.png",
 			specs: "优秀降噪 / 超长续航 / 可有线连接",
 			description: "主要还挺好看.",
 			link: "https://technics-cn.cn/products/headphones/eah-a800.html",
 		},
-		{
-			name: "原道 OriG in 原点",
-			image: "/images/device/OriG.png",
-			specs: "入耳式 / 性价比",
-			description: "这个价格还说啥了, 降噪和通透模式都还不错.",
-			link: "https://item.jd.com/10185272057277.html?spmTag=YTAyNDAuYjAwMjQ5My5jMDAwMDQwMjcuMiUyM3NrdV9jYXJk",
-		},
+		// {
+		// 	name: "原道 OriG in 原点",
+		// 	image: "/images/device/OriG.png",
+		// 	specs: "入耳式 / 性价比",
+		// 	description: "这个价格还说啥了, 降噪和通透模式都还不错.",
+		// 	link: "https://item.jd.com/10185272057277.html?spmTag=YTAyNDAuYjAwMjQ5My5jMDAwMDQwMjcuMiUyM3NrdV9jYXJk",
+		// },
 		{
 			name: "AirPods 3",
 			image: "/images/device/AirPods.png",
@@ -189,32 +194,34 @@ export const devicesData: DeviceCategory = {
 			link: "https://support.apple.com/zh-cn/111863",
 		},
 	],
-	手柄: [
+	移动设备: [
+		// {
+		// 	name: "Thinkbook 16p gen4 (2023)",
+		// 	image: "/images/device/laptop.png", // 路径: public/images/device/laptop.png
+		// 	specs: "i9-13900H / 4060",
+		// 	description: "足够使用, 足够商务. 生产力工具必不可少.",
+		// 	link: "https://www.thinkpad.com/device/thinkbook16-2023-i9?preview=true",
+		// },
 		{
-			name: "飞智黑武士 4 Pro",
-			image: "/images/device/Controller.png",
-			specs: "xbox / 1k回报率",
-			description: "除了FPS, 打游戏真得用手柄真舒服吧.",
-			link: "https://www.flydigi.com/index/good/index/goods_id/88?nav_id=1",
+			name: "iPhone Air",
+			image: "/images/device/iPhone-Air.png",
+			specs: "A19 Pro / 小屏",
+			description: "手机不是砖头, 轻薄才是真理.",
+			link: "https://www.apple.com.cn/iphone-air/specs/",
 		},
-	],
-	平板: [
+		{
+			name: "MacBook Air M4 13inch (2024)",
+			image: "/images/device/mba.png",
+			specs: "Apple M4 / 8 + 256",
+			description: "足够轻便, 单核很强. 有win之后的最佳之选.",
+			link: "https://support.apple.com/zh-cn/122209",
+		},
 		{
 			name: "iPad Pro M4 11 inch (2024)",
 			image: "/images/device/iPad.png",
 			specs: "Pencil Pro / OLED",
 			description: "双层串联OLED确实很惊艳, 但主要还是记笔记.",
 			link: "https://support.apple.com/zh-cn/119892",
-		},
-	],
-	手机: [
-		{
-			name: "iPhone SE3",
-			image: "/images/device/iPhone.png",
-			specs: "A15 / 小屏",
-			description:
-				"有电脑就几乎完全不用手机, 够用就行. 手大, 但喜欢小屏.",
-			link: "https://support.apple.com/zh-cn/111866",
 		},
 	],
 	摄影: [
@@ -276,6 +283,13 @@ export const devicesData: DeviceCategory = {
 			specs: "GUNNIR / 12G VRAM",
 			description: "显卡涨价时代的超性价比产品, 4K 也能胜任.",
 			link: "https://www.gunnir.cn/home/product?id=dbbfe037-7bda-4c08-ade7-54a75f1a4d1e&modelid=d5512409-d36e-475e-8343-37a5301eb47f",
+		},
+		{
+			name: "iPhone SE3",
+			image: "/images/device/iPhone-se3.png",
+			specs: "A15 / 轻薄",
+			description: "有电脑就几乎完全不用手机, 够用就行, 轻薄为上.",
+			link: "https://support.apple.com/zh-cn/111866",
 		},
 	],
 	// 自行车: [
