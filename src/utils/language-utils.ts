@@ -15,7 +15,7 @@ export function toBcp47Lang(langCode?: string): string {
 		en: "en",
 		ja: "ja",
 	};
-	return exactMap[normalized.toLowerCase()] ?? normalized;
+	return exactMap[normalized.toLowerCase()] ?? "en";
 }
 
 /**
@@ -34,7 +34,7 @@ export function toI18nLang(langCode?: string): string {
 		ja: "ja",
 		ja_jp: "ja",
 	};
-	return exactMap[normalized.toLowerCase()] ?? normalized;
+	return exactMap[normalized.toLowerCase()] ?? "en";
 }
 
 /**

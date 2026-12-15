@@ -10,6 +10,7 @@
 | 正文排版必须随 `--reading-font-size` 相对缩放：引用块、标题、代码、KaTeX 公式都要等比变大 | `scripts/prove-it.mjs` Check 2（16px ↔ 22px 实测 + 刷新后 localStorage 持久化 + 重置） |
 | 搜索高亮、正文定位、打印/PDF、分享海报、章节链接、图片恢复必须真的能用 | `pnpm test`（`scripts/prove-it.mjs`）截图存于 `.prove-it-screenshots/`，必须人工看一遍 |
 | Astro 与 TypeScript 诊断必须干净 | `pnpm check`（`astro check`） |
+| Cloudflare Pages 部署从 `master` 构建到 `dist` | `pnpm i && pnpm build`；发布前 `pnpm test` 与 `pnpm build && pnpm run test:prove` |
 
 ## 约定
 

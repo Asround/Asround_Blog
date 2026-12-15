@@ -409,6 +409,8 @@ export const zh_CN: Translation = {
 	[Key.readingResumePrefix]: "上次阅读到：",
 	[Key.readingResumeAction]: "继续阅读",
 	[Key.readingResumeClose]: "关闭阅读进度提示",
+	[Key.article]: "文章",
+	[Key.series]: "系列",
 	[Key.seriesReading]: "专题阅读",
 	[Key.seriesReadingTitle]: "专题阅读 · {title}",
 	[Key.seriesCurrentReading]: "当前阅读",

@@ -411,6 +411,8 @@ export const zh_TW: Translation = {
 	[Key.readingResumePrefix]: "上次閱讀到：",
 	[Key.readingResumeAction]: "繼續閱讀",
 	[Key.readingResumeClose]: "關閉閱讀進度提示",
+	[Key.article]: "文章",
+	[Key.series]: "系列",
 	[Key.seriesReading]: "專題閱讀",
 	[Key.seriesReadingTitle]: "專題閱讀 · {title}",
 	[Key.seriesCurrentReading]: "目前閱讀",

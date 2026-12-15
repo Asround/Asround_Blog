@@ -24,7 +24,8 @@ const map: { [key: string]: Translation } = {
 
 export function getTranslation(lang: string): Translation {
 	const key = lang.trim().toLowerCase().replace(/-/g, "_");
-	return map[key] || defaultTranslation;
+	const language = key.split("_")[0];
+	return map[key] || map[language] || defaultTranslation;
 }
 
 export function i18n(key: I18nKey): string {

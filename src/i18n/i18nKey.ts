@@ -399,6 +399,8 @@ enum I18nKey {
 	readingResumePrefix = "readingResumePrefix",
 	readingResumeAction = "readingResumeAction",
 	readingResumeClose = "readingResumeClose",
+	article = "article",
+	series = "series",
 	seriesReading = "seriesReading",
 	seriesReadingTitle = "seriesReadingTitle",
 	seriesCurrentReading = "seriesCurrentReading",

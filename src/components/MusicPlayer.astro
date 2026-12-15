@@ -586,6 +586,8 @@ const musicI18n = {
 		let loadWatchdog = 0;
 		let volumeRaf = 0;
 		let lastVolumeX = 0;
+		let playlistController: AbortController | undefined;
+		let playlistTimer = 0;
 
 		/* ---------------- helpers ---------------- */
 
@@ -937,16 +939,17 @@ const musicI18n = {
 				const song = item as Record<string, unknown>;
 				const url = typeof song.url === "string" ? song.url.trim() : "";
 				const validUrl = allowRelative
-					? /^(https?:|data:|\/)/i.test(url)
+					? /^(https?:|data:|\/|\.\.?\/)/i.test(url)
 					: /^(https?:|data:)/i.test(url);
 				if (!validUrl) continue;
 				let duration = Number(song.duration ?? 0);
 				if (!Number.isFinite(duration) || duration < 0) duration = 0;
 				if (duration > 10000) duration = Math.floor(duration / 1000);
+				const normalizedUrl = allowRelative && /^\.\.?\//.test(url) ? new URL(url, document.baseURI).href : url;
 				const title = String(song.name || song.title || t.unknownSong || "Unknown Song");
 				const artist = String(song.artist || song.author || t.unknownArtist || "Unknown Artist");
 				const cover = typeof song.pic === "string" ? song.pic : typeof song.cover === "string" ? song.cover : "";
-				tracks.push({ title, artist, cover, url, duration });
+				tracks.push({ title, artist, cover, url: normalizedUrl, duration });
 			}
 			return tracks;
 		};
@@ -962,6 +965,8 @@ const musicI18n = {
 		const applyLocalPlaylist = (fromFallback = false): void => {
 			setLoading(false);
 			if (localTracks.length > 0) {
+				playBtn.disabled = false;
+				miniCover.disabled = false;
 				state.playlist = localTracks;
 				state.failures = 0;
 				renderPlaylist();
@@ -973,6 +978,8 @@ const musicI18n = {
 			}
 			state.playlist = [];
 			state.requested = sourceMode === "local";
+			playBtn.disabled = true;
+			miniCover.disabled = true;
 			const emptyTitle = t.localEmpty || "No local tracks";
 			const localModeLabel = t.localMode || "Local playback mode";
 			renderPlaylistEmpty(emptyTitle);
@@ -985,7 +992,7 @@ const musicI18n = {
 		};
 
 		const fetchPlaylist = async (): Promise<void> => {
-			if (sourceMode === "local" || localTracks.length > 0) {
+			if (sourceMode === "local") {
 				state.requested = true;
 				applyLocalPlaylist(false);
 				return;
@@ -1003,13 +1010,16 @@ const musicI18n = {
 				.replace(":r", String(Date.now()));
 
 			const controller = new AbortController();
-			const timer = window.setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+			playlistController = controller;
+			playlistTimer = window.setTimeout(() => controller.abort(), API_TIMEOUT_MS);
 
 			try {
 				const response = await fetch(apiUrl, { signal: controller.signal, credentials: "omit" });
 				if (!response.ok) throw new Error(`meting ${response.status}`);
 				const list = normalize(await response.json());
 				if (!list.length) throw new Error("empty playlist");
+				playBtn.disabled = false;
+				miniCover.disabled = false;
 				state.playlist = list;
 				state.failures = 0;
 				renderPlaylist();
@@ -1029,7 +1039,9 @@ const musicI18n = {
 				artistEl.textContent = t.clickCoverRetry || "Click cover to retry";
 				showToast(t.apiRequestFailed || "Music API request failed");
 			} finally {
-				window.clearTimeout(timer);
+				window.clearTimeout(playlistTimer);
+				playlistTimer = 0;
+				if (playlistController === controller) playlistController = undefined;
 			}
 		};
 
@@ -1236,6 +1248,21 @@ const musicI18n = {
 
 		document.addEventListener("pointerdown", resumeOnInteraction, true);
 		document.addEventListener("keydown", resumeOnInteraction, true);
+		const cleanup = (): void => {
+			playlistController?.abort();
+			window.clearTimeout(playlistTimer);
+			window.clearTimeout(toastTimer);
+			window.clearTimeout(recoveryTimer);
+			window.clearTimeout(loadWatchdog);
+			if (volumeRaf) cancelAnimationFrame(volumeRaf);
+			document.removeEventListener("pointerdown", resumeOnInteraction, true);
+			document.removeEventListener("keydown", resumeOnInteraction, true);
+			removalObserver.disconnect();
+		};
+		const removalObserver = new MutationObserver(() => {
+			if (!root.isConnected) cleanup();
+		});
+		removalObserver.observe(document.documentElement, { childList: true, subtree: true });
 
 		/* ---------------- init ---------------- */
 

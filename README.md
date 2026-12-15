@@ -16,11 +16,14 @@
 ## 本地开发与验证
 
 ```bash
-pnpm install
-pnpm dev          # 启动开发服务器
-pnpm check        # Astro & TypeScript 诊断
-pnpm check:fonts  # 字体护栏检查
-pnpm build        # 构建静态站点并生成 Pagefind 搜索索引
-pnpm test         # 运行字体护栏 + prove-it 真浏览器端到端验收
-pnpm preview      # 本地预览生产构建产物
+pnpm i
+pnpm dev
+pnpm check
+pnpm run check:content
+pnpm run test:node
+pnpm test
+pnpm build && pnpm run test:prove
+pnpm preview
 ```
+
+`pnpm test` 运行离线内容、Node、字体和 SEO 检查；`pnpm build && pnpm run test:prove` 用生产构建执行真实浏览器验收。部署使用 Cloudflare Pages Git 集成：`master` 分支，构建命令 `pnpm i && pnpm build`，输出目录 `dist`。

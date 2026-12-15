@@ -425,6 +425,8 @@ export const ja: Translation = {
 	[Key.readingResumePrefix]: "前回の続き：",
 	[Key.readingResumeAction]: "続きを読む",
 	[Key.readingResumeClose]: "読書位置の通知を閉じる",
+	[Key.article]: "記事",
+	[Key.series]: "シリーズ",
 	[Key.seriesReading]: "シリーズ記事",
 	[Key.seriesReadingTitle]: "シリーズ · {title}",
 	[Key.seriesCurrentReading]: "閲覧中",

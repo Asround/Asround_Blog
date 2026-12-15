@@ -90,6 +90,18 @@ export function mountGiscus(
 
 	const onFrameLoad = () => {
 		themeResent = false;
+		if (disposed || !widget?.iframeRef || widget.iframeRef !== themedFrame) return;
+		// A navigation starts a new giscus handshake. Keep the existing iframe in
+		// place so an unsent editor draft survives, but don't treat stale readiness
+		// as proof that the reloaded session has recovered.
+		if (dataReady) {
+			dataReady = false;
+			clearTimeout(timer);
+			timer = setTimeout(() => {
+				if (!disposed && widget?.iframeRef === themedFrame && !dataReady) emit("slow");
+			}, 6000);
+			emit("loading");
+		}
 		syncColorScheme();
 	};
 

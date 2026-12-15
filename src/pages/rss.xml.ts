@@ -42,6 +42,6 @@ export async function GET(context: APIContext) {
 		description: site.subtitle || site.description,
 		site: context.site,
 		items,
-		customData: `<language>${toBcp47Lang(site.lang)}</language>`,
+		customData: `<language>${toBcp47Lang(site.lang).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;")}</language>`,
 	});
 }

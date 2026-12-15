@@ -422,6 +422,8 @@ export const en: Translation = {
 	[Key.readingResumePrefix]: "Last read: ",
 	[Key.readingResumeAction]: "Resume",
 	[Key.readingResumeClose]: "Dismiss reading progress notice",
+	[Key.article]: "Article",
+	[Key.series]: "Series",
 	[Key.seriesReading]: "Series",
 	[Key.seriesReadingTitle]: "Series · {title}",
 	[Key.seriesCurrentReading]: "Current",
