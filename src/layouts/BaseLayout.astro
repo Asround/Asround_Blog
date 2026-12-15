@@ -13,6 +13,7 @@ import Header from "../components/Header.astro";
 import MusicPlayer from "../components/MusicPlayer.astro";
 import SearchModal from "../components/SearchModal.astro";
 import { site } from "../config";
+import { toBcp47Lang } from "../utils/language-utils";
 
 interface Props {
 	title?: string;
@@ -39,7 +40,7 @@ const canonicalURL = new URL(canonicalPath ?? Astro.url.pathname, site.url).href
 ---
 
 <!doctype html>
-<html lang={site.lang} class="dark">
+<html lang={toBcp47Lang(site.lang)} class="dark">
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />

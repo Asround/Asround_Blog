@@ -5,6 +5,7 @@ import avatarImg from "../assets/images/malenia.webp";
 import { categoryLabel, license, profile, site } from "../config";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { formatDateCN } from "../utils/date-utils";
+import { toBcp47Lang } from "../utils/language-utils";
 import {
 	estimateReadingStats,
 	getCommentTerm,
@@ -119,7 +120,7 @@ const jsonLd = {
 		url: site.url,
 	},
 	datePublished: entry.data.published.toISOString().split("T")[0],
-	inLanguage: site.lang.replace("_", "-"),
+	inLanguage: toBcp47Lang(site.lang),
 	image: ogImageUrl,
 };
 

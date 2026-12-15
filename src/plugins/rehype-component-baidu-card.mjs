@@ -28,7 +28,7 @@ export function BaiduCardComponent(properties, children) {
 				h("span", { class: "bd-code-value" }, code),
 				h("button", { type: "button", class: "bd-copy", "data-baidu-code": code, "aria-label": "复制提取码", "aria-live": "polite" }, "复制"),
 			])] : []),
-			h("a", { class: "bd-open no-styling", href: url.href, target: "_blank", rel: "noopener noreferrer", "data-swup-ignore": true }, [
+			h("a", { class: "bd-open no-styling", href: url.href, target: "_blank", rel: "noopener noreferrer" }, [
 				"打开百度网盘", h("span", { "aria-hidden": "true" }, "↗"),
 			]),
 		]),

@@ -20,6 +20,7 @@ interface FontOptions {
 export const prerender = true;
 
 export const getStaticPaths: GetStaticPaths = async () => {
+	if (!site.generateOgImages) return [];
 	const allPosts = await getCollection("posts");
 	const publishedPosts = allPosts.filter((post) => !post.data.draft);
 

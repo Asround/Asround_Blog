@@ -1,6 +1,6 @@
 import type { CollectionEntry } from "astro:content";
 import { permalinkConfig } from "../config";
-import { removeFileExtension } from "./url-utils";
+import { removeFileExtension } from "./posts";
 
 // 文章 ID 映射缓存（用于存储按时间排序后的文章序号）
 let postIdMap: Map<string, number> | null = null;

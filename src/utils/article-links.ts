@@ -3,7 +3,7 @@ export function updateChapterUrl(id: string): void {
 	const url = new URL(location.href);
 	url.hash = id;
 	const state = history.state;
-	history.replaceState(state?.source === "swup" ? { ...state, url: url.pathname + url.search + url.hash } : state, "", url);
+	history.replaceState(state, "", url);
 }
 
 export function chapterUrl(id: string): string {

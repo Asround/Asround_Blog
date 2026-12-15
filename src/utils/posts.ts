@@ -38,11 +38,7 @@ export function getPostUrl(post: Pick<PostEntry, "id" | "data">): string {
 	return `/posts/${removeFileExtension(post.id)}/`;
 }
 
-export function getCommentTerm(canonicalPath: string, commentId?: string): string {
-	if (commentId?.trim()) return commentId.trim();
-	const clean = decodeURIComponent(canonicalPath.split(/[?#]/, 1)[0]).replace(/^\/+|\/+$/g, "");
-	return clean ? `/${clean}/` : "/";
-}
+export { getCommentTerm } from "./comment-utils";
 
 export function estimateReadingStats(body = ""): { words: number; minutes: number } {
 	const stripped = body

@@ -1,4 +1,4 @@
-import { siteConfig } from "../config";
+import { site } from "../config";
 import type I18nKey from "./i18nKey";
 import { en } from "./languages/en";
 import { ja } from "./languages/ja";
@@ -23,10 +23,11 @@ const map: { [key: string]: Translation } = {
 };
 
 export function getTranslation(lang: string): Translation {
-	return map[lang.toLowerCase()] || defaultTranslation;
+	const key = lang.trim().toLowerCase().replace(/-/g, "_");
+	return map[key] || defaultTranslation;
 }
 
 export function i18n(key: I18nKey): string {
-	const lang = siteConfig.lang || "en";
+	const lang = site.lang || "en";
 	return getTranslation(lang)[key];
 }

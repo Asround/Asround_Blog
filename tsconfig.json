@@ -11,7 +11,9 @@
 			"@/*": ["src/*"],
 			"@components/*": ["src/components/*"],
 			"@layouts/*": ["src/layouts/*"],
-			"@utils/*": ["src/utils/*"]
+			"@utils/*": ["src/utils/*"],
+			"@i18n/*": ["src/i18n/*"],
+			"@constants/*": ["src/constants/*"]
 		}
 	}
 }

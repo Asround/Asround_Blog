@@ -2,6 +2,7 @@ import { getImage } from "astro:assets";
 import type { APIContext, ImageMetadata } from "astro";
 import { site } from "../config";
 import { escapeXML, renderFeedContent, xmlCDATA } from "../utils/feed-utils";
+import { toBcp47Lang } from "../utils/language-utils";
 import { getFeedPosts, getPostUrl } from "../utils/posts";
 
 const imagesGlob = {
@@ -19,7 +20,7 @@ export async function GET(context: APIContext) {
 	const posts = await getFeedPosts();
 
 	let atomFeed = `<?xml version="1.0" encoding="utf-8"?>
-<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="${escapeXML(site.lang)}">
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="${escapeXML(toBcp47Lang(site.lang))}">
   <title>${escapeXML(site.title)}</title>
   <subtitle>${escapeXML(site.subtitle || site.description)}</subtitle>
   <link href="${escapeXML(context.site)}" rel="alternate" type="text/html"/>

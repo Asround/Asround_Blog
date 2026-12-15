@@ -4,6 +4,7 @@ import rss from "@astrojs/rss";
 import type { APIContext, ImageMetadata } from "astro";
 import { site } from "../config";
 import { renderFeedContent } from "../utils/feed-utils";
+import { toBcp47Lang } from "../utils/language-utils";
 import { getFeedPosts, getPostUrl } from "../utils/posts";
 
 const imagesGlob = {
@@ -41,6 +42,6 @@ export async function GET(context: APIContext) {
 		description: site.subtitle || site.description,
 		site: context.site,
 		items,
-		customData: `<language>${site.lang}</language>`,
+		customData: `<language>${toBcp47Lang(site.lang)}</language>`,
 	});
 }

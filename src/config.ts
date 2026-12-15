@@ -1,16 +1,72 @@
-// 站点配置 — 完全对应原博客 Asround_blog 的真实配置与文案，无新增虚构内容。
+// 站点配置 — 保留 style_black 扁平结构，合入多语言、字体压缩、加密/阅读/本地音乐与 permalink 配置。
+import { toBcp47Lang } from "./utils/language-utils";
 
 export const PAGE_SIZE = 8;
+
+// 站点语言（兼容 i18n 目录键名：'zh_CN' | 'zh_TW' | 'en' | 'ja'）
+export const SITE_LANG = "zh_CN";
+
+export const font = {
+	asciiFont: {
+		fontFamily: "TikTokSans-VariableFont_opsz,slnt,wdth,wght",
+		fontWeight: "400",
+		localFonts: ["TikTokSans-VariableFont_opsz,slnt,wdth,wght.ttf"],
+		enableCompress: true,
+	},
+	cjkFont: {
+		fontFamily: "方正黑体-简体",
+		fontWeight: "500",
+		localFonts: ["方正黑体-简体.TTF"],
+		enableCompress: true,
+	},
+};
 
 export const site = {
 	title: "Asround",
 	subtitle: "桂香尘处减，练影月前空。",
 	description: "桂香尘处减，练影月前空。",
 	url: "https://asround-blog.pages.dev/",
-	lang: "zh-CN",
+	lang: toBcp47Lang(SITE_LANG),
 	startDate: "2026-02-08",
 	author: "Asround",
 	logoDark: "/assets/home/default-logo-dark.svg",
+	generateOgImages: true,
+	font: {
+		asciiFont: {
+			fontFamily: "TikTokSans-VariableFont_opsz,slnt,wdth,wght",
+			fontWeight: "400",
+			localFonts: ["TikTokSans-VariableFont_opsz,slnt,wdth,wght.ttf"],
+			enableCompress: true,
+		},
+		cjkFont: {
+			fontFamily: "方正黑体-简体",
+			fontWeight: "500",
+			localFonts: ["方正黑体-简体.TTF"],
+			enableCompress: true,
+		},
+	},
+};
+
+// 兼容原仓库 i18n 与工具函数的导入名
+export const siteConfig = site;
+
+export const permalinkConfig = {
+	enable: false,
+	format: "%postname%",
+};
+
+export const toc = {
+	enable: true,
+	depth: 6,
+	defaultExpandedDepth: 3,
+};
+
+export const reading = {
+	enable: true,
+	defaultFontSize: 16,
+	minFontSize: 14,
+	maxFontSize: 22,
+	step: 1,
 };
 
 export const banner = {
@@ -133,10 +189,20 @@ export const giscus = {
 	lang: "zh-CN",
 };
 
+export interface LocalMusicTrack {
+	title: string;
+	artist: string;
+	url: string;
+	cover?: string;
+	lrc?: string;
+}
+
 export const musicPlayer = {
 	enable: true,
+	mode: "meting" as "meting" | "local",
 	metingApi: "https://api.injahow.cn/meting/?server=:server&type=:type&id=:id&r=:r",
 	id: "17742058095",
 	server: "netease",
 	type: "playlist",
+	localPlaylist: [] as LocalMusicTrack[],
 };
