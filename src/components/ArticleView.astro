@@ -6,7 +6,7 @@ import { license, profile, site } from "../config";
 import I18nKey from "../i18n/i18nKey";
 import { i18n, i18nFormat, translateCategoryLabel as categoryLabel } from "../i18n/translation";
 import BaseLayout from "../layouts/BaseLayout.astro";
-import { formatDateCN } from "../utils/date-utils";
+import { formatDateCN, formatDateI18n } from "../utils/date-utils";
 import { toBcp47Lang } from "../utils/language-utils";
 import {
 	estimateReadingStats,
@@ -110,6 +110,8 @@ const postLicenseName = entry.data.licenseName || license.name;
 const postLicenseUrl = entry.data.licenseUrl || license.url;
 const canonicalUrl = new URL(canonicalPath, site.url).href;
 const ogImageUrl = new URL(`/og/${removeFileExtension(entry.id)}.png`, site.url).href;
+const lastModifiedDate = entry.data.updated ?? entry.data.published;
+const lastModifiedLabel = formatDateI18n(lastModifiedDate);
 
 // BlogPosting JSON-LD (matching original repo structure)
 const jsonLd = {
@@ -403,6 +405,33 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 								</div>
 							)
 						}
+
+						<aside
+							class="article-outdated-notice no-print"
+							data-outdated-notice
+							role="note"
+							aria-label={i18n(I18nKey.outdatedNoticeTitle)}
+							data-pagefind-ignore="all"
+						>
+							<svg
+								class="outdated-notice-icon"
+								width="15"
+								height="15"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.9"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<circle cx="12" cy="12" r="9" />
+								<path d="M12 7v5l3 2" />
+							</svg>
+							<p class="outdated-notice-text">
+								{i18nFormat(I18nKey.outdatedNoticeBody, { date: lastModifiedLabel })}
+							</p>
+						</aside>
 
 						<div class="ah-prose" id="article-prose" data-fancybox-article="prose">
 							{
@@ -1722,6 +1751,31 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 	.reading-resume-close:hover {
 		background: var(--hover);
 		color: var(--foreground);
+	}
+
+	/* ---------- Outdated notice banner (Decision 19: shown on every post) ---------- */
+	.article-outdated-notice {
+		display: flex;
+		align-items: flex-start;
+		gap: 10px;
+		margin-bottom: 24px;
+		padding: 11px 15px;
+		border: 1px solid var(--border);
+		border-left: 2px solid var(--primary);
+		border-radius: 8px;
+		background: var(--card);
+		font-size: 13px;
+		line-height: 1.6;
+		color: var(--fg-muted);
+	}
+	.outdated-notice-icon {
+		flex-shrink: 0;
+		margin-top: 3px;
+		color: var(--primary);
+	}
+	.outdated-notice-text {
+		margin: 0;
+		min-width: 0;
 	}
 
 	/* ---------- Mobile / compact TOC ---------- */
