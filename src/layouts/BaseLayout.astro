@@ -12,6 +12,9 @@ import Header from "../components/Header.astro";
 import MusicPlayer from "../components/MusicPlayer.astro";
 import SearchModal from "../components/SearchModal.astro";
 import { site } from "../config";
+import I18nKey from "../i18n/i18nKey";
+import { i18n } from "../i18n/translation";
+import type { ClientI18nDict } from "../utils/client-i18n";
 import { toBcp47Lang } from "../utils/language-utils";
 
 interface Props {
@@ -36,6 +39,31 @@ const {
 
 const fullTitle = title ? `${title} - ${site.title}` : `${site.title} - ${site.subtitle}`;
 const canonicalURL = new URL(canonicalPath ?? Astro.url.pathname, site.url).href;
+const clientI18n: ClientI18nDict = {
+	copySuccessTick: i18n(I18nKey.copySuccessTick),
+	baiduCopyLabel: i18n(I18nKey.baiduCopyLabel),
+	copySectionLink: i18n(I18nKey.copySectionLink),
+	copySectionSuccess: i18n(I18nKey.copySectionSuccess),
+	copySectionFail: i18n(I18nKey.copySectionFail),
+	printImagesNotReady: i18n(I18nKey.printImagesNotReady),
+	codeCollapseToggle: i18n(I18nKey.codeCollapseToggle),
+	codeCopyLabel: i18n(I18nKey.codeCopyLabel),
+	codeCopiedLabel: i18n(I18nKey.codeCopiedLabel),
+	imageLoadFailed: i18n(I18nKey.imageLoadFailed),
+	imageRetry: i18n(I18nKey.imageRetry),
+	imageViewOriginal: i18n(I18nKey.imageViewOriginal),
+	imageRetrying: i18n(I18nKey.imageRetrying),
+	imageLoadTimeout: i18n(I18nKey.imageLoadTimeout),
+	mermaidRendering: i18n(I18nKey.mermaidRendering),
+	mermaidRenderFailed: i18n(I18nKey.mermaidRenderFailed),
+	mermaidLoadFailed: i18n(I18nKey.mermaidLoadFailed),
+	inArticleSearchAria: i18n(I18nKey.inArticleSearchAria),
+	inArticleNoMatch: i18n(I18nKey.inArticleNoMatch),
+	inArticlePrevMatch: i18n(I18nKey.inArticlePrevMatch),
+	inArticleNextMatch: i18n(I18nKey.inArticleNextMatch),
+	inArticleClose: i18n(I18nKey.inArticleClose),
+	inArticleCloseAria: i18n(I18nKey.inArticleCloseAria),
+};
 ---
 
 <!doctype html>
@@ -90,7 +118,13 @@ const canonicalURL = new URL(canonicalPath ?? Astro.url.pathname, site.url).href
 		<slot name="head" />
 	</head>
 	<body>
-		<a href="#main-content" class="skip-to-content no-print">跳到正文</a>
+		<script
+			id="ah-i18n"
+			type="application/json"
+			data-pagefind-ignore="all"
+			set:html={JSON.stringify(clientI18n)}
+		/>
+		<a href="#main-content" class="skip-to-content no-print">{i18n(I18nKey.skipToContent)}</a>
 		<div class="ah-frame">
 			<div class="ah-sheet">
 				<Header
@@ -119,6 +153,7 @@ const canonicalURL = new URL(canonicalPath ?? Astro.url.pathname, site.url).href
 			import "../scripts/article-print";
 			import "../scripts/article-links";
 			import "../scripts/image-recovery";
+			import { getClientI18n } from "../utils/client-i18n";
 
 			/* ---------- Copy button for Baidu Netdisk extraction codes ---------- */
 			// Delegated on <html>, so it keeps working after every ClientRouter swap
@@ -132,12 +167,13 @@ const canonicalURL = new URL(canonicalPath ?? Astro.url.pathname, site.url).href
 					if (!target) return;
 					const code = target.getAttribute("data-baidu-code") || "";
 					if (!code) return;
+					const t = getClientI18n();
 					try {
 						await navigator.clipboard.writeText(code);
 						const prev = target.textContent;
-						target.textContent = "已复制 ✓";
+						target.textContent = t.copySuccessTick;
 						setTimeout(() => {
-							target.textContent = prev || "复制";
+							target.textContent = prev || t.baiduCopyLabel;
 						}, 1600);
 					} catch {
 						// ignore

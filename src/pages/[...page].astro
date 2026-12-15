@@ -2,7 +2,9 @@
 import type { GetStaticPaths, Page } from "astro";
 import { Image } from "astro:assets";
 import SideBar from "../components/SideBar.astro";
-import { PAGE_SIZE, banner, categoryLabel } from "../config";
+import { PAGE_SIZE, banner } from "../config";
+import I18nKey from "../i18n/i18nKey";
+import { i18n, i18nFormat, translateCategoryLabel as categoryLabel } from "../i18n/translation";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { formatDateCN } from "../utils/date-utils";
 import {
@@ -37,7 +39,7 @@ const pageNumbers = Array.from({ length: totalPages }, (_, index) => index + 1);
 ---
 
 <BaseLayout
-	title={page.currentPage > 1 ? `第 ${page.currentPage} 页` : undefined}
+	title={page.currentPage > 1 ? i18nFormat(I18nKey.pageNumber, { page: page.currentPage }) : undefined}
 	canonicalPath={Astro.url.pathname}
 	showLayoutToggle={true}
 	pagefindIgnore={true}
@@ -55,7 +57,7 @@ const pageNumbers = Array.from({ length: totalPages }, (_, index) => index + 1);
 					{
 						page.currentPage > 1 && (
 							<span class="hero-page-badge font-mono">
-								第 {page.currentPage} / {page.lastPage} 页
+								{i18nFormat(I18nKey.pageOfTotal, { current: page.currentPage, total: page.lastPage })}
 							</span>
 						)
 					}
@@ -73,7 +75,7 @@ const pageNumbers = Array.from({ length: totalPages }, (_, index) => index + 1);
 							<source media="(min-width: 768px)" srcset={src} />
 							<img
 								src={src}
-								alt={`${banner.title} 横幅 ${index + 1}`}
+								alt={i18nFormat(I18nKey.bannerAlt, { title: banner.title, index: index + 1 })}
 								class:list={["hero-slide", { active: index === 0 }]}
 								loading={index === 0 ? "eager" : "lazy"}
 								decoding="async"
@@ -90,7 +92,7 @@ const pageNumbers = Array.from({ length: totalPages }, (_, index) => index + 1);
 								type="button"
 								class:list={["hero-dot", { active: index === 0 }]}
 								data-slide={index}
-								aria-label={`切换到第 ${index + 1} 张横幅`}
+								aria-label={i18nFormat(I18nKey.switchBanner, { index: index + 1 })}
 								aria-current={index === 0 ? "true" : "false"}
 							></button>
 						))
@@ -111,7 +113,7 @@ const pageNumbers = Array.from({ length: totalPages }, (_, index) => index + 1);
 				{
 					posts.length === 0 ? (
 						<div class="post-empty">
-							<p>暂无文章。</p>
+							<p>{i18n(I18nKey.noPosts)}</p>
 						</div>
 					) : (
 						posts.map(({ post, url, cover, stats, catLabel, catKey, dateStr }, idx) => (
@@ -148,7 +150,7 @@ const pageNumbers = Array.from({ length: totalPages }, (_, index) => index + 1);
 
 								<div class="post-item-body">
 									<h2 class="post-title">
-										{post.data.pinned && <span class="ah-badge-gold">置顶</span>}
+										{post.data.pinned && <span class="ah-badge-gold">{i18n(I18nKey.pinned)}</span>}
 										<a href={url} class="post-title-link">
 											{post.data.title}
 										</a>
@@ -165,7 +167,7 @@ const pageNumbers = Array.from({ length: totalPages }, (_, index) => index + 1);
 										<span class="meta-sep" aria-hidden="true">
 											·
 										</span>
-										<span>{stats.words} 字</span>
+										<span>{stats.words} {i18n(stats.words === 1 ? I18nKey.wordCount : I18nKey.wordsCount)}</span>
 									</div>
 
 									{post.data.description && (
@@ -183,7 +185,7 @@ const pageNumbers = Array.from({ length: totalPages }, (_, index) => index + 1);
 												</a>
 											))
 										) : (
-											<span class="font-mono">无标签</span>
+											<span class="font-mono">{i18n(I18nKey.noTags)}</span>
 										)}
 									</div>
 								</div>
@@ -195,13 +197,13 @@ const pageNumbers = Array.from({ length: totalPages }, (_, index) => index + 1);
 
 			{
 				totalPages > 1 && (
-					<nav class="page-nav" aria-label="分页导航">
+					<nav class="page-nav" aria-label={i18n(I18nKey.paginationLabel)}>
 						{page.url.prev ? (
 							<a class="page-link" href={page.url.prev} rel="prev">
-								← 上一页
+								{i18n(I18nKey.prevPage)}
 							</a>
 						) : (
-							<span class="page-link is-disabled">← 上一页</span>
+							<span class="page-link is-disabled">{i18n(I18nKey.prevPage)}</span>
 						)}
 
 						<div class="page-numbers font-mono">
@@ -221,10 +223,10 @@ const pageNumbers = Array.from({ length: totalPages }, (_, index) => index + 1);
 
 						{page.url.next ? (
 							<a class="page-link" href={page.url.next} rel="next">
-								下一页 →
+								{i18n(I18nKey.nextPage)}
 							</a>
 						) : (
-							<span class="page-link is-disabled">下一页 →</span>
+							<span class="page-link is-disabled">{i18n(I18nKey.nextPage)}</span>
 						)}
 					</nav>
 				)
@@ -302,7 +304,10 @@ const pageNumbers = Array.from({ length: totalPages }, (_, index) => index + 1);
 			iconList?.toggleAttribute("hidden", layout === "list");
 			if (layoutToggle) {
 				layoutToggle.setAttribute("aria-pressed", layout === "grid" ? "true" : "false");
-				layoutToggle.title = layout === "grid" ? "切换为列表视图" : "切换为网格视图";
+				layoutToggle.title =
+					layout === "grid"
+						? (layoutToggle.dataset.labelList || "Switch to List Mode")
+						: (layoutToggle.dataset.labelGrid || "Switch to Grid Mode");
 			}
 		};
 

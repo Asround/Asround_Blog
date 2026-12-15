@@ -1,9 +1,12 @@
 ---
+import I18nKey from "../../../i18n/i18nKey";
+import { i18n } from "../../../i18n/translation";
 import BaseLayout from "../../../layouts/BaseLayout.astro";
 import SideBar from "../../../components/SideBar.astro";
 import { scanAlbums } from "../../../utils/album-scanner";
 import { hasMixedPhotoRatios } from "../../../utils/album-layout";
 import type { AlbumGroup, Photo } from "../../../utils/album-types";
+import { formatDateI18n } from "../../../utils/date-utils";
 import "../../../styles/albums.css";
 
 export async function getStaticPaths() {
@@ -42,7 +45,7 @@ const compatClass = photoLayout === "masonry" ? "is-masonry" : "is-uniform";
 		<div class="ah-grid-content">
 			<header class="ah-page-header">
 				<a href="/albums/" class="back-link font-mono">
-					← 返回相册
+					← {i18n(I18nKey.albumsBackToList)}
 				</a>
 
 				<h1 class="ah-page-title">{album.title}</h1>
@@ -50,9 +53,11 @@ const compatClass = photoLayout === "masonry" ? "is-masonry" : "is-uniform";
 				{album.description && <p class="ah-page-subtitle">{album.description}</p>}
 
 				<div class="album-meta font-mono">
-					<span>{album.photos.length} 张照片</span>
+					<span>
+						{album.photos.length} {i18n(album.photos.length === 1 ? I18nKey.albumsPhotoCount : I18nKey.albumsPhotosCount)}
+					</span>
 					<time datetime={album.date}>
-						{new Date(album.date).toLocaleDateString("zh-CN")}
+						{formatDateI18n(album.date)}
 					</time>
 					{album.location && (
 						<span class="album-location">
@@ -94,7 +99,6 @@ const compatClass = photoLayout === "masonry" ? "is-masonry" : "is-uniform";
 							<figure class="photo-item">
 								<a
 									href={photo.src}
-									data-no-swup
 									data-src={photo.src}
 									data-fancybox={`album-${album.id}`}
 									class="photo-link"

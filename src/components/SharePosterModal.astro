@@ -1,4 +1,7 @@
 ---
+import I18nKey from "../i18n/i18nKey";
+import { i18n } from "../i18n/translation";
+
 interface Props {
 	title: string;
 	author: string;
@@ -18,6 +21,15 @@ const {
 	avatarUrl = null,
 	canonicalUrl,
 } = Astro.props;
+
+const posterI18n = {
+	scanToRead: i18n(I18nKey.scanToRead),
+	authorLabel: i18n(I18nKey.author),
+	failed: i18n(I18nKey.sharePosterFailed),
+	copyLink: i18n(I18nKey.copyLink),
+	copiedTick: i18n(I18nKey.copySuccessTick),
+	copyFailedPrefix: i18n(I18nKey.shareCopyFailedPrefix),
+};
 ---
 
 <div class="article-share-poster" data-share-poster-root data-pagefind-ignore="all">
@@ -25,10 +37,10 @@ const {
 		type="button"
 		class="ah-btn-ghost ah-btn-ghost-sm share-trigger-btn"
 		data-share-article
-		aria-label="分享文章"
+		aria-label={i18n(I18nKey.shareDialogTitle)}
 		aria-haspopup="dialog"
 		aria-controls="article-share-dialog"
-		title="分享文章海报"
+		title={i18n(I18nKey.sharePosterTitle)}
 	>
 		<svg
 			width="14"
@@ -47,7 +59,7 @@ const {
 			<path d="m8.6 13.5 6.8 4"></path>
 			<path d="m15.4 6.5-6.8 4"></path>
 		</svg>
-		<span>分享海报</span>
+		<span>{i18n(I18nKey.sharePoster)}</span>
 	</button>
 
 	<dialog
@@ -62,18 +74,19 @@ const {
 		data-cover-url={coverUrl ?? ""}
 		data-avatar-url={avatarUrl ?? ""}
 		data-canonical-url={canonicalUrl}
+		data-i18n={JSON.stringify(posterI18n)}
 	>
 		<div class="share-poster-card">
 			<header class="share-poster-head">
 				<div>
 					<p class="share-poster-eyebrow">SHARE</p>
-					<h2 id="share-dialog-title" class="share-poster-title">分享文章</h2>
+					<h2 id="share-dialog-title" class="share-poster-title">{i18n(I18nKey.shareDialogTitle)}</h2>
 				</div>
 				<button
 					type="button"
 					class="share-poster-close"
 					data-share-close
-					aria-label="关闭分享窗口"
+					aria-label={i18n(I18nKey.shareDialogClose)}
 				>
 					✕
 				</button>
@@ -82,20 +95,20 @@ const {
 			<div class="share-poster-preview" data-share-preview>
 				<div class="share-poster-loading" data-share-loading role="status">
 					<span class="share-poster-spinner" aria-hidden="true"></span>
-					<span>正在生成海报…</span>
+					<span>{i18n(I18nKey.generatingPoster)}</span>
 				</div>
 				<img
 					id="share-poster-img"
 					class="share-poster-image"
-					alt="文章分享海报"
+					alt={i18n(I18nKey.sharePosterAlt)}
 					hidden
 				/>
 				<div class="share-poster-error" data-share-error role="status" hidden>
 					<p class="share-poster-error-text" data-share-error-text>
-						分享图片生成失败，可以重试或直接复制文章链接。
+						{i18n(I18nKey.sharePosterFailed)}
 					</p>
 					<button type="button" class="share-poster-retry" data-share-retry>
-						重新生成
+						{i18n(I18nKey.shareRegenerate)}
 					</button>
 				</div>
 			</div>
@@ -118,7 +131,7 @@ const {
 						<rect x="9" y="9" width="13" height="13" rx="2"></rect>
 						<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
 					</svg>
-					<span data-share-copy-label>复制链接</span>
+					<span data-share-copy-label>{i18n(I18nKey.copyLink)}</span>
 				</button>
 				<button
 					type="button"
@@ -141,7 +154,7 @@ const {
 						<path d="m7 10 5 5 5-5"></path>
 						<path d="M5 21h14"></path>
 					</svg>
-					<span>保存海报</span>
+					<span>{i18n(I18nKey.savePoster)}</span>
 				</button>
 			</div>
 		</div>
@@ -519,12 +532,20 @@ const {
 					);
 				}
 
+				const posterStrings = (() => {
+					try {
+						return JSON.parse(shareDialog.dataset.i18n || "{}") as Record<string, string>;
+					} catch {
+						return {};
+					}
+				})();
+
 				ctx.textAlign = "center";
 				ctx.textBaseline = "top";
 				ctx.fillStyle = "rgba(244, 243, 241, 0.52)";
 				ctx.font = `${qrCaptionSize}px ${FONT_FAMILY}`;
 				ctx.fillText(
-					"扫码阅读",
+					posterStrings.scanToRead || "Scan to Read",
 					qrX + qrOuterSize / 2,
 					footerTop + qrOuterSize + qrCaptionGap,
 				);
@@ -566,7 +587,7 @@ const {
 				ctx.textBaseline = "top";
 				ctx.fillStyle = "rgba(244, 243, 241, 0.52)";
 				ctx.font = `500 ${12 * SCALE}px ${FONT_FAMILY}`;
-				ctx.fillText("作者", textX, footerTop + 8 * SCALE);
+				ctx.fillText(posterStrings.authorLabel || "Author", textX, footerTop + 8 * SCALE);
 
 				ctx.fillStyle = "#f4f3f1";
 				ctx.font = `700 ${20 * SCALE}px ${FONT_FAMILY}`;
@@ -589,8 +610,15 @@ const {
 				if (downloadButton) downloadButton.disabled = false;
 			} catch (error) {
 				console.error("Failed to generate share poster:", error);
+				const errStrings = (() => {
+					try {
+						return JSON.parse(shareDialog.dataset.i18n || "{}") as Record<string, string>;
+					} catch {
+						return {};
+					}
+				})();
 				if (errorText) {
-					errorText.textContent = "分享图片生成失败，可以重试或直接复制文章链接。";
+					errorText.textContent = errStrings.failed || "Failed to generate poster.";
 				}
 				setMessage("");
 				renderRetry();
@@ -657,14 +685,21 @@ const {
 		});
 
 		copyButton?.addEventListener("click", async () => {
-			const previous = copyLabel?.textContent || "复制链接";
+			const copyStrings = (() => {
+				try {
+					return JSON.parse(shareDialog.dataset.i18n || "{}") as Record<string, string>;
+				} catch {
+					return {};
+				}
+			})();
+			const previous = copyLabel?.textContent || copyStrings.copyLink || "Copy Link";
 			try {
 				await copyText(config.canonicalUrl);
-				if (copyLabel) copyLabel.textContent = "已复制 ✓";
+				if (copyLabel) copyLabel.textContent = copyStrings.copiedTick || "Copied ✓";
 				copyButton.dataset.state = "copied";
 				setMessage("");
 			} catch {
-				setMessage(`复制失败，请手动复制：${config.canonicalUrl}`);
+				setMessage(`${copyStrings.copyFailedPrefix || "Copy failed: "}${config.canonicalUrl}`);
 			}
 			window.clearTimeout(copyTimer);
 			copyTimer = window.setTimeout(() => {

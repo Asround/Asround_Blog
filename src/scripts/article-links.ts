@@ -7,6 +7,7 @@
  */
 
 import { chapterUrl, updateChapterUrl } from "../utils/article-links";
+import { getClientI18n } from "../utils/client-i18n";
 import { copyText } from "../utils/clipboard";
 
 const PROSE_SELECTOR = "#post-container .ah-prose";
@@ -21,11 +22,12 @@ function init(): void {
 		heading.querySelector(".anchor")?.setAttribute("data-pagefind-ignore", "all");
 		if (heading.querySelector(".chapter-copy")) continue;
 
+		const t = getClientI18n();
 		const button = document.createElement("button");
 		button.type = "button";
 		button.className = "chapter-copy";
-		button.setAttribute("aria-label", "复制本节链接");
-		button.setAttribute("title", "复制本节链接");
+		button.setAttribute("aria-label", t.copySectionLink);
+		button.setAttribute("title", t.copySectionLink);
 		button.setAttribute("data-pagefind-ignore", "all");
 		button.innerHTML = COPY_ICON;
 		heading.append(button);
@@ -61,16 +63,18 @@ document.addEventListener("click", async (event) => {
 		}
 		if (!button.isConnected) return;
 
+		const t = getClientI18n();
+		const isCopied = button.dataset.state === "copied";
+		button.dataset.stateLabel = isCopied ? t.codeCopiedLabel : t.copySectionFail;
 		button.setAttribute(
 			"aria-label",
-			button.dataset.state === "copied"
-				? "已复制本节链接"
-				: "复制失败，请手动复制地址",
+			isCopied ? t.copySectionSuccess : t.copySectionFail,
 		);
 
 		const timer = window.setTimeout(() => {
 			delete button.dataset.state;
-			button.setAttribute("aria-label", "复制本节链接");
+			delete button.dataset.stateLabel;
+			button.setAttribute("aria-label", t.copySectionLink);
 			timers.delete(timer);
 		}, 2000);
 		timers.add(timer);
@@ -82,3 +86,4 @@ document.addEventListener("click", async (event) => {
 });
 
 init();
+document.addEventListener("astro:page-load", init);

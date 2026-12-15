@@ -1,5 +1,5 @@
-import { site } from "../config";
-import type I18nKey from "./i18nKey";
+import { categoryLabelKeys, site } from "../config";
+import I18nKey from "./i18nKey";
 import { en } from "./languages/en";
 import { ja } from "./languages/ja";
 import { zh_CN } from "./languages/zh_CN";
@@ -30,4 +30,20 @@ export function getTranslation(lang: string): Translation {
 export function i18n(key: I18nKey): string {
 	const lang = site.lang || "en";
 	return getTranslation(lang)[key];
+}
+
+export function i18nFormat(key: I18nKey, vars?: Record<string, string | number>): string {
+	let text = i18n(key);
+	if (!vars) return text;
+	for (const [k, v] of Object.entries(vars)) {
+		text = text.replaceAll(`{${k}}`, String(v));
+	}
+	return text;
+}
+
+export function translateCategoryLabel(name?: string | null): string {
+	if (!name || !name.trim()) return i18n(I18nKey.uncategorized);
+	const key = name.trim();
+	const i18nKey = categoryLabelKeys[key];
+	return i18nKey ? i18n(i18nKey) : key;
 }

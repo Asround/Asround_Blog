@@ -8,6 +8,8 @@
  * - Works with Astro view transitions (`astro:page-load` / `astro:before-swap`).
  */
 
+import { getClientI18n } from "../utils/client-i18n";
+
 type MermaidApi = {
 	initialize: (config: Record<string, unknown>) => void;
 	render: (id: string, code: string) => Promise<{ svg: string }>;
@@ -151,7 +153,8 @@ async function renderDiagram(
 
 	inFlight.add(element);
 	try {
-		element.innerHTML = '<div class="mermaid-loading">正在渲染图表…</div>';
+		const t = getClientI18n();
+		element.innerHTML = `<div class="mermaid-loading">${escapeHtml(t.mermaidRendering)}</div>`;
 		api.initialize(MERMAID_CONFIG);
 
 		const id = `mermaid-${Date.now().toString(36)}-${index}-${Math.random().toString(36).slice(2, 6)}`;
@@ -176,7 +179,7 @@ async function renderDiagram(
 	} catch (error) {
 		if (epoch !== renderEpoch) return;
 		console.warn("[mermaid] failed to render diagram", error);
-		showSourceFallback(element, code, "图表渲染失败，已显示原始源码。");
+		showSourceFallback(element, code, getClientI18n().mermaidRenderFailed);
 	} finally {
 		inFlight.delete(element);
 	}
@@ -199,7 +202,7 @@ export async function initMermaid(): Promise<void> {
 			showSourceFallback(
 				element,
 				element.getAttribute("data-mermaid-code") ?? element.textContent ?? "",
-				"图表库加载失败，已显示原始源码。",
+				getClientI18n().mermaidLoadFailed,
 			),
 		);
 		return;

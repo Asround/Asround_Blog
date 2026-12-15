@@ -1,7 +1,20 @@
 ---
+import I18nKey from "../i18n/i18nKey";
+import { i18n } from "../i18n/translation";
+
+const searchI18n = {
+	initial: i18n(I18nKey.searchModalInitial),
+	recent: i18n(I18nKey.searchRecentPosts),
+	noResults: i18n(I18nKey.searchNoResults),
+};
 ---
 
-<dialog id="search-modal" class="search-dialog no-print" aria-label="站内搜索">
+<dialog
+	id="search-modal"
+	class="search-dialog no-print"
+	aria-label={i18n(I18nKey.siteSearch)}
+	data-i18n={JSON.stringify(searchI18n)}
+>
 	<div class="search-panel">
 		<div class="search-bar">
 			<svg
@@ -21,22 +34,22 @@
 			<input
 				id="search-modal-input"
 				type="search"
-				placeholder="搜索文章标题、摘要、标签或正文内容…"
+				placeholder={i18n(I18nKey.searchModalPlaceholder)}
 				autocomplete="off"
 				spellcheck="false"
 			/>
-			<label class="search-case font-mono" for="search-modal-case" title="区分英文字母大小写">
+			<label class="search-case font-mono" for="search-modal-case" title={i18n(I18nKey.matchCaseTitle)}>
 				<input id="search-modal-case" type="checkbox" />
-				<span>匹配大小写</span>
+				<span>{i18n(I18nKey.matchCase)}</span>
 			</label>
 			<button type="button" class="search-esc font-mono" data-close-search>ESC</button>
 		</div>
 		<div id="search-modal-results" class="search-results">
-			<div class="search-empty">输入关键词开始检索全部文章与专题页面…</div>
+			<div class="search-empty">{i18n(I18nKey.searchModalInitial)}</div>
 		</div>
 		<div class="search-footer font-mono">
-			<span>↑↓ 导航 · Enter 打开 · ESC 关闭</span>
-			<a href="/archive/">前往归档筛选 →</a>
+			<span>{i18n(I18nKey.searchModalShortcuts)}</span>
+			<a href="/archive/">{i18n(I18nKey.goToArchiveFilter)}</a>
 		</div>
 	</div>
 </dialog>
@@ -172,15 +185,33 @@
 		if (dialog?.open) dialog.close();
 	}
 
+	function getSearchI18n(): { initial: string; recent: string; noResults: string } {
+		try {
+			const parsed = JSON.parse(dialog?.dataset.i18n || "{}");
+			return {
+				initial: parsed.initial || "Type keywords to search…",
+				recent: parsed.recent || "Recent Posts",
+				noResults: parsed.noResults || 'No results found for "{query}".',
+			};
+		} catch {
+			return {
+				initial: "Type keywords to search…",
+				recent: "Recent Posts",
+				noResults: 'No results found for "{query}".',
+			};
+		}
+	}
+
 	function renderDefaultList() {
 		if (!resultsEl) return;
+		const t = getSearchI18n();
 		if (!fallbackIndex || fallbackIndex.length === 0) {
-			resultsEl.innerHTML = `<div class="search-empty">输入关键词搜索全部文章…</div>`;
+			resultsEl.innerHTML = `<div class="search-empty">${escapeSearchHtml(t.initial)}</div>`;
 			return;
 		}
 		const items = fallbackIndex.slice(0, 7);
 		resultsEl.innerHTML =
-			`<div class="search-group-label font-mono">最近发布</div>` +
+			`<div class="search-group-label font-mono">${escapeSearchHtml(t.recent)}</div>` +
 			items
 				.map(
 					(it, idx) => `
@@ -330,7 +361,8 @@
 		if (token !== searchToken) return;
 
 		if (cards.length === 0) {
-			resultsEl.innerHTML = `<div class="search-empty">没有找到与 “${escapeSearchHtml(q)}” 匹配的内容。</div>`;
+			const msg = getSearchI18n().noResults.replace("{query}", q);
+			resultsEl.innerHTML = `<div class="search-empty">${escapeSearchHtml(msg)}</div>`;
 			activeIdx = -1;
 			return;
 		}

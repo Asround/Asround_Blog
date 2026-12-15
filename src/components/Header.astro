@@ -1,5 +1,7 @@
 ---
-import { navLinks, site } from "../config";
+import { type NavItem, navLinks, site } from "../config";
+import I18nKey from "../i18n/i18nKey";
+import { i18n } from "../i18n/translation";
 
 interface Props {
 	currentPath?: string;
@@ -75,8 +77,12 @@ const iconKeyByName: Record<string, string> = {
 	友链: "friends",
 };
 
-function iconSvg(name: string): string {
-	const key = iconKeyByName[name] ?? "link";
+function navLabel(item: Pick<NavItem, "name" | "i18nKey">): string {
+	return item.i18nKey ? i18n(item.i18nKey) : item.name;
+}
+
+function iconSvg(item: Pick<NavItem, "name" | "icon">): string {
+	const key = item.icon ?? iconKeyByName[item.name] ?? "link";
 	const brand = brandIcons[key];
 	if (brand) {
 		return `<svg class="nav-icon nav-icon-brand" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true" focusable="false">${brand}</svg>`;
@@ -98,7 +104,7 @@ function iconSvg(name: string): string {
 		/>
 	</a>
 
-	<nav class="primary-nav" aria-label="主导航">
+	<nav class="primary-nav" aria-label={i18n(I18nKey.navMainLabel)}>
 		<ul class="nav-list">
 			{
 				navLinks.map((item) =>
@@ -113,8 +119,8 @@ function iconSvg(name: string): string {
 								aria-haspopup="true"
 								aria-expanded="false"
 							>
-								<Fragment set:html={iconSvg(item.name)} />
-								<span>{item.name}</span>
+								<Fragment set:html={iconSvg(item)} />
+								<span>{navLabel(item)}</span>
 								<svg
 									width="12"
 									height="12"
@@ -141,8 +147,8 @@ function iconSvg(name: string): string {
 											]}
 										>
 											<span class="dropdown-main">
-												<Fragment set:html={iconSvg(child.name)} />
-												<span>{child.name}</span>
+												<Fragment set:html={iconSvg(child)} />
+												<span>{navLabel(child)}</span>
 											</span>
 											{child.external && (
 												<span class="ext-arrow" aria-hidden="true">
@@ -160,8 +166,8 @@ function iconSvg(name: string): string {
 								href={item.href}
 								class:list={["nav-pill", { active: isHrefActive(item.href) }]}
 							>
-								<Fragment set:html={iconSvg(item.name)} />
-								<span>{item.name}</span>
+								<Fragment set:html={iconSvg(item)} />
+								<span>{navLabel(item)}</span>
 							</a>
 						</li>
 					),
@@ -176,7 +182,7 @@ function iconSvg(name: string): string {
 			class="search-btn"
 			id="search-open-btn"
 			data-open-search
-			aria-label="站内搜索"
+			aria-label={i18n(I18nKey.siteSearch)}
 		>
 			<svg
 				width="15"
@@ -192,7 +198,7 @@ function iconSvg(name: string): string {
 				<circle cx="11" cy="11" r="8" />
 				<path d="m21 21-4.3-4.3" />
 			</svg>
-			<span class="search-label">搜索</span>
+			<span class="search-label">{i18n(I18nKey.search)}</span>
 		</button>
 
 		{
@@ -201,8 +207,10 @@ function iconSvg(name: string): string {
 					type="button"
 					class="icon-btn layout-toggle-btn"
 					id="post-layout-toggle"
-					title="切换列表 / 网格视图"
-					aria-label="切换列表或网格布局"
+					title={i18n(I18nKey.navLayoutToggleTitle)}
+					aria-label={i18n(I18nKey.navLayoutToggleAria)}
+					data-label-grid={i18n(I18nKey.switchToGridMode)}
+					data-label-list={i18n(I18nKey.switchToListMode)}
 				>
 					<span id="icon-layout-grid" class="icon-wrap">
 						<svg
@@ -243,7 +251,9 @@ function iconSvg(name: string): string {
 			type="button"
 			class="icon-btn mobile-menu-btn"
 			id="mobile-menu-toggle"
-			aria-label="展开菜单"
+			aria-label={i18n(I18nKey.navOpenMenu)}
+			data-label-open={i18n(I18nKey.navOpenMenu)}
+			data-label-close={i18n(I18nKey.navCloseMenu)}
 			aria-expanded="false"
 			aria-controls="mobile-nav-drawer"
 		>
@@ -264,7 +274,7 @@ function iconSvg(name: string): string {
 </header>
 
 <div id="mobile-nav-drawer" class="mobile-drawer no-print" hidden>
-	<nav aria-label="移动端菜单" class="mobile-drawer-inner">
+	<nav aria-label={i18n(I18nKey.navMobileLabel)} class="mobile-drawer-inner">
 		{
 			navLinks
 				.filter((item) => !item.desktopOnly)
@@ -272,8 +282,8 @@ function iconSvg(name: string): string {
 					item.children ? (
 						<div class="mobile-group">
 							<div class="mobile-group-label">
-								<Fragment set:html={iconSvg(item.name)} />
-								<span class="font-mono">{item.name}</span>
+								<Fragment set:html={iconSvg(item)} />
+								<span class="font-mono">{navLabel(item)}</span>
 							</div>
 							<div class="mobile-group-items">
 								{item.children.map((child) => (
@@ -287,8 +297,8 @@ function iconSvg(name: string): string {
 										]}
 									>
 										<span class="mobile-nav-main">
-											<Fragment set:html={iconSvg(child.name)} />
-											<span>{child.name}</span>
+											<Fragment set:html={iconSvg(child)} />
+											<span>{navLabel(child)}</span>
 										</span>
 										{child.external && (
 											<span class="mobile-ext" aria-hidden="true">
@@ -305,8 +315,8 @@ function iconSvg(name: string): string {
 							class:list={["mobile-nav-item", { active: isHrefActive(item.href) }]}
 						>
 							<span class="mobile-nav-main">
-								<Fragment set:html={iconSvg(item.name)} />
-								<span>{item.name}</span>
+								<Fragment set:html={iconSvg(item)} />
+								<span>{navLabel(item)}</span>
 							</span>
 						</a>
 					),
@@ -345,7 +355,10 @@ function iconSvg(name: string): string {
 		const btn = getMenuButton();
 		if (btn) {
 			btn.setAttribute("aria-expanded", open ? "true" : "false");
-			btn.setAttribute("aria-label", open ? "收起菜单" : "展开菜单");
+			btn.setAttribute(
+				"aria-label",
+				open ? (btn.dataset.labelClose || "Close menu") : (btn.dataset.labelOpen || "Open menu"),
+			);
 		}
 	}
 
@@ -386,7 +399,12 @@ function iconSvg(name: string): string {
 		const layoutBtn = document.getElementById(LAYOUT_BTN_ID);
 		if (layoutBtn) {
 			layoutBtn.setAttribute("aria-pressed", layout === "grid" ? "true" : "false");
-			layoutBtn.setAttribute("title", layout === "grid" ? "切换为列表视图" : "切换为网格视图");
+			layoutBtn.setAttribute(
+				"title",
+				layout === "grid"
+					? (layoutBtn.dataset.labelList || "Switch to List Mode")
+					: (layoutBtn.dataset.labelGrid || "Switch to Grid Mode"),
+			);
 		}
 	}
 

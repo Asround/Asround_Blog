@@ -1,7 +1,8 @@
 ---
 import SideBar from "../components/SideBar.astro";
+import I18nKey from "../i18n/i18nKey";
+import { i18n, i18nFormat, translateCategoryLabel as categoryLabel } from "../i18n/translation";
 import BaseLayout from "../layouts/BaseLayout.astro";
-import { categoryLabel } from "../config";
 import { formatDateCN } from "../utils/date-utils";
 import {
 	getCategoriesWithPosts,
@@ -61,11 +62,18 @@ for (const row of rows) {
 const yearGroups = [...byYear.entries()]
 	.sort((a, b) => b[0] - a[0])
 	.map(([year, posts]) => ({ year, posts }));
+
+const archiveI18n = {
+	uncategorized: i18n(I18nKey.uncategorized),
+	keywordLabel: i18n(I18nKey.archiveKeywordLabel),
+	resultCount: i18n(I18nKey.archiveResultCount),
+	postCount: i18n(I18nKey.archivePostCount),
+};
 ---
 
 <BaseLayout
-	title="归档"
-	description="文章归档"
+	title={i18n(I18nKey.archive)}
+	description={i18n(I18nKey.archiveDescription)}
 	canonicalPath="/archive/"
 	pagefindIgnore={true}
 >
@@ -76,10 +84,10 @@ const yearGroups = [...byYear.entries()]
 
 		<div class="ah-grid-content">
 			<header class="ah-page-header">
-				<h1 class="ah-page-title">归档</h1>
+				<h1 class="ah-page-title">{i18n(I18nKey.archive)}</h1>
 			</header>
 
-			<div class="ah-archive-filters">
+			<div class="ah-archive-filters" data-archive-i18n={JSON.stringify(archiveI18n)}>
 				<div class="ah-filter-top">
 					<label class="ah-search-field" for="archive-q">
 						<svg
@@ -99,28 +107,28 @@ const yearGroups = [...byYear.entries()]
 						<input
 							id="archive-q"
 							type="search"
-							placeholder="搜索标题、摘要、标签或正文..."
+							placeholder={i18n(I18nKey.archiveSearchPlaceholder)}
 							autocomplete="off"
-							aria-label="搜索标题、摘要、标签或正文"
+							aria-label={i18n(I18nKey.archiveSearchAria)}
 						/>
 					</label>
 
 					<label class="ah-case-toggle" for="archive-case">
 						<input id="archive-case" type="checkbox" />
-						<span>匹配大小写</span>
+						<span>{i18n(I18nKey.matchCase)}</span>
 					</label>
 				</div>
 
 				<div class="ah-filter-row">
-					<span class="ah-filter-caption font-mono">分类</span>
-					<div class="ah-pill-row" role="group" aria-label="按分类筛选">
+					<span class="ah-filter-caption font-mono">{i18n(I18nKey.categories)}</span>
+					<div class="ah-pill-row" role="group" aria-label={i18n(I18nKey.filterByCategory)}>
 						<button
 							type="button"
 							class="ah-filter-pill category-pill is-active"
 							data-category=""
 							aria-pressed="true"
 						>
-							全部 ({total})
+							{i18n(I18nKey.filterAll)} ({total})
 						</button>
 						{
 							namedCategories.map((category) => (
@@ -141,10 +149,10 @@ const yearGroups = [...byYear.entries()]
 									type="button"
 									class="ah-filter-pill category-pill"
 									data-uncategorized="true"
-									data-label="未分类"
+									data-label={i18n(I18nKey.uncategorized)}
 									aria-pressed="false"
 								>
-									未分类 ({uncategorizedCategory.count})
+									{i18n(I18nKey.uncategorized)} ({uncategorizedCategory.count})
 								</button>
 							)
 						}
@@ -160,7 +168,7 @@ const yearGroups = [...byYear.entries()]
 						aria-controls="archive-tag-panel"
 					>
 						<span class="tag-mark">#</span>
-						<span>标签筛选</span>
+						<span>{i18n(I18nKey.tagFilter)}</span>
 						<svg
 							class="tag-chevron"
 							width="12"
@@ -197,7 +205,7 @@ const yearGroups = [...byYear.entries()]
 				<div class="ah-active-bar" id="archive-active-bar" hidden>
 					<div class="ah-active-chips" id="archive-active-chips"></div>
 					<button type="button" class="ah-clear-btn font-mono" id="archive-clear">
-						清除筛选
+						{i18n(I18nKey.clearFilters)}
 					</button>
 				</div>
 			</div>
@@ -212,7 +220,7 @@ const yearGroups = [...byYear.entries()]
 									<span class="year-dot"></span>
 								</span>
 								<span class="year-count font-mono" data-year-count>
-									{group.posts.length} 篇文章
+									{i18nFormat(I18nKey.archivePostCount, { count: group.posts.length })}
 								</span>
 							</div>
 
@@ -266,13 +274,13 @@ const yearGroups = [...byYear.entries()]
 			</div>
 
 			<div class="ah-archive-empty" id="archive-empty" hidden>
-				<p>没有找到匹配的文章</p>
+				<p>{i18n(I18nKey.noMatchingPosts)}</p>
 				<button
 					type="button"
 					class="ah-btn-ghost ah-btn-ghost-sm"
 					id="archive-empty-reset"
 				>
-					重置筛选
+					{i18n(I18nKey.resetFilters)}
 				</button>
 			</div>
 		</div>
@@ -418,12 +426,21 @@ const yearGroups = [...byYear.entries()]
 			}
 		}
 
+		const archiveStrings = (() => {
+			const raw = document.querySelector<HTMLElement>("[data-archive-i18n]")?.dataset.archiveI18n;
+			try {
+				return JSON.parse(raw || "{}") as Record<string, string>;
+			} catch {
+				return {};
+			}
+		})();
+
 		function updateActiveBar(visible: number, totalRows: number): void {
 			if (!activeBar || !activeChips) return;
 
 			const labels: string[] = [];
 			if (uncategorized) {
-				labels.push("未分类");
+				labels.push(archiveStrings.uncategorized || "Uncategorized");
 			} else if (selectedCategory) {
 				const pill = categoryPills.find(
 					(item) => item.dataset.category === selectedCategory,
@@ -431,7 +448,14 @@ const yearGroups = [...byYear.entries()]
 				labels.push(pill?.dataset.label || selectedCategory);
 			}
 			for (const tag of selectedTags) labels.push(`#${tag}`);
-			if (keyword.trim()) labels.push(`关键词: “${keyword.trim()}”`);
+			if (keyword.trim()) {
+				labels.push(
+					(archiveStrings.keywordLabel || 'Keyword: "{keyword}"').replace(
+						"{keyword}",
+						keyword.trim(),
+					),
+				);
+			}
 
 			activeBar.hidden = labels.length === 0;
 			activeChips.textContent = "";
@@ -440,7 +464,9 @@ const yearGroups = [...byYear.entries()]
 
 			const result = document.createElement("span");
 			result.className = "ah-active-result font-mono";
-			result.textContent = `${visible} / ${totalRows} 篇文章`;
+			result.textContent = (archiveStrings.resultCount || "{visible} / {total} posts")
+				.replace("{visible}", String(visible))
+				.replace("{total}", String(totalRows));
 			activeChips.appendChild(result);
 
 			for (const label of labels) {
@@ -500,7 +526,12 @@ const yearGroups = [...byYear.entries()]
 			for (const group of groups) {
 				const count = group.querySelectorAll<HTMLElement>(".archive-item:not([hidden])").length;
 				const countEl = group.querySelector<HTMLElement>("[data-year-count]");
-				if (countEl) countEl.textContent = `${count} 篇文章`;
+				if (countEl) {
+					countEl.textContent = (archiveStrings.postCount || "{count} posts").replace(
+						"{count}",
+						String(count),
+					);
+				}
 				group.hidden = count === 0;
 			}
 

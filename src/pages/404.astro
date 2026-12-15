@@ -1,22 +1,24 @@
 ---
+import I18nKey from "../i18n/i18nKey";
+import { i18n } from "../i18n/translation";
 import BaseLayout from "../layouts/BaseLayout.astro";
 ---
 
-<BaseLayout title="404 页面未找到" pagefindIgnore={true}>
+<BaseLayout title={i18n(I18nKey.notFoundPageTitle)} pagefindIgnore={true}>
 	<section class="not-found" data-not-found>
 		<div class="ah-container nf-inner">
 			<span class="ah-badge-gold">ERROR 404</span>
-			<h1 class="nf-title">找不到你访问的页面</h1>
+			<h1 class="nf-title">{i18n(I18nKey.notFoundHeading)}</h1>
 			<p class="nf-sub">
-				该链接可能已变更或输入有误。你可以点击下方「站内搜索」，或直接前往归档查看全部内容。
+				{i18n(I18nKey.notFoundHelp)}
 			</p>
 			<div class="nf-actions">
-				<a href="/" class="ah-btn-primary">返回首页</a>
-				<a href="/archive/" class="ah-btn-ghost">文章归档</a>
-				<button type="button" class="ah-btn-ghost" data-open-search>站内搜索</button>
+				<a href="/" class="ah-btn-primary">{i18n(I18nKey.backToHome)}</a>
+				<a href="/archive/" class="ah-btn-ghost">{i18n(I18nKey.siteArchive)}</a>
+				<button type="button" class="ah-btn-ghost" data-open-search>{i18n(I18nKey.siteSearch)}</button>
 			</div>
 			<p class="nf-hint">
-				<a href="/archive/?focus=search">在归档中搜索 →</a>
+				<a href="/archive/?focus=search">{i18n(I18nKey.searchInArchive)}</a>
 			</p>
 		</div>
 	</section>

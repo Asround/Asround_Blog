@@ -1,5 +1,37 @@
 ---
 import { musicPlayer } from "../config";
+import I18nKey from "../i18n/i18nKey";
+import { i18n } from "../i18n/translation";
+
+const musicI18n = {
+	repeatLabels: [
+		i18n(I18nKey.musicRepeatOff),
+		i18n(I18nKey.musicPlayerRepeatOne),
+		i18n(I18nKey.musicPlayerRepeat),
+	],
+	queueOpen: i18n(I18nKey.musicQueueOpen),
+	queueClose: i18n(I18nKey.musicQueueClose),
+	play: i18n(I18nKey.musicPlayerPlay),
+	pause: i18n(I18nKey.musicPlayerPause),
+	mute: i18n(I18nKey.musicMute),
+	unmute: i18n(I18nKey.musicUnmute),
+	loadingPlaylist: i18n(I18nKey.musicLoadingPlaylist),
+	playTrackAria: i18n(I18nKey.musicPlayTrackAria),
+	errorEmpty: i18n(I18nKey.musicPlayerErrorEmpty),
+	errorSong: i18n(I18nKey.musicPlayerErrorSong),
+	unknownSong: i18n(I18nKey.unknownSong),
+	unknownArtist: i18n(I18nKey.unknownArtist),
+	fallbackToLocal: i18n(I18nKey.musicFallbackToLocal),
+	localEmpty: i18n(I18nKey.musicLocalEmpty),
+	localMode: i18n(I18nKey.musicLocalMode),
+	playlistErrorRetry: i18n(I18nKey.musicPlaylistErrorRetry),
+	playlistErrorShort: i18n(I18nKey.musicPlaylistErrorShort),
+	clickCoverRetry: i18n(I18nKey.musicClickCoverRetry),
+	apiRequestFailed: i18n(I18nKey.musicApiRequestFailed),
+	shuffleOn: i18n(I18nKey.musicShuffleOn),
+	shuffleOff: i18n(I18nKey.musicShuffleOff),
+	repeatModePrefix: i18n(I18nKey.musicRepeatModePrefix),
+};
 ---
 
 {
@@ -14,6 +46,7 @@ import { musicPlayer } from "../config";
 			data-type={musicPlayer.type}
 			data-id={musicPlayer.id}
 			data-local-playlist={JSON.stringify(musicPlayer.localPlaylist ?? [])}
+			data-i18n={JSON.stringify(musicI18n)}
 			data-pagefind-ignore="all"
 		>
 			{/* Error / status toast (dark, red hairline) */}
@@ -36,8 +69,8 @@ import { musicPlayer } from "../config";
 					type="button"
 					class="mp-toast-close"
 					id="mp-toast-close"
-					aria-label="关闭提示"
-					title="关闭提示"
+					aria-label={i18n(I18nKey.musicCloseToast)}
+					title={i18n(I18nKey.musicCloseToast)}
 				>
 					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
 						<path d="M6 6l12 12" />
@@ -47,17 +80,17 @@ import { musicPlayer } from "../config";
 			</div>
 
 			{/* Playlist drawer — anchored right above the expanded panel */}
-			<section class="mp-playlist" id="mp-playlist" aria-label="播放列表">
+			<section class="mp-playlist" id="mp-playlist" aria-label={i18n(I18nKey.musicPlayerPlaylist)}>
 				<header class="mp-playlist-head">
 					<h3 class="mp-playlist-title">
-						播放列表 <span class="mp-playlist-count" id="mp-playlist-count">(0)</span>
+						{i18n(I18nKey.musicPlayerPlaylist)} <span class="mp-playlist-count" id="mp-playlist-count">(0)</span>
 					</h3>
 					<button
 						type="button"
 						class="mp-icon-btn"
 						id="mp-playlist-close"
-						aria-label="关闭播放列表"
-						title="关闭播放列表"
+						aria-label={i18n(I18nKey.musicClosePlaylist)}
+						title={i18n(I18nKey.musicClosePlaylist)}
 					>
 						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
 							<path d="M6 6l12 12" />
@@ -75,8 +108,8 @@ import { musicPlayer } from "../config";
 				type="button"
 				class="mp-orb"
 				id="mp-orb"
-				aria-label="显示音乐播放器"
-				title="显示音乐播放器"
+				aria-label={i18n(I18nKey.musicPlayerShow)}
+				title={i18n(I18nKey.musicPlayerShow)}
 			>
 				<span class="mp-orb-waves" aria-hidden="true"><i></i><i></i><i></i></span>
 				<svg
@@ -112,8 +145,8 @@ import { musicPlayer } from "../config";
 					type="button"
 					class="mp-mini-cover"
 					id="mp-mini-cover"
-					aria-label="播放或暂停"
-					title="播放 / 暂停"
+					aria-label={i18n(I18nKey.musicPlayPauseAria)}
+					title={i18n(I18nKey.musicPlayPause)}
 				>
 					<img
 						class="mp-cover-img"
@@ -143,27 +176,27 @@ import { musicPlayer } from "../config";
 					type="button"
 					class="mp-mini-info"
 					id="mp-mini-info"
-					aria-label="展开播放器"
-					title="展开播放器"
+					aria-label={i18n(I18nKey.musicPlayerExpand)}
+					title={i18n(I18nKey.musicPlayerExpand)}
 				>
-					<span class="mp-mini-title" id="mp-mini-title">加载歌单…</span>
-					<span class="mp-mini-artist" id="mp-mini-artist">网易云音乐</span>
+					<span class="mp-mini-title" id="mp-mini-title">{i18n(I18nKey.musicLoadingPlaylist)}</span>
+					<span class="mp-mini-artist" id="mp-mini-artist">{i18n(I18nKey.musicNetease)}</span>
 				</button>
 
 				<div class="mp-mini-actions">
-					<button type="button" class="mp-icon-btn" id="mp-mini-prev" aria-label="上一首" title="上一首">
+					<button type="button" class="mp-icon-btn" id="mp-mini-prev" aria-label={i18n(I18nKey.musicPlayerPrevious)} title={i18n(I18nKey.musicPlayerPrevious)}>
 						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 							<path d="M19 5v14" />
 							<path d="M15 6 6 12l9 6Z" fill="currentColor" />
 						</svg>
 					</button>
-					<button type="button" class="mp-icon-btn" id="mp-mini-next" aria-label="下一首" title="下一首">
+					<button type="button" class="mp-icon-btn" id="mp-mini-next" aria-label={i18n(I18nKey.musicPlayerNext)} title={i18n(I18nKey.musicPlayerNext)}>
 						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 							<path d="M5 5v14" />
 							<path d="m9 6 9 6-9 6Z" fill="currentColor" />
 						</svg>
 					</button>
-					<button type="button" class="mp-icon-btn" id="mp-mini-hide" aria-label="隐藏播放器" title="隐藏为圆球">
+					<button type="button" class="mp-icon-btn" id="mp-mini-hide" aria-label={i18n(I18nKey.musicPlayerHide)} title={i18n(I18nKey.musicHideOrbTitle)}>
 						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 							<path d="M10.7 6.2A9.6 9.6 0 0 1 12 6c5 0 9 4.5 9 6a11 11 0 0 1-2.2 2.8" />
 							<path d="M6.6 6.9C4.3 8.4 3 10.4 3 12c0 1.5 4 6 9 6a9.7 9.7 0 0 0 4.4-1" />
@@ -171,7 +204,7 @@ import { musicPlayer } from "../config";
 							<path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
 						</svg>
 					</button>
-					<button type="button" class="mp-icon-btn" id="mp-mini-expand" aria-label="展开播放器" title="展开播放器">
+					<button type="button" class="mp-icon-btn" id="mp-mini-expand" aria-label={i18n(I18nKey.musicPlayerExpand)} title={i18n(I18nKey.musicPlayerExpand)}>
 						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 							<path d="m18 15-6-6-6 6" />
 						</svg>
@@ -208,15 +241,15 @@ import { musicPlayer } from "../config";
 					</div>
 
 					<div class="mp-meta">
-						<div class="mp-title" id="mp-title">加载歌单…</div>
-						<div class="mp-artist" id="mp-artist">网易云音乐</div>
+						<div class="mp-title" id="mp-title">{i18n(I18nKey.musicLoadingPlaylist)}</div>
+						<div class="mp-artist" id="mp-artist">{i18n(I18nKey.musicNetease)}</div>
 						<div class="mp-time">
 							<span id="mp-cur">0:00</span><span class="mp-time-sep">/</span><span id="mp-dur">0:00</span>
 						</div>
 					</div>
 
 					<div class="mp-head-actions">
-						<button type="button" class="mp-icon-btn" id="mp-hide" aria-label="隐藏播放器" title="隐藏为圆球">
+						<button type="button" class="mp-icon-btn" id="mp-hide" aria-label={i18n(I18nKey.musicPlayerHide)} title={i18n(I18nKey.musicHideOrbTitle)}>
 							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 								<path d="M10.7 6.2A9.6 9.6 0 0 1 12 6c5 0 9 4.5 9 6a11 11 0 0 1-2.2 2.8" />
 								<path d="M6.6 6.9C4.3 8.4 3 10.4 3 12c0 1.5 4 6 9 6a9.7 9.7 0 0 0 4.4-1" />
@@ -228,9 +261,9 @@ import { musicPlayer } from "../config";
 							type="button"
 							class="mp-icon-btn"
 							id="mp-queue"
-							aria-label="展开歌单"
+							aria-label={i18n(I18nKey.musicQueueOpen)}
 							aria-expanded="false"
-							title="展开 / 收起歌单"
+							title={i18n(I18nKey.musicQueueTitle)}
 						>
 							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 								<path d="M21 15V6" />
@@ -248,7 +281,7 @@ import { musicPlayer } from "../config";
 					id="mp-progress"
 					role="slider"
 					tabindex="0"
-					aria-label="播放进度"
+					aria-label={i18n(I18nKey.musicPlayerProgress)}
 					aria-valuemin="0"
 					aria-valuemax="100"
 					aria-valuenow="0"
@@ -263,9 +296,9 @@ import { musicPlayer } from "../config";
 						type="button"
 						class="mp-icon-btn mp-icon-btn-lg"
 						id="mp-shuffle"
-						aria-label="随机播放：关"
+						aria-label={i18n(I18nKey.musicShuffleOff)}
 						aria-pressed="false"
-						title="随机播放：关"
+						title={i18n(I18nKey.musicShuffleOff)}
 					>
 						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 							<path d="M16 3h5v5" />
@@ -280,8 +313,8 @@ import { musicPlayer } from "../config";
 						type="button"
 						class="mp-icon-btn mp-icon-btn-lg"
 						id="mp-prev"
-						aria-label="上一首"
-						title="上一首"
+						aria-label={i18n(I18nKey.musicPlayerPrevious)}
+						title={i18n(I18nKey.musicPlayerPrevious)}
 					>
 						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 							<path d="M19 5v14" />
@@ -289,7 +322,7 @@ import { musicPlayer } from "../config";
 						</svg>
 					</button>
 
-					<button type="button" class="mp-play" id="mp-play" aria-label="播放" title="播放">
+					<button type="button" class="mp-play" id="mp-play" aria-label={i18n(I18nKey.musicPlayerPlay)} title={i18n(I18nKey.musicPlayerPlay)}>
 						<svg class="mp-ic mp-ic-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
 							<path d="M9 5.5 18.5 12 9 18.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
 						</svg>
@@ -306,8 +339,8 @@ import { musicPlayer } from "../config";
 						type="button"
 						class="mp-icon-btn mp-icon-btn-lg"
 						id="mp-next"
-						aria-label="下一首"
-						title="下一首"
+						aria-label={i18n(I18nKey.musicPlayerNext)}
+						title={i18n(I18nKey.musicPlayerNext)}
 					>
 						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 							<path d="M5 5v14" />
@@ -319,8 +352,8 @@ import { musicPlayer } from "../config";
 						type="button"
 						class="mp-icon-btn mp-icon-btn-lg"
 						id="mp-repeat"
-						aria-label="循环模式：列表循环"
-						title="循环模式：列表循环"
+						aria-label={`${i18n(I18nKey.musicRepeatModePrefix)}${i18n(I18nKey.musicPlayerRepeat)}`}
+						title={`${i18n(I18nKey.musicRepeatModePrefix)}${i18n(I18nKey.musicPlayerRepeat)}`}
 					>
 						<svg
 							class="mp-repeat-ic mp-repeat-ic-off"
@@ -378,8 +411,8 @@ import { musicPlayer } from "../config";
 						class="mp-icon-btn"
 						id="mp-mute"
 						data-vol="high"
-						aria-label="静音"
-						title="静音"
+						aria-label={i18n(I18nKey.musicMute)}
+						title={i18n(I18nKey.musicMute)}
 					>
 						<svg class="v-mute" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 							<path d="M11 5 6 9H3v6h3l5 4z" />
@@ -402,7 +435,7 @@ import { musicPlayer } from "../config";
 						id="mp-volume"
 						role="slider"
 						tabindex="0"
-						aria-label="音量"
+						aria-label={i18n(I18nKey.musicPlayerVolume)}
 						aria-valuemin="0"
 						aria-valuemax="100"
 						aria-valuenow="70"
@@ -415,8 +448,8 @@ import { musicPlayer } from "../config";
 						type="button"
 						class="mp-icon-btn"
 						id="mp-collapse"
-						aria-label="收起播放器"
-						title="收起为迷你条"
+						aria-label={i18n(I18nKey.musicPlayerCollapse)}
+						title={i18n(I18nKey.musicCollapseMiniTitle)}
 					>
 						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 							<path d="m6 9 6 6 6-6" />
@@ -455,6 +488,39 @@ import { musicPlayer } from "../config";
 		const root = document.getElementById("music-player");
 		if (!root || root.dataset.mpInitialized === "1") return;
 		root.dataset.mpInitialized = "1";
+
+		const t = (() => {
+			try {
+				return JSON.parse(root.dataset.i18n || "{}") as {
+					repeatLabels?: [string, string, string];
+					queueOpen?: string;
+					queueClose?: string;
+					play?: string;
+					pause?: string;
+					mute?: string;
+					unmute?: string;
+					loadingPlaylist?: string;
+					playTrackAria?: string;
+					errorEmpty?: string;
+					errorSong?: string;
+					unknownSong?: string;
+					unknownArtist?: string;
+					fallbackToLocal?: string;
+					localEmpty?: string;
+					localMode?: string;
+					playlistErrorRetry?: string;
+					playlistErrorShort?: string;
+					clickCoverRetry?: string;
+					apiRequestFailed?: string;
+					shuffleOn?: string;
+					shuffleOff?: string;
+					repeatModePrefix?: string;
+				};
+			} catch {
+				return {};
+			}
+		})();
+		const repeatLabels = t.repeatLabels ?? REPEAT_LABELS;
 
 		const must = <T extends Element>(selector: string): T => {
 			const el = root.querySelector<T>(selector);
@@ -570,7 +636,7 @@ import { musicPlayer } from "../config";
 			root.classList.toggle("show-playlist", open);
 			queueBtn.classList.toggle("is-active", open);
 			queueBtn.setAttribute("aria-expanded", String(open));
-			queueBtn.setAttribute("aria-label", open ? "收起歌单" : "展开歌单");
+			queueBtn.setAttribute("aria-label", open ? (t.queueClose || "Hide playlist") : (t.queueOpen || "Show playlist"));
 		};
 
 		/* ---------------- rendering ---------------- */
@@ -578,11 +644,11 @@ import { musicPlayer } from "../config";
 		const setPlaying = (on: boolean): void => {
 			state.playing = on;
 			root.classList.toggle("is-playing", on);
-			const label = on ? "暂停" : "播放";
+			const label = on ? (t.pause || "Pause") : (t.play || "Play");
 			playBtn.setAttribute("aria-label", label);
 			playBtn.title = label;
-			miniCover.setAttribute("aria-label", on ? "暂停音乐" : "播放音乐");
-			miniCover.title = on ? "暂停" : "播放";
+			miniCover.setAttribute("aria-label", label);
+			miniCover.title = label;
 		};
 
 		const setLoading = (on: boolean): void => {
@@ -629,7 +695,7 @@ import { musicPlayer } from "../config";
 			volume.setAttribute("aria-valuenow", String(Math.round(effective * 100)));
 			const level = state.muted || state.volume === 0 ? "mute" : state.volume < 0.5 ? "low" : "high";
 			muteBtn.dataset.vol = level;
-			const label = state.muted ? "取消静音" : "静音";
+			const label = state.muted ? (t.unmute || "Unmute") : (t.mute || "Mute");
 			muteBtn.setAttribute("aria-label", label);
 			muteBtn.title = label;
 			audio.muted = state.muted;
@@ -677,7 +743,7 @@ import { musicPlayer } from "../config";
 
 		const renderPlaylist = (): void => {
 			if (!state.playlist.length) {
-				renderPlaylistEmpty("歌单加载中…");
+				renderPlaylistEmpty(t.loadingPlaylist || "Loading playlist…");
 				return;
 			}
 
@@ -694,7 +760,12 @@ import { musicPlayer } from "../config";
 				btn.type = "button";
 				btn.className = "mp-track-btn";
 				btn.dataset.trackIndex = String(index);
-				btn.setAttribute("aria-label", `播放 ${track.title} - ${track.artist}`);
+				btn.setAttribute(
+					"aria-label",
+					(t.playTrackAria || "Play {title} - {artist}")
+						.replace("{title}", track.title)
+						.replace("{artist}", track.artist),
+				);
 				btn.innerHTML =
 					'<span class="mp-track-idx"><span class="mp-track-num"></span>' +
 					'<span class="mp-track-bars" aria-hidden="true"><i></i><i></i><i></i></span></span>' +
@@ -712,10 +783,10 @@ import { musicPlayer } from "../config";
 					};
 					cover.src = track.cover || FALLBACK_COVER;
 				}
-				const t = btn.querySelector<HTMLElement>(".mp-track-title");
-				if (t) t.textContent = track.title;
-				const a = btn.querySelector<HTMLElement>(".mp-track-artist");
-				if (a) a.textContent = track.artist;
+				const titleNode = btn.querySelector<HTMLElement>(".mp-track-title");
+				if (titleNode) titleNode.textContent = track.title;
+				const artistNode = btn.querySelector<HTMLElement>(".mp-track-artist");
+				if (artistNode) artistNode.textContent = track.artist;
 
 				li.appendChild(btn);
 				fragment.appendChild(li);
@@ -821,11 +892,11 @@ import { musicPlayer } from "../config";
 				state.wantPlay = false;
 				setPlaying(false);
 				audio.pause();
-				showToast("播放列表中暂无可用歌曲");
+				showToast(t.errorEmpty || "No playable tracks in playlist");
 				return;
 			}
 
-			showToast("当前曲目加载失败，正在切换下一首");
+			showToast(t.errorSong || "Failed to load track, skipping to next");
 			window.clearTimeout(recoveryTimer);
 			recoveryTimer = window.setTimeout(() => {
 				if (state.failures >= state.playlist.length) return;
@@ -872,8 +943,8 @@ import { musicPlayer } from "../config";
 				let duration = Number(song.duration ?? 0);
 				if (!Number.isFinite(duration) || duration < 0) duration = 0;
 				if (duration > 10000) duration = Math.floor(duration / 1000);
-				const title = String(song.name || song.title || "未知曲目");
-				const artist = String(song.artist || song.author || "未知歌手");
+				const title = String(song.name || song.title || t.unknownSong || "Unknown Song");
+				const artist = String(song.artist || song.author || t.unknownArtist || "Unknown Artist");
 				const cover = typeof song.pic === "string" ? song.pic : typeof song.cover === "string" ? song.cover : "";
 				tracks.push({ title, artist, cover, url, duration });
 			}
@@ -896,17 +967,19 @@ import { musicPlayer } from "../config";
 				renderPlaylist();
 				loadTrack(0, false);
 				if (fromFallback) {
-					showToast("在线音乐接口不可用，已切换至本地歌单");
+					showToast(t.fallbackToLocal || "Switched to local playlist");
 				}
 				return;
 			}
 			state.playlist = [];
 			state.requested = sourceMode === "local";
-			renderPlaylistEmpty("暂无本地曲目");
-			miniTitle.textContent = "暂无本地曲目";
-			miniArtist.textContent = "本地播放模式";
-			titleEl.textContent = "暂无本地曲目";
-			artistEl.textContent = "本地播放模式";
+			const emptyTitle = t.localEmpty || "No local tracks";
+			const localModeLabel = t.localMode || "Local playback mode";
+			renderPlaylistEmpty(emptyTitle);
+			miniTitle.textContent = emptyTitle;
+			miniArtist.textContent = localModeLabel;
+			titleEl.textContent = emptyTitle;
+			artistEl.textContent = localModeLabel;
 			setCover(miniImg, FALLBACK_COVER);
 			setCover(panelImg, FALLBACK_COVER);
 		};
@@ -949,12 +1022,12 @@ import { musicPlayer } from "../config";
 				}
 				state.requested = false;
 				setLoading(false);
-				renderPlaylistEmpty("歌单加载失败，点击封面重试");
-				miniTitle.textContent = "歌单加载失败";
-				miniArtist.textContent = "点击封面重试";
-				titleEl.textContent = "歌单加载失败";
-				artistEl.textContent = "点击封面重试";
-				showToast("音乐接口请求失败，请稍后重试");
+				renderPlaylistEmpty(t.playlistErrorRetry || "Failed to load playlist");
+				miniTitle.textContent = t.playlistErrorShort || "Playlist load failed";
+				miniArtist.textContent = t.clickCoverRetry || "Click cover to retry";
+				titleEl.textContent = t.playlistErrorShort || "Playlist load failed";
+				artistEl.textContent = t.clickCoverRetry || "Click cover to retry";
+				showToast(t.apiRequestFailed || "Music API request failed");
 			} finally {
 				window.clearTimeout(timer);
 			}
@@ -1086,7 +1159,7 @@ import { musicPlayer } from "../config";
 		const applyShuffle = (): void => {
 			shuffleBtn.classList.toggle("is-active", state.shuffle);
 			shuffleBtn.setAttribute("aria-pressed", String(state.shuffle));
-			const label = state.shuffle ? "随机播放：开" : "随机播放：关";
+			const label = state.shuffle ? (t.shuffleOn || "Shuffle: On") : (t.shuffleOff || "Shuffle: Off");
 			shuffleBtn.setAttribute("aria-label", label);
 			shuffleBtn.title = label;
 		};
@@ -1095,7 +1168,7 @@ import { musicPlayer } from "../config";
 			root.classList.remove("repeat-off", "repeat-one", "repeat-all");
 			root.classList.add(state.repeat === 0 ? "repeat-off" : state.repeat === 1 ? "repeat-one" : "repeat-all");
 			repeatBtn.classList.toggle("is-active", state.repeat !== 0);
-			const label = `循环模式：${REPEAT_LABELS[state.repeat]}`;
+			const label = `${t.repeatModePrefix || "Repeat: "}${repeatLabels[state.repeat]}`;
 			repeatBtn.setAttribute("aria-label", label);
 			repeatBtn.title = label;
 		};

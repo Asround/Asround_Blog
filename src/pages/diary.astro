@@ -3,8 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
 import diaryData from "../data/diary";
+import I18nKey from "../i18n/i18nKey";
+import { i18n, i18nFormat } from "../i18n/translation";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import SideBar from "../components/SideBar.astro";
+import { formatDateI18n } from "../utils/date-utils";
 
 async function getImgDimensions(src: string): Promise<{ w: number; h: number }> {
 	if (!src.startsWith("/")) return { w: 1600, h: 1000 };
@@ -20,17 +23,16 @@ async function getImgDimensions(src: string): Promise<{ w: number; h: number }> 
 }
 
 function formatDiaryDateTime(dateString: string): string {
-	const [datePart, rawTime = "00:00:00"] = dateString.split("T");
-	const [year, month, day] = datePart.split("-");
+	const [, rawTime = "00:00:00"] = dateString.split("T");
 	const time = rawTime.slice(0, 5);
-
-	if (year && month && day) {
-		return `${Number(year)}年${Number(month)}月${Number(day)}日 ${time}`;
-	}
-
-	const fallbackDate = new Date(dateString);
-	return `${fallbackDate.getUTCFullYear()}年${fallbackDate.getUTCMonth() + 1}月${fallbackDate.getUTCDate()}日 ${time}`;
+	return `${formatDateI18n(dateString)} ${time}`;
 }
+
+const diaryRelativeI18n = {
+	minutesAgo: i18n(I18nKey.diaryMinutesAgo),
+	hoursAgo: i18n(I18nKey.diaryHoursAgo),
+	daysAgo: i18n(I18nKey.diaryDaysAgo),
+};
 
 const sortedDiary = [...diaryData].sort(
 	(a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
@@ -49,7 +51,7 @@ const entries = await Promise.all(
 );
 ---
 
-<BaseLayout title="随记" description="随时随地，分享生活" canonicalPath="/diary/">
+<BaseLayout title={i18n(I18nKey.diary)} description={i18n(I18nKey.diarySubtitle)} canonicalPath="/diary/">
 	<div class="ah-main-grid">
 		<div class="ah-grid-sidebar">
 			<SideBar />
@@ -59,18 +61,18 @@ const entries = await Promise.all(
 			<header class="ah-page-header">
 				<div class="diary-header-row">
 					<div>
-						<h1 class="ah-page-title">随记</h1>
-						<p class="ah-page-subtitle">随时随地，分享生活</p>
+						<h1 class="ah-page-title">{i18n(I18nKey.diary)}</h1>
+						<p class="ah-page-subtitle">{i18n(I18nKey.diarySubtitle)}</p>
 					</div>
 
 					<div class="diary-count font-mono">
 						<span class="diary-count-num">{entries.length}</span>
-						<span class="diary-count-label">条短文</span>
+						<span class="diary-count-label">{i18n(I18nKey.diaryCount)}</span>
 					</div>
 				</div>
 			</header>
 
-			<section class="diary-body">
+			<section class="diary-body" data-diary-i18n={JSON.stringify(diaryRelativeI18n)}>
 				<div class="diary-list">
 					{
 						entries.map(({ item, imgs }, entryIndex) => (
@@ -91,7 +93,7 @@ const entries = await Promise.all(
 											>
 												<img
 													src={img.src}
-													alt={`随记 ${item.id} 配图 ${index + 1}`}
+													alt={i18nFormat(I18nKey.diaryImageAlt, { id: item.id, index: index + 1 })}
 													width={img.w}
 													height={img.h}
 													loading="lazy"
@@ -133,22 +135,37 @@ const entries = await Promise.all(
 					}
 				</div>
 
-				<p class="diary-tips">只展示最近30条随记</p>
+				<p class="diary-tips">{i18n(I18nKey.diaryTips)}</p>
 			</section>
 		</div>
 	</div>
 </BaseLayout>
 
 <script>
+	const getRelativeLabels = (): { minutesAgo: string; hoursAgo: string; daysAgo: string } => {
+		const raw = document.querySelector<HTMLElement>("[data-diary-i18n]")?.dataset.diaryI18n;
+		try {
+			const parsed = JSON.parse(raw || "{}");
+			return {
+				minutesAgo: parsed.minutesAgo || "min ago",
+				hoursAgo: parsed.hoursAgo || "hr ago",
+				daysAgo: parsed.daysAgo || "d ago",
+			};
+		} catch {
+			return { minutesAgo: "min ago", hoursAgo: "hr ago", daysAgo: "d ago" };
+		}
+	};
+
 	const formatRelativeTime = (dateString: string): string => {
+		const labels = getRelativeLabels();
 		const diffInMinutes = Math.max(
 			0,
 			Math.floor((Date.now() - new Date(dateString).getTime()) / (1000 * 60)),
 		);
 
-		if (diffInMinutes < 60) return `${diffInMinutes}分钟前`;
-		if (diffInMinutes < 1440) return `${Math.floor(diffInMinutes / 60)}小时前`;
-		return `${Math.floor(diffInMinutes / 1440)}天前`;
+		if (diffInMinutes < 60) return `${diffInMinutes}${labels.minutesAgo}`;
+		if (diffInMinutes < 1440) return `${Math.floor(diffInMinutes / 60)}${labels.hoursAgo}`;
+		return `${Math.floor(diffInMinutes / 1440)}${labels.daysAgo}`;
 	};
 
 	const updateRelativeTimes = () => {

@@ -9,6 +9,8 @@
  * MutationObserver ever exist per document.
  */
 
+import { getClientI18n } from "../utils/client-i18n";
+
 const PROCESSED = new WeakSet();
 let observer = null;
 let collapseListenerBound = false;
@@ -22,11 +24,12 @@ const COLLAPSE_ICON = `
 `;
 
 function createToggleButton() {
+	const t = getClientI18n();
 	const button = document.createElement("button");
 	button.type = "button";
 	button.className = "collapse-toggle-btn";
-	button.setAttribute("aria-label", "折叠/展开代码块");
-	button.setAttribute("title", "折叠/展开代码块");
+	button.setAttribute("aria-label", t.codeCollapseToggle);
+	button.setAttribute("title", t.codeCollapseToggle);
 	button.setAttribute("aria-expanded", "true");
 	button.setAttribute("data-pagefind-ignore", "all");
 	button.innerHTML = COLLAPSE_ICON;

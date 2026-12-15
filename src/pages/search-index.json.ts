@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro";
-import { categoryLabel } from "../config";
+import { translateCategoryLabel as categoryLabel } from "../i18n/translation";
 import { formatDateCN } from "../utils/date-utils";
 import { getChronologicalPosts, getPostUrl, removeFileExtension } from "../utils/posts";
 

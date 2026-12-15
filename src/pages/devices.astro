@@ -1,4 +1,6 @@
 ---
+import I18nKey from "../i18n/i18nKey";
+import { i18n } from "../i18n/translation";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import SideBar from "../components/SideBar.astro";
 import { devicesData } from "../data/devices";
@@ -14,8 +16,8 @@ const allDevices = categories.flatMap(([category, items]) =>
 ---
 
 <BaseLayout
-	title="我的设备"
-	description="这里展示了我日常使用的各类设备"
+	title={i18n(I18nKey.devices)}
+	description={i18n(I18nKey.devicesSubtitle)}
 	canonicalPath="/devices/"
 >
 	<div class="ah-main-grid">
@@ -25,12 +27,12 @@ const allDevices = categories.flatMap(([category, items]) =>
 
 		<div class="ah-grid-content">
 			<header class="ah-page-header">
-				<h1 class="ah-page-title">我的设备</h1>
-				<p class="ah-page-subtitle">这里展示了我日常使用的各类设备</p>
+				<h1 class="ah-page-title">{i18n(I18nKey.devices)}</h1>
+				<p class="ah-page-subtitle">{i18n(I18nKey.devicesSubtitle)}</p>
 			</header>
 
 			<section class="devices-body">
-				<div class="filter-container" aria-label="设备分类切换">
+				<div class="filter-container" aria-label={i18n(I18nKey.deviceCategoryAria)}>
 					{
 						categories.map(([brand], index) => (
 							<button
@@ -43,7 +45,7 @@ const allDevices = categories.flatMap(([category, items]) =>
 						))
 					}
 					<button type="button" class="ah-chip filter-tag" data-brand="all">
-						全部 ({totalCount})
+						{i18n(I18nKey.filterAll)} ({totalCount})
 					</button>
 				</div>
 
@@ -127,7 +129,7 @@ const allDevices = categories.flatMap(([category, items]) =>
 
 										{linked && (
 											<div class="device-action">
-												<span>查看详情</span>
+												<span>{i18n(I18nKey.devicesViewDetails)}</span>
 												<span aria-hidden="true">↗</span>
 											</div>
 										)}

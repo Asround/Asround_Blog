@@ -1,5 +1,7 @@
 ---
 import { getEntry, render } from "astro:content";
+import I18nKey from "../i18n/i18nKey";
+import { i18n } from "../i18n/translation";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import SideBar from "../components/SideBar.astro";
 
@@ -12,7 +14,7 @@ if (!aboutEntry) {
 const { Content } = await render(aboutEntry);
 ---
 
-<BaseLayout title="关于我" description="关于 Asround 与本站说明" canonicalPath="/about/">
+<BaseLayout title={i18n(I18nKey.about)} description={i18n(I18nKey.aboutDescription)} canonicalPath="/about/">
 	<div class="ah-main-grid">
 		<div class="ah-grid-sidebar">
 			<SideBar />
@@ -22,24 +24,24 @@ const { Content } = await render(aboutEntry);
 			<header class="ah-page-header">
 				<div class="about-header-row">
 					<div>
-						<h1 class="ah-page-title">关于我</h1>
+						<h1 class="ah-page-title">{i18n(I18nKey.about)}</h1>
 						<p class="ah-page-subtitle">
-							微电子学习笔记、课程资料、工具教程和生活记录。
+							{i18n(I18nKey.aboutLead)}
 						</p>
 					</div>
 
-					<nav class="about-quick-links" aria-label="关于页快捷入口">
+					<nav class="about-quick-links" aria-label={i18n(I18nKey.aboutQuickLinksAria)}>
 						<a class="ah-btn-ghost ah-btn-ghost-sm about-quick-link" href="/archive/">
-							文章归档<span aria-hidden="true">↗</span>
+							{i18n(I18nKey.siteArchive)}<span aria-hidden="true">↗</span>
 						</a>
 						<a
 							class="ah-btn-ghost ah-btn-ghost-sm about-quick-link"
 							href="/archive/?category=Learning%20Resource%20Sharing"
 						>
-							课程资料<span aria-hidden="true">↗</span>
+							{i18n(I18nKey.navCourseResources)}<span aria-hidden="true">↗</span>
 						</a>
 						<a class="ah-btn-ghost ah-btn-ghost-sm about-quick-link" href="/diary/">
-							生活日记<span aria-hidden="true">↗</span>
+							{i18n(I18nKey.aboutLifeDiary)}<span aria-hidden="true">↗</span>
 						</a>
 					</nav>
 				</div>

@@ -1,14 +1,17 @@
 ---
+import I18nKey from "../i18n/i18nKey";
+import { i18n } from "../i18n/translation";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import SideBar from "../components/SideBar.astro";
 import { scanAlbums } from "../utils/album-scanner";
+import { formatDateI18n } from "../utils/date-utils";
 
 const albumsData = await scanAlbums();
 ---
 
 <BaseLayout
-	title="相册"
-	description="记录生活中的美好瞬间"
+	title={i18n(I18nKey.albums)}
+	description={i18n(I18nKey.albumsSubtitle)}
 	canonicalPath="/albums/"
 >
 	<div class="ah-main-grid">
@@ -18,8 +21,8 @@ const albumsData = await scanAlbums();
 
 		<div class="ah-grid-content">
 			<header class="ah-page-header">
-				<h1 class="ah-page-title">相册</h1>
-				<p class="ah-page-subtitle">记录生活中的美好瞬间</p>
+				<h1 class="ah-page-title">{i18n(I18nKey.albums)}</h1>
+				<p class="ah-page-subtitle">{i18n(I18nKey.albumsSubtitle)}</p>
 			</header>
 
 			<section class="albums-body">
@@ -46,7 +49,9 @@ const albumsData = await scanAlbums();
 
 										<div class="album-meta font-mono">
 											<div class="album-meta-left">
-												<span class="ah-badge">{album.photos.length} 张照片</span>
+												<span class="ah-badge">
+													{album.photos.length} {i18n(album.photos.length === 1 ? I18nKey.albumsPhotoCount : I18nKey.albumsPhotosCount)}
+												</span>
 												{album.location && (
 													<span class="album-location">
 														<svg
@@ -65,7 +70,7 @@ const albumsData = await scanAlbums();
 												)}
 											</div>
 											<time datetime={album.date}>
-												{new Date(album.date).toLocaleDateString("zh-CN")}
+												{formatDateI18n(album.date)}
 											</time>
 										</div>
 
@@ -103,8 +108,8 @@ const albumsData = await scanAlbums();
 								d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
 							/>
 						</svg>
-						<h3>暂无内容</h3>
-						<p>还没有创建任何相册，快去添加一些美好的回忆吧！</p>
+						<h3>{i18n(I18nKey.albumsEmpty)}</h3>
+						<p>{i18n(I18nKey.albumsEmptyDesc)}</p>
 					</div>
 				)}
 			</section>

@@ -1,3 +1,4 @@
+import { getClientI18n } from "../utils/client-i18n";
 import { searchPattern } from "../utils/search-utils";
 
 interface HighlightState {
@@ -162,11 +163,12 @@ function initSearchHighlights(): void {
 		}
 	}
 
+	const t = getClientI18n();
 	const panel = document.createElement("div");
 	panel.className = "article-search-navigation";
 	panel.dataset.pagefindIgnore = "all";
 	panel.setAttribute("role", "region");
-	panel.setAttribute("aria-label", "正文搜索定位");
+	panel.setAttribute("aria-label", t.inArticleSearchAria);
 
 	const label = document.createElement("span");
 	label.className = "article-search-query";
@@ -197,13 +199,13 @@ function initSearchHighlights(): void {
 		}
 		status.textContent = state.marks.length
 			? `${current + 1} / ${state.marks.length}`
-			: "正文无匹配，可能命中标题或标签";
+			: t.inArticleNoMatch;
 	};
 
 	panel.append(label, status);
 	for (const [text, direction] of [
-		["上一个命中", -1],
-		["下一个命中", 1],
+		[t.inArticlePrevMatch, -1],
+		[t.inArticleNextMatch, 1],
 	] as const) {
 		const button = document.createElement("button");
 		button.type = "button";
@@ -215,8 +217,8 @@ function initSearchHighlights(): void {
 
 	const close = document.createElement("button");
 	close.type = "button";
-	close.textContent = "关闭";
-	close.setAttribute("aria-label", "关闭正文搜索高亮");
+	close.textContent = t.inArticleClose;
+	close.setAttribute("aria-label", t.inArticleCloseAria);
 	close.addEventListener("click", () => {
 		clearHighlights();
 		const next = new URL(window.location.href);

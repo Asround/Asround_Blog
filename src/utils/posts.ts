@@ -2,7 +2,7 @@ import path from "node:path";
 import type { ImageMetadata } from "astro";
 import { type CollectionEntry, getCollection } from "astro:content";
 import getReadingTime from "reading-time";
-import { categoryLabel } from "../config";
+import { translateCategoryLabel as categoryLabel } from "../i18n/translation";
 import { readingSeries } from "../data/reading-series";
 
 export type PostEntry = CollectionEntry<"posts">;

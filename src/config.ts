@@ -1,4 +1,5 @@
 // 站点配置 — 保留 style_black 扁平结构，合入多语言、字体压缩、加密/阅读/本地音乐与 permalink 配置。
+import I18nKey from "./i18n/i18nKey";
 import { toBcp47Lang } from "./utils/language-utils";
 
 export const PAGE_SIZE = 8;
@@ -98,11 +99,15 @@ export const banner = {
 
 export interface NavItem {
 	name: string;
+	i18nKey?: I18nKey;
+	icon?: string;
 	href?: string;
 	external?: boolean;
 	desktopOnly?: boolean;
 	children?: {
 		name: string;
+		i18nKey?: I18nKey;
+		icon?: string;
 		href: string;
 		external?: boolean;
 	}[];
@@ -110,34 +115,42 @@ export interface NavItem {
 
 // 严格对应原站顶栏：主页 / 归档 / 课程资料 / 链接▾ / 我的▾ / 关于▾
 export const navLinks: NavItem[] = [
-	{ name: "主页", href: "/" },
-	{ name: "归档", href: "/archive/" },
+	{ name: "主页", i18nKey: I18nKey.home, icon: "home", href: "/" },
+	{ name: "归档", i18nKey: I18nKey.archive, icon: "archive", href: "/archive/" },
 	{
 		name: "课程资料",
+		i18nKey: I18nKey.navCourseResources,
+		icon: "school",
 		href: "/archive/?category=Learning%20Resource%20Sharing",
 		desktopOnly: true,
 	},
 	{
 		name: "链接",
+		i18nKey: I18nKey.navLinks,
+		icon: "link",
 		children: [
-			{ name: "GitHub", href: "https://github.com/Asround", external: true },
-			{ name: "Bilibili", href: "https://space.bilibili.com/396602889", external: true },
-			{ name: "知乎", href: "https://www.zhihu.com/people/74-33-14-69-84", external: true },
+			{ name: "GitHub", icon: "github", href: "https://github.com/Asround", external: true },
+			{ name: "Bilibili", icon: "bilibili", href: "https://space.bilibili.com/396602889", external: true },
+			{ name: "知乎", i18nKey: I18nKey.zhihu, icon: "zhihu", href: "https://www.zhihu.com/people/74-33-14-69-84", external: true },
 		],
 	},
 	{
 		name: "我的",
+		i18nKey: I18nKey.navMy,
+		icon: "user",
 		children: [
-			{ name: "随记", href: "/diary/" },
-			{ name: "相册", href: "/albums/" },
-			{ name: "我的设备", href: "/devices/" },
+			{ name: "随记", i18nKey: I18nKey.diary, icon: "notebook", href: "/diary/" },
+			{ name: "相册", i18nKey: I18nKey.albums, icon: "image", href: "/albums/" },
+			{ name: "我的设备", i18nKey: I18nKey.devices, icon: "devices", href: "/devices/" },
 		],
 	},
 	{
 		name: "关于",
+		i18nKey: I18nKey.navAbout,
+		icon: "info",
 		children: [
-			{ name: "关于我", href: "/about/" },
-			{ name: "友链", href: "/friends/" },
+			{ name: "关于我", i18nKey: I18nKey.about, icon: "idcard", href: "/about/" },
+			{ name: "友链", i18nKey: I18nKey.friends, icon: "friends", href: "/friends/" },
 		],
 	},
 ];
@@ -161,6 +174,12 @@ export const announcement = {
 		text: "Learn More",
 		url: "/about/",
 	},
+};
+
+export const categoryLabelKeys: Record<string, I18nKey> = {
+	"Learning Resource Sharing": I18nKey.categoryLearningResources,
+	"Random Notes": I18nKey.categoryRandomNotes,
+	Tutorial: I18nKey.categoryTutorial,
 };
 
 export const categoryLabels: Record<string, string> = {

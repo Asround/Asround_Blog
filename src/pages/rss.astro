@@ -1,6 +1,8 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
-import { categoryLabel, site } from "../config";
+import { site } from "../config";
+import I18nKey from "../i18n/i18nKey";
+import { i18n, i18nFormat, translateCategoryLabel as categoryLabel } from "../i18n/translation";
 import { formatDateShort } from "../utils/date-utils";
 import { getFeedPosts, getPostUrl } from "../utils/posts";
 
@@ -19,8 +21,8 @@ const readers = [
 ---
 
 <BaseLayout
-	title="RSS 订阅"
-	description="通过 RSS 订阅 Asround 博客，第一时间获取最新文章和动态。"
+	title={i18n(I18nKey.rss)}
+	description={i18n(I18nKey.rssPageDesc)}
 	canonicalPath="/rss/"
 	pagefindIgnore={true}
 >
@@ -36,13 +38,12 @@ const readers = [
 					</svg>
 				</span>
 				<div>
-					<h1 class="feed-title">RSS 订阅</h1>
-					<p class="feed-lead">通过 RSS 订阅，第一时间获取最新文章和动态。</p>
+					<h1 class="feed-title">{i18n(I18nKey.rss)}</h1>
+					<p class="feed-lead">{i18n(I18nKey.rssSubtitle)}</p>
 				</div>
 			</div>
 			<p class="feed-note">
-				复制下方地址，粘贴到 Feedly、Inoreader、Follow、NetNewsWire 或 Reeder
-				等阅读器，即可获取包含完整正文与配图的全文更新推送。
+				{i18n(I18nKey.rssLeadIntro)}
 			</p>
 		</div>
 	</section>
@@ -52,8 +53,8 @@ const readers = [
 			<div class="feed-card feed-card-primary">
 				<div class="feed-card-head">
 					<span class="ah-badge-gold">RSS 2.0</span>
-					<h2>标准 RSS 全文源</h2>
-					<p>兼容绝大多数 RSS 阅读器与自动化聚合工具，包含完整正文与图片。</p>
+					<h2>{i18n(I18nKey.rssFullFeedTitle)}</h2>
+					<p>{i18n(I18nKey.rssFullFeedDesc)}</p>
 				</div>
 
 				<div class="copy-row">
@@ -62,10 +63,10 @@ const readers = [
 						type="button"
 						class="ah-btn-primary ah-btn-primary-sm copy-btn"
 						data-copy-url={rssUrl}
-						data-copy-success="已复制 ✓"
-						data-copy-fail="复制失败，请手动复制"
+						data-copy-success={i18n(I18nKey.copySuccessTick)}
+						data-copy-fail={i18n(I18nKey.feedCopyFail)}
 					>
-						复制链接
+						{i18n(I18nKey.rssCopyLink)}
 					</button>
 					<a
 						href="/rss.xml"
@@ -73,22 +74,21 @@ const readers = [
 						rel="noopener noreferrer"
 						class="ah-btn-ghost ah-btn-ghost-sm"
 					>
-						打开 XML ↗
+						{i18n(I18nKey.rssOpenXml)}
 					</a>
 				</div>
 
 				<p class="feed-tip">
-					提示：部分阅读器支持直接输入博客首页地址自动发现订阅源，也可以手动粘贴上面的
-					<code>rss.xml</code> 地址。
+					{i18n(I18nKey.rssTipPrefix)}<code>rss.xml</code>{i18n(I18nKey.rssTipSuffix)}
 				</p>
 			</div>
 
 			<aside class="feed-side" aria-labelledby="alternate-feed-heading">
 				<span class="ah-badge">ALTERNATE</span>
-				<h2 id="alternate-feed-heading">也可以订阅 Atom</h2>
-				<p>Atom 1.0 遵循 RFC 4287，时间与作者元数据更精确，适合对结构化信息要求更高的阅读器。</p>
+				<h2 id="alternate-feed-heading">{i18n(I18nKey.rssAltAtomTitle)}</h2>
+				<p>{i18n(I18nKey.rssAltAtomDesc)}</p>
 				<div class="feed-side-actions">
-					<a class="ah-btn-ghost ah-btn-ghost-sm" href="/atom/">Atom 订阅页 →</a>
+					<a class="ah-btn-ghost ah-btn-ghost-sm" href="/atom/">{i18n(I18nKey.rssAltAtomLink)}</a>
 					<a
 						class="feed-text-link"
 						href={atomUrl}
@@ -105,8 +105,8 @@ const readers = [
 	<section class="ah-section feed-recent">
 		<div class="ah-container">
 			<div class="section-head">
-				<h2 class="sub-heading font-mono">RECENT IN FEED · 最近收录（{posts.length}）</h2>
-				<span class="section-note">最新 {recent.length} 篇 · 含摘要</span>
+				<h2 class="sub-heading font-mono">{i18nFormat(I18nKey.rssRecentHeading, { count: posts.length })}</h2>
+				<span class="section-note">{i18nFormat(I18nKey.rssRecentNote, { count: recent.length })}</span>
 			</div>
 			<ul class="preview-list">
 				{
@@ -140,30 +140,29 @@ const readers = [
 	<section class="ah-section feed-guide">
 		<div class="ah-container guide-grid">
 			<div>
-				<h2 class="guide-title">什么是 RSS？</h2>
+				<h2 class="guide-title">{i18n(I18nKey.rssWhatIsRSS)}</h2>
 				<p class="guide-copy">
-					RSS（Really Simple Syndication）是一种用于发布经常更新内容的标准格式。通过
-					RSS，你可以：
+					{i18n(I18nKey.rssWhatIsRSSDescription)}
 				</p>
 				<ul class="benefit-list">
-					<li>及时获取网站最新内容，无需手动访问</li>
-					<li>在一个地方管理多个网站的订阅</li>
-					<li>避免错过重要更新和文章</li>
-					<li>享受无广告的纯净阅读体验</li>
+					<li>{i18n(I18nKey.rssBenefit1)}</li>
+					<li>{i18n(I18nKey.rssBenefit2)}</li>
+					<li>{i18n(I18nKey.rssBenefit3)}</li>
+					<li>{i18n(I18nKey.rssBenefit4)}</li>
 				</ul>
 
-				<h3 class="guide-subtitle">如何订阅</h3>
+				<h3 class="guide-subtitle">{i18n(I18nKey.rssHowToUse)}</h3>
 				<ol class="step-list">
-					<li>点击「复制链接」复制本站 RSS 地址。</li>
-					<li>打开你喜欢的 RSS 阅读器，选择「添加订阅」。</li>
-					<li>粘贴地址并确认，之后的新文章会自动出现在阅读器中。</li>
+					<li>{i18n(I18nKey.rssStep1)}</li>
+					<li>{i18n(I18nKey.rssStep2)}</li>
+					<li>{i18n(I18nKey.rssStep3)}</li>
 				</ol>
 			</div>
 
 			<aside class="reader-card" aria-labelledby="reader-heading">
 				<span class="ah-badge">READERS</span>
-				<h2 id="reader-heading" class="reader-title">推荐阅读器</h2>
-				<p class="reader-copy">任选一款即可订阅，桌面与移动端均可用。</p>
+				<h2 id="reader-heading" class="reader-title">{i18n(I18nKey.rssRecommendedReaders)}</h2>
+				<p class="reader-copy">{i18n(I18nKey.rssReadersCopy)}</p>
 				<ul class="reader-list">
 					{
 						readers.map((reader) => (
@@ -182,15 +181,15 @@ const readers = [
 					}
 				</ul>
 				<p class="reader-foot">
-					本站同时提供 <a href="/atom/">Atom 订阅</a> 与
-					<a href="/rss.xml" target="_blank" rel="noopener noreferrer">rss.xml</a>。
+					{i18n(I18nKey.rssAlsoProvides)}<a href="/atom/">{i18n(I18nKey.atom)}</a> /
+					<a href="/rss.xml" target="_blank" rel="noopener noreferrer">rss.xml</a>.
 				</p>
 			</aside>
 		</div>
 		<div class="ah-container">
 			<div class="feed-switch">
-				<span>想用更严格的时间与作者元数据？</span>
-				<a href="/atom/">切换到 Atom 订阅 →</a>
+				<span>{i18n(I18nKey.rssSwitchToAtomPrompt)}</span>
+				<a href="/atom/">{i18n(I18nKey.rssSwitchToAtomLink)}</a>
 			</div>
 		</div>
 	</section>
@@ -218,16 +217,16 @@ const readers = [
 		if (!url) return;
 
 		if (!button.dataset.copyLabel) {
-			button.dataset.copyLabel = button.textContent?.trim() || "复制链接";
+			button.dataset.copyLabel = button.textContent?.trim() || "Copy Link";
 		}
 		const label = button.dataset.copyLabel;
 		button.disabled = true;
 		try {
 			await copyText(url);
-			button.textContent = button.dataset.copySuccess || "已复制 ✓";
+			button.textContent = button.dataset.copySuccess || "Copied ✓";
 			button.classList.add("is-copied");
 		} catch {
-			button.textContent = button.dataset.copyFail || "复制失败，请手动复制";
+			button.textContent = button.dataset.copyFail || "Copy failed";
 			button.classList.add("is-failed");
 		} finally {
 			const timer = window.setTimeout(() => {

@@ -7,6 +7,8 @@
  * pipeline provides one.
  */
 
+import { getClientI18n } from "../utils/client-i18n";
+
 const ARTICLE_SELECTOR = "#post-container .ah-prose";
 const IMAGE_SELECTOR =
 	"#post-container .ah-prose img, #post-container .article-cover-wrap img";
@@ -83,7 +85,7 @@ function showNotice(): void {
 	message.className = "article-print-notice";
 	message.setAttribute("role", "status");
 	message.setAttribute("data-pagefind-ignore", "all");
-	message.textContent = "部分图片尚未就绪，请稍后重试打印。";
+	message.textContent = getClientI18n().printImagesNotReady;
 	document.body.append(message);
 	notice = message;
 }

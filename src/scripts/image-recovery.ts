@@ -6,6 +6,8 @@
  * string and `srcset` intact) and gives the network ten seconds to recover.
  */
 
+import { getClientI18n } from "../utils/client-i18n";
+
 const IMAGE_SELECTOR =
 	"#post-container .ah-prose img, [data-image-recovery] img";
 
@@ -51,22 +53,23 @@ function failed(image: HTMLImageElement): void {
 		const retry = existing.panel.querySelector<HTMLButtonElement>("button");
 		const status = existing.panel.querySelector<HTMLElement>("[role=status]");
 		if (retry) retry.disabled = false;
-		if (status) status.textContent = "图片加载失败";
+		if (status) status.textContent = getClientI18n().imageLoadFailed;
 		return;
 	}
 
+	const t = getClientI18n();
 	const panel = document.createElement("span");
 	panel.className = "image-recovery-panel";
 	panel.setAttribute("data-pagefind-ignore", "all");
 
 	const message = document.createElement("span");
 	message.setAttribute("role", "status");
-	message.textContent = "图片加载失败";
+	message.textContent = t.imageLoadFailed;
 
 	const retry = document.createElement("button");
 	retry.type = "button";
 	retry.className = "image-recovery-retry";
-	retry.textContent = "重试";
+	retry.textContent = t.imageRetry;
 
 	panel.append(message, retry);
 
@@ -85,7 +88,7 @@ function failed(image: HTMLImageElement): void {
 		link.href = original.href;
 		link.target = "_blank";
 		link.rel = "noopener noreferrer";
-		link.textContent = "查看原图";
+		link.textContent = t.imageViewOriginal;
 		panel.append(link);
 	}
 
@@ -117,7 +120,7 @@ function failed(image: HTMLImageElement): void {
 		if (retry.disabled) return;
 
 		retry.disabled = true;
-		message.textContent = "正在重试…";
+		message.textContent = t.imageRetrying;
 		image.loading = "eager";
 		// Reassigning the same source preserves signed URLs and srcset.
 		image.src = image.src;
@@ -125,7 +128,7 @@ function failed(image: HTMLImageElement): void {
 		state.timer = window.setTimeout(() => {
 			stopTimer(state);
 			retry.disabled = false;
-			message.textContent = "加载超时，可再次重试或查看原图";
+			message.textContent = t.imageLoadTimeout;
 		}, 10_000);
 		timers.add(state.timer);
 	});

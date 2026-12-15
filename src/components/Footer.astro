@@ -1,5 +1,7 @@
 ---
 import { profile } from "../config";
+import I18nKey from "../i18n/i18nKey";
+import { i18n } from "../i18n/translation";
 
 const currentYear = new Date().getFullYear();
 ---
@@ -25,7 +27,7 @@ const currentYear = new Date().getFullYear();
 			type="button"
 			class="top-pill font-mono"
 			onclick="window.scrollTo({ top: 0, behavior: 'smooth' })"
-			aria-label="回到顶部"
+			aria-label={i18n(I18nKey.backToTop)}
 		>
 			<span>↑ TOP</span>
 		</button>

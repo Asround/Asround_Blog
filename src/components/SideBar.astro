@@ -2,6 +2,8 @@
 import { Image } from "astro:assets";
 import avatarImg from "../assets/images/malenia.webp";
 import { announcement, profile } from "../config";
+import I18nKey from "../i18n/i18nKey";
+import { i18n } from "../i18n/translation";
 import { getCategoriesWithPosts, getTagsWithCount } from "../utils/posts";
 
 const [categories, tags] = await Promise.all([
@@ -10,10 +12,10 @@ const [categories, tags] = await Promise.all([
 ]);
 ---
 
-<aside class="sidebar" aria-label="侧边栏" data-pagefind-ignore="all">
+<aside class="sidebar" aria-label={i18n(I18nKey.sidebarLabel)} data-pagefind-ignore="all">
 	<!-- 1. Profile Widget (对应原站左侧栏 Profile) -->
 	<section class="widget profile-widget">
-		<a href="/about/" class="avatar-link" aria-label="前往关于我页面">
+		<a href="/about/" class="avatar-link" aria-label={i18n(I18nKey.goToAbout)}>
 			<Image
 				src={avatarImg}
 				alt={profile.name}
@@ -65,15 +67,15 @@ const [categories, tags] = await Promise.all([
 	<!-- 2. Announcement Widget (对应原站公告) -->
 	<section class="widget" id="sidebar-announcement">
 		<div class="widget-head">
-			<h2 class="widget-title">{announcement.title}</h2>
+			<h2 class="widget-title">{i18n(I18nKey.announcement)}</h2>
 			{
 				announcement.closable && (
 					<button
 						type="button"
 						class="announce-close"
 						id="close-announcement-btn"
-						aria-label="关闭公告"
-						title="关闭公告"
+						aria-label={i18n(I18nKey.closeAnnouncement)}
+						title={i18n(I18nKey.closeAnnouncement)}
 					>
 						×
 					</button>
@@ -93,7 +95,7 @@ const [categories, tags] = await Promise.all([
 	<!-- 3. Categories Widget (对应原站分类) -->
 	<section class="widget">
 		<div class="widget-head">
-			<h2 class="widget-title">分类</h2>
+			<h2 class="widget-title">{i18n(I18nKey.categories)}</h2>
 		</div>
 		<ul class="cat-list">
 			{
@@ -112,7 +114,7 @@ const [categories, tags] = await Promise.all([
 	<!-- 4. Tags Widget (对应原站标签) -->
 	<section class="widget">
 		<div class="widget-head">
-			<h2 class="widget-title">标签</h2>
+			<h2 class="widget-title">{i18n(I18nKey.tags)}</h2>
 		</div>
 		<div class="tag-cloud">
 			{

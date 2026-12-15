@@ -21,6 +21,7 @@
 import "@fancyapps/ui/dist/fancybox/fancybox.css";
 import { Fancybox } from "@fancyapps/ui";
 
+import { getClientI18n } from "../utils/client-i18n";
 import { copyText } from "../utils/clipboard";
 import { destroyCodeCollapse, initCodeCollapse } from "./code-collapse.js";
 
@@ -252,11 +253,12 @@ function codeTextFor(button: Element): string {
 }
 
 function showCopiedState(button: HTMLButtonElement) {
+	const t = getClientI18n();
 	button.classList.add("success");
-	button.setAttribute("aria-label", "已复制");
+	button.setAttribute("aria-label", t.codeCopiedLabel);
 	const timer = window.setTimeout(() => {
 		button.classList.remove("success");
-		button.setAttribute("aria-label", "复制代码");
+		button.setAttribute("aria-label", t.codeCopyLabel);
 		copyTimers.delete(timer);
 	}, 2000);
 	copyTimers.add(timer);

@@ -1,5 +1,8 @@
 ---
-import { giscus } from "../config";
+import { giscus, site } from "../config";
+import I18nKey from "../i18n/i18nKey";
+import { i18n } from "../i18n/translation";
+import { toBcp47Lang } from "../utils/language-utils";
 
 interface Props {
 	term: string;
@@ -7,6 +10,22 @@ interface Props {
 
 const { term } = Astro.props;
 const discussionsUrl = `https://github.com/${giscus.repo}/discussions`;
+const giscusLang = toBcp47Lang(site.lang) || giscus.lang;
+const commentsI18n = {
+	waiting: i18n(I18nKey.commentsWaiting),
+	loading: i18n(I18nKey.commentsLoading),
+	ready: "",
+	slow: i18n(I18nKey.commentsSlow),
+	warning: i18n(I18nKey.commentsWarning),
+	limited: i18n(I18nKey.commentsLimited),
+	limitedLogin: i18n(I18nKey.commentsLimitedLogin),
+	configuration: i18n(I18nKey.commentsConfigError),
+	error: i18n(I18nKey.commentsError),
+	reload: i18n(I18nKey.commentsReloadError),
+	btnReload: i18n(I18nKey.commentsReload),
+	btnRetry: i18n(I18nKey.commentsRetry),
+	btnRefresh: i18n(I18nKey.commentsRefresh),
+};
 ---
 
 {
@@ -22,17 +41,18 @@ const discussionsUrl = `https://github.com/${giscus.repo}/discussions`;
 			data-repo-id={giscus.repoId}
 			data-category={giscus.category}
 			data-category-id={giscus.categoryId}
-			data-lang={giscus.lang}
+			data-lang={giscusLang}
 			data-discussions-url={discussionsUrl}
+			data-i18n={JSON.stringify(commentsI18n)}
 		>
 			<div class="comments-card">
 				<header class="comments-head">
 					<div class="comments-head-copy">
-						<p class="ah-eyebrow">DISCUSSIONS · 评论交流</p>
+						<p class="ah-eyebrow">{i18n(I18nKey.commentsEyebrow)}</p>
 						<h2 id="comments-heading" class="comments-title">
-							评论
+							{i18n(I18nKey.comments)}
 						</h2>
-						<p class="comments-hint">使用 GitHub 账号留言，支持 Markdown、代码和公式。</p>
+						<p class="comments-hint">{i18n(I18nKey.commentsHint)}</p>
 					</div>
 					<a
 						class="comments-github"
@@ -40,33 +60,27 @@ const discussionsUrl = `https://github.com/${giscus.repo}/discussions`;
 						target="_blank"
 						rel="noopener noreferrer"
 					>
-						<span>GitHub 讨论区</span>
+						<span>{i18n(I18nKey.githubDiscussions)}</span>
 						<span aria-hidden="true">↗</span>
 					</a>
 				</header>
 
 				<details class="comments-help">
-					<summary>Markdown 与公式写法</summary>
+					<summary>{i18n(I18nKey.commentsMarkdownSummary)}</summary>
 					<div class="comments-help-body">
-						<p>
-							支持加粗、链接与代码块。代码块用三个反引号包围，并在开头注明语言（如
-							<code>python</code>）。
-						</p>
-						<p>
-							行内公式：<code>{"$`E=mc^2`$"}</code>；行间公式用独占一行的
-							<code>{"$$"}</code> 包围，公式前后留空行。
-						</p>
-						<p>可先点击「预览」确认效果，再发布评论。留言及 GitHub 用户名会公开显示。</p>
+						<p>{i18n(I18nKey.commentsMarkdownLine1)}</p>
+						<p>{i18n(I18nKey.commentsMarkdownLine2)}</p>
+						<p>{i18n(I18nKey.commentsMarkdownLine3)}</p>
 					</div>
 				</details>
 
 				<div class="comments-placeholder" data-comments-placeholder data-state="waiting">
 					<div class="comments-status" data-comments-status role="status" aria-live="polite">
-						滚动到此处时加载评论。
+						{i18n(I18nKey.commentsWaiting)}
 					</div>
 
 					<p class="comments-draft" data-comments-draft hidden>
-						重新加载会清空尚未发送的留言，请先复制保存。
+						{i18n(I18nKey.commentsDraftNotice)}
 					</p>
 
 					<div class="comments-actions" data-comments-actions hidden>
@@ -75,7 +89,7 @@ const discussionsUrl = `https://github.com/${giscus.repo}/discussions`;
 							class="ah-btn-primary ah-btn-primary-sm comments-retry"
 							data-comments-retry
 						>
-							重新加载
+							{i18n(I18nKey.commentsReload)}
 						</button>
 						<a
 							class="comments-actions-link"
@@ -83,7 +97,7 @@ const discussionsUrl = `https://github.com/${giscus.repo}/discussions`;
 							target="_blank"
 							rel="noopener noreferrer"
 						>
-							前往 GitHub 讨论区
+							{i18n(I18nKey.commentsGoGithub)}
 						</a>
 					</div>
 				</div>
@@ -139,6 +153,15 @@ const discussionsUrl = `https://github.com/${giscus.repo}/discussions`;
 
 		let state: CommentState = "waiting";
 
+		const parsedI18n = (() => {
+			try {
+				return JSON.parse(section.dataset.i18n || "{}") as Record<string, string>;
+			} catch {
+				return {};
+			}
+		})();
+		const statusText = (key: CommentState): string => parsedI18n[key] ?? STATUS[key];
+
 		const render = (next: CommentState, dataReady: boolean) => {
 			state = next;
 			const showHost = dataReady;
@@ -156,8 +179,8 @@ const discussionsUrl = `https://github.com/${giscus.repo}/discussions`;
 			if (statusEl) {
 				statusEl.textContent =
 					next === "limited" && dataReady
-						? "评论服务暂时限流，请稍后再试；若未登录，可尝试在下方登录 GitHub。"
-						: STATUS[next];
+						? (parsedI18n.limitedLogin || statusText("limited"))
+						: statusText(next);
 			}
 			if (actionsEl) {
 				actionsEl.hidden = !showActions;
@@ -167,7 +190,11 @@ const discussionsUrl = `https://github.com/${giscus.repo}/discussions`;
 			}
 			if (retryBtn) {
 				retryBtn.textContent =
-					next === "reload" ? "刷新页面" : next === "slow" ? "重新加载" : "重试加载";
+					next === "reload"
+						? (parsedI18n.btnRefresh || "Refresh Page")
+						: next === "slow"
+							? (parsedI18n.btnReload || "Reload")
+							: (parsedI18n.btnRetry || "Retry");
 			}
 
 			host.classList.toggle("is-ready", showHost);

@@ -2,7 +2,9 @@
 import { getImage, Image } from "astro:assets";
 import { render } from "astro:content";
 import avatarImg from "../assets/images/malenia.webp";
-import { categoryLabel, license, profile, site } from "../config";
+import { license, profile, site } from "../config";
+import I18nKey from "../i18n/i18nKey";
+import { i18n, i18nFormat, translateCategoryLabel as categoryLabel } from "../i18n/translation";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { formatDateCN } from "../utils/date-utils";
 import { toBcp47Lang } from "../utils/language-utils";
@@ -214,7 +216,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 								>
 									<path d="m15 18-6-6 6-6" />
 								</svg>
-								<span>返回归档</span>
+								<span>{i18n(I18nKey.backToArchive)}</span>
 							</a>
 							<span class="topbar-meta font-mono">
 								{entry.data.category
@@ -224,12 +226,12 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 						</div>
 
 						<div class="article-meta-line font-mono">
-							<span>发布于 {formatDateCN(entry.data.published)}</span>
+							<span>{i18n(I18nKey.publishedAt)} {formatDateCN(entry.data.published)}</span>
 							{
 								entry.data.updated && (
 									<>
 										<span aria-hidden="true">·</span>
-										<span>更新于 {formatDateCN(entry.data.updated)}</span>
+										<span>{i18n(I18nKey.updatedAt)} {formatDateCN(entry.data.updated)}</span>
 									</>
 								)
 							}
@@ -247,7 +249,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 								)
 							}
 							<span aria-hidden="true">·</span>
-							<span>{words} 字 · 约 {minutes} 分钟</span>
+							<span>{i18nFormat(I18nKey.readingStats, { words, minutes })}</span>
 						</div>
 
 						<h1 class="article-title" data-pagefind-meta="title">{entry.data.title}</h1>
@@ -293,7 +295,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 									type="button"
 									class="ah-btn-ghost ah-btn-ghost-sm"
 									data-copy-link
-									title="复制本文链接"
+									title={i18n(I18nKey.copyArticleLink)}
 								>
 									<svg
 										width="14"
@@ -306,7 +308,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 										<rect x="9" y="9" width="13" height="13" rx="2" />
 										<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
 									</svg>
-									<span data-copy-label>复制链接</span>
+									<span data-copy-label>{i18n(I18nKey.copyLink)}</span>
 								</button>
 								{
 									showComments && (
@@ -321,7 +323,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 											>
 												<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
 											</svg>
-											<span>评论</span>
+											<span>{i18n(I18nKey.comments)}</span>
 										</a>
 									)
 								}
@@ -343,23 +345,23 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 							data-resume-key={canonicalPath}
 							data-resume-words={words}
 							role="region"
-							aria-label="阅读进度提示"
+							aria-label={i18n(I18nKey.readingResumeAria)}
 							hidden
 							data-pagefind-ignore="all"
 						>
 							<span class="reading-resume-icon" aria-hidden="true">↺</span>
 							<p class="reading-resume-text">
-								上次阅读到：《<span id="reading-resume-title"></span>》
+								{i18n(I18nKey.readingResumePrefix)}《<span id="reading-resume-title"></span>》
 							</p>
 							<a id="reading-resume-link" class="reading-resume-go" href="#">
-								继续阅读
+								{i18n(I18nKey.readingResumeAction)}
 								<span class="reading-resume-arrow" aria-hidden="true">→</span>
 							</a>
 							<button
 								type="button"
 								id="reading-resume-close"
 								class="reading-resume-close"
-								aria-label="关闭阅读进度提示"
+								aria-label={i18n(I18nKey.readingResumeClose)}
 							>
 								×
 							</button>
@@ -369,7 +371,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 							tocNodes.length > 0 && (
 								<details class="mobile-toc no-print" data-pagefind-ignore="all">
 									<summary class="font-mono">
-										<span class="mobile-toc-label">目录</span>
+										<span class="mobile-toc-label">{i18n(I18nKey.tableOfContents)}</span>
 										<span class="mobile-toc-count">{tocNodes.length}</span>
 										<span class="mobile-toc-chev" aria-hidden="true">▾</span>
 									</summary>
@@ -419,12 +421,14 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 							postSeries && postSeries.posts.length > 1 && (
 								<nav
 									class="series-box no-print"
-									aria-label="专题阅读"
+									aria-label={i18n(I18nKey.seriesReading)}
 									data-pagefind-ignore="all"
 								>
 									<div class="series-box-head">
 										<span class="ah-badge-gold">SERIES</span>
-										<h2 class="series-box-title">专题阅读 · {postSeries.title}</h2>
+										<h2 class="series-box-title">
+											{i18nFormat(I18nKey.seriesReadingTitle, { title: postSeries.title })}
+										</h2>
 									</div>
 									<ol class="series-box-list">
 										{postSeries.posts.map((item, i) => {
@@ -439,7 +443,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 													{isCurrent ? (
 														<span class="series-current-title">
 															{item.entry.data.title}
-															<span class="ah-badge-gold">当前阅读</span>
+															<span class="ah-badge-gold">{i18n(I18nKey.seriesCurrentReading)}</span>
 														</span>
 													) : (
 														<a href={item.url} class="series-item-link">
@@ -465,8 +469,8 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 								type="button"
 								class="ah-btn-ghost ah-btn-ghost-sm"
 								data-print-article
-								title="打印本文 / 导出 PDF"
-								aria-label="打印本文"
+								title={i18n(I18nKey.printArticleTitle)}
+								aria-label={i18n(I18nKey.printArticleAria)}
 							>
 								<svg
 									width="14"
@@ -483,7 +487,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 									<rect x="3" y="9" width="18" height="8" rx="2" />
 									<path d="M6 17v4h12v-4" />
 								</svg>
-								<span>打印 / PDF</span>
+								<span>{i18n(I18nKey.printArticle)}</span>
 							</button>
 							<SharePosterModal
 								title={entry.data.title}
@@ -509,14 +513,14 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 							>
 								<span class="license-mark" set:html={licenseWatermarkSvg(licenseKey)} />
 							</div>
-							<p class="ah-eyebrow license-eyebrow">许可协议 · LICENSE</p>
+							<p class="ah-eyebrow license-eyebrow">{i18n(I18nKey.licenseEyebrow)}</p>
 							<div class="license-head">
 								<div class="license-title">{entry.data.title}</div>
 								<button
 									type="button"
 									class="license-copy"
 									data-copy-link
-									title="复制本文链接"
+									title={i18n(I18nKey.copyArticleLink)}
 								>
 									<svg
 										width="12"
@@ -530,22 +534,22 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 										<rect x="9" y="9" width="13" height="13" rx="2" />
 										<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
 									</svg>
-								<span data-copy-label>复制本文链接</span>
+									<span data-copy-label>{i18n(I18nKey.copyArticleLink)}</span>
 								</button>
 							</div>
 							<a class="license-url font-mono" href={canonicalUrl}>{canonicalUrl}</a>
 							<div class="license-meta font-mono">
-								<span>作者: {entry.data.author || site.author}</span>
-								<span>发布于: {formatDateCN(entry.data.published)}</span>
+								<span>{i18n(I18nKey.author)}: {entry.data.author || site.author}</span>
+								<span>{i18n(I18nKey.publishedAt)}: {formatDateCN(entry.data.published)}</span>
 								{
 									entry.data.updated && (
-										<span>更新于: {formatDateCN(entry.data.updated)}</span>
+										<span>{i18n(I18nKey.updatedAt)}: {formatDateCN(entry.data.updated)}</span>
 									)
 								}
 								{
 									postLicenseName && postLicenseName !== "Unlicensed" ? (
 										<span>
-											许可协议:{" "}
+											{i18n(I18nKey.license)}:{" "}
 											<a
 												href={postLicenseUrl}
 												target="_blank"
@@ -555,7 +559,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 											</a>
 										</span>
 									) : (
-										<span>许可: All Rights Reserved / 原创分享</span>
+										<span>{i18n(I18nKey.licenseAllRights)}</span>
 									)
 								}
 							</div>
@@ -566,12 +570,12 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 							(newerPost || olderPost) && (
 								<nav
 									class="post-pager no-print"
-									aria-label="上下篇文章"
+									aria-label={i18n(I18nKey.postPagerAria)}
 									data-pagefind-ignore="all"
 								>
 									{newerPost ? (
 										<a href={getPostUrl(newerPost)} class="pager-card">
-											<span class="pager-dir font-mono">← NEWER · 上一篇</span>
+											<span class="pager-dir font-mono">{i18n(I18nKey.newerPost)}</span>
 											<span class="pager-title">{newerPost.data.title}</span>
 										</a>
 									) : (
@@ -579,7 +583,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 									)}
 									{olderPost && (
 										<a href={getPostUrl(olderPost)} class="pager-card is-right">
-											<span class="pager-dir font-mono">OLDER · 下一篇 →</span>
+											<span class="pager-dir font-mono">{i18n(I18nKey.olderPost)}</span>
 											<span class="pager-title">{olderPost.data.title}</span>
 										</a>
 									)}
@@ -597,7 +601,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 			<!-- =====================================================
 			     RIGHT RAIL — Sticky 目录 + reading controls
 			     ===================================================== -->
-			<aside class="right-rail no-print" aria-label="本文目录与阅读控制" data-pagefind-ignore="all">
+			<aside class="right-rail no-print" aria-label={i18n(I18nKey.rightRailAria)} data-pagefind-ignore="all">
 				<div class="right-rail-sticky">
 					<!-- Reading tools strip -->
 					<div class="reading-tools">
@@ -606,20 +610,20 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 								<span class="reading-progress-bar" id="reading-progress-bar"></span>
 							</div>
 							<p class="reading-progress-text font-mono">
-								<span>阅读进度</span>
+								<span>{i18n(I18nKey.readingProgress)}</span>
 								<span id="reading-progress-pct">0%</span>
 							</p>
 						</div>
 
 						<div class="font-size-row">
-							<span class="control-label">字号</span>
+							<span class="control-label">{i18n(I18nKey.fontSizeLabel)}</span>
 							<div class="font-size-controls">
 								<button
 									type="button"
 									class="font-size-btn"
 									data-font-step="-1"
-									title="缩小字号"
-									aria-label="缩小字号"
+									title={i18n(I18nKey.fontSizeDecrease)}
+									aria-label={i18n(I18nKey.fontSizeDecrease)}
 								>
 									A-
 								</button>
@@ -631,15 +635,15 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 									max="22"
 									step="1"
 									value="16"
-									aria-label="阅读字号"
+									aria-label={i18n(I18nKey.fontSizeAria)}
 									data-font-range
 								/>
 								<button
 									type="button"
 									class="font-size-btn font-size-reset"
 									data-font-reset
-									title="恢复默认字号 16px"
-									aria-label="恢复默认字号"
+									title={i18n(I18nKey.fontSizeResetTitle)}
+									aria-label={i18n(I18nKey.fontSizeResetAria)}
 								>
 									<span id="font-size-value">16</span>
 								</button>
@@ -647,8 +651,8 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 									type="button"
 									class="font-size-btn"
 									data-font-step="1"
-									title="放大字号"
-									aria-label="放大字号"
+									title={i18n(I18nKey.fontSizeIncrease)}
+									aria-label={i18n(I18nKey.fontSizeIncrease)}
 								>
 									A+
 								</button>
@@ -657,9 +661,9 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 					</div>
 
 					<!-- 目录 -->
-					<nav class="toc-block" aria-label="本文目录">
+					<nav class="toc-block" aria-label={i18n(I18nKey.tocNavAria)}>
 						<div class="toc-head">
-							<p class="rail-heading font-mono">目录</p>
+							<p class="rail-heading font-mono">{i18n(I18nKey.tableOfContents)}</p>
 							<div class="toc-head-actions">
 								<svg class="toc-head-ring" viewBox="0 0 100 100" aria-hidden="true">
 									<circle class="toc-head-ring-track" cx="50" cy="50" r="40" pathLength="100" fill="none" />
@@ -678,7 +682,9 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 									class="toc-toggle"
 									id="toc-toggle"
 									aria-pressed="false"
-								>全部展开</button>
+									data-label-expand={i18n(I18nKey.tocExpandAll)}
+									data-label-follow={i18n(I18nKey.tocAutoFollowShort)}
+								>{i18n(I18nKey.tocExpandAll)}</button>
 							</div>
 						</div>
 						{
@@ -699,8 +705,8 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 														class="toc-branch-toggle"
 														data-toc-branch={node.slug}
 														aria-expanded="false"
-														aria-label={`展开或收起 ${node.text}`}
-														title="展开 / 收起该分支"
+														aria-label={i18nFormat(I18nKey.tocToggleBranchAria, { text: node.text })}
+														title={i18n(I18nKey.tocToggleBranchTitle)}
 													>
 														<svg
 															width="10"
@@ -734,16 +740,16 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 									))}
 								</ul>
 							) : (
-								<p class="toc-empty">当前文章无小节目录</p>
+								<p class="toc-empty">{i18n(I18nKey.tocEmptyArticle)}</p>
 							)
 						}
 					</nav>
 
 					<!-- Quick actions -->
 					<div class="rail-controls">
-						<p class="rail-heading font-mono">快捷操作</p>
+						<p class="rail-heading font-mono">{i18n(I18nKey.quickActions)}</p>
 						<div class="rail-action-list">
-							<button type="button" class="rail-action" data-copy-link title="复制本文链接">
+							<button type="button" class="rail-action" data-copy-link title={i18n(I18nKey.copyArticleLink)}>
 								<svg
 									width="13"
 									height="13"
@@ -756,7 +762,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 									<rect x="9" y="9" width="13" height="13" rx="2" />
 									<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
 								</svg>
-								<span data-copy-label>复制链接</span>
+								<span data-copy-label>{i18n(I18nKey.copyLink)}</span>
 							</button>
 							<button
 								type="button"
@@ -764,7 +770,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 								data-share-article-trigger
 								aria-haspopup="dialog"
 								aria-controls="article-share-dialog"
-								title="分享文章海报"
+								title={i18n(I18nKey.sharePosterTitle)}
 							>
 								<svg
 									width="13"
@@ -783,7 +789,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 									<path d="m8.6 13.5 6.8 4" />
 									<path d="m15.4 6.5-6.8 4" />
 								</svg>
-								<span>分享海报</span>
+								<span>{i18n(I18nKey.sharePoster)}</span>
 							</button>
 							{
 								showComments && (
@@ -799,7 +805,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 										>
 											<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
 										</svg>
-										<span>评论区</span>
+										<span>{i18n(I18nKey.commentsSection)}</span>
 									</a>
 								)
 							}
@@ -815,13 +821,13 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 								>
 									<path d="M3 6h18M3 12h18M3 18h18" />
 								</svg>
-								<span>返回归档</span>
+								<span>{i18n(I18nKey.backToArchive)}</span>
 							</a>
 							<button
 								type="button"
 								class="rail-action"
 								data-print-article
-								title="打印本文 / 导出 PDF"
+								title={i18n(I18nKey.printArticleTitle)}
 							>
 								<svg
 									width="13"
@@ -836,7 +842,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 									<rect x="3" y="9" width="18" height="8" rx="2" />
 									<path d="M6 17v4h12v-4" />
 								</svg>
-								<span>打印 / PDF</span>
+								<span>{i18n(I18nKey.printArticle)}</span>
 							</button>
 							<button type="button" class="rail-action" id="back-to-top">
 								<svg
@@ -850,7 +856,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 								>
 									<path d="m18 15-6-6-6 6" />
 								</svg>
-								<span>回到顶部 ↑</span>
+								<span>{i18n(I18nKey.backToTopArrow)}</span>
 							</button>
 						</div>
 					</div>
@@ -866,6 +872,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 	import "../scripts/image-recovery";
 	import "../scripts/search-highlights";
 	import { updateChapterUrl } from "../utils/article-links";
+	import { getClientI18n } from "../utils/client-i18n";
 
 	/* ==================================================================
 	   SPA-safe boot.
@@ -925,8 +932,9 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 				await navigator.clipboard.writeText(canonical);
 				const label = btn.querySelector<HTMLElement>("[data-copy-label]");
 				if (label) {
-					const previous = label.textContent ?? "复制链接";
-					label.textContent = "已复制 ✓";
+					const t = getClientI18n();
+					const previous = label.textContent ?? "";
+					label.textContent = t.copySuccessTick;
 					later(() => {
 						label.textContent = previous;
 					}, 1600);
@@ -1084,10 +1092,12 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 		};
 
 		const syncToggleLabels = () => {
-			const label = expandAll ? "自动跟随" : "全部展开";
 			for (const btn of document.querySelectorAll<HTMLButtonElement>(
 				"#toc-toggle, [data-toc-expand-all]",
 			)) {
+				const label = expandAll
+					? (btn.dataset.labelFollow || "Auto-follow")
+					: (btn.dataset.labelExpand || "Expand all");
 				btn.textContent = label;
 				btn.setAttribute("aria-pressed", String(expandAll));
 			}
@@ -2598,7 +2608,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 	}
 
 	:global(.chapter-copy[data-state])::after {
-		content: "已复制";
+		content: attr(data-state-label);
 		position: absolute;
 		inset-inline-start: 100%;
 		top: 50%;
@@ -2616,7 +2626,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 	}
 
 	:global(.chapter-copy[data-state="failed"])::after {
-		content: "复制失败";
+		content: attr(data-state-label);
 	}
 
 	@media (hover: none) {
