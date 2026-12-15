@@ -19,7 +19,7 @@
 
 ## 评论配置与回滚
 
-评论使用 `src/config.ts` 中的 Giscus 配置（仓库 `Asround/Asround_Blog_Comments`、分类“文章评论”及对应公开 ID），正式评论站点由该仓库 `giscus.json` 的 origin 白名单决定。修改前先验证 Preview origin 已列入白名单。若评论异常，可将 `commentConfig.enable` 设为 `false` 并部署回滚；Giscus Discussions 数据不随站点代码回滚或删除。
+评论使用 `src/config.ts` 中的 Giscus 配置（仓库 `Asround/Asround_Blog_Comments`、分类“文章评论”及对应公开 ID），正式评论站点由该仓库 `giscus.json` 的 origin 白名单决定。修改前先验证 Preview origin 已列入白名单。若评论异常，可将 `giscus.enable` 设为 `false` 并部署回滚；Giscus Discussions 数据不随站点代码回滚或删除。
 
 ## 回滚部署
 

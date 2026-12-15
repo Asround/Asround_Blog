@@ -3,6 +3,7 @@ import SideBar from "../components/SideBar.astro";
 import I18nKey from "../i18n/i18nKey";
 import { i18n, i18nFormat, translateCategoryLabel as categoryLabel } from "../i18n/translation";
 import BaseLayout from "../layouts/BaseLayout.astro";
+import { cleanSearchText } from "../utils/search-utils";
 import { formatDateCN } from "../utils/date-utils";
 import {
 	getCategoriesWithPosts,
@@ -20,24 +21,6 @@ const [chronoPosts, categories, tags] = await Promise.all([
 const total = chronoPosts.length;
 const uncategorizedCategory = categories.find((category) => category.key === "Uncategorized");
 const namedCategories = categories.filter((category) => category.key !== "Uncategorized");
-
-function cleanSearchText(body: string): string {
-	return body
-		.replace(/```[\s\S]*?```/g, " ")
-		.replace(/~~~[\s\S]*?~~~/g, " ")
-		.replace(/\$\$[\s\S]*?\$\$/g, " ")
-		.replace(/\$(?:\\.|[^$\n\\])+\$/g, " ")
-		.replace(/\\(?:begin|end)\{[^}]*\}/g, " ")
-		.replace(/\\[a-zA-Z]+/g, " ")
-		.replace(/`[^`]*`/g, " ")
-		.replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-		.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-		.replace(/<[^>]+>/g, " ")
-		.replace(/&(?:nbsp|amp|lt|gt|quot|#39);/gi, " ")
-		.replace(/[#>*_`~|{}^\\-]/g, " ")
-		.replace(/\s+/g, " ")
-		.trim();
-}
 
 const rows = chronoPosts.map((post) => {
 	const category = post.data.category?.trim() || "Uncategorized";

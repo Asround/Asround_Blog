@@ -10,4 +10,4 @@
 
 ## 回滚
 
-若评论初始化或白名单有误，将 `src/config.ts` 中的 `commentConfig.enable` 设为 `false` 并部署；需要恢复时回退该配置并确认 origin 白名单正确。关闭组件不会删除 Discussions、评论或用户草稿。相关站点样式在 `public/giscus.css`。
+若评论初始化或白名单有误，将 `src/config.ts` 中的 `giscus.enable` 设为 `false` 并部署；需要恢复时回退该配置并确认 origin 白名单正确。关闭组件不会删除 Discussions、评论或用户草稿。相关站点样式在 `public/giscus.css`。

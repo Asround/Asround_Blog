@@ -1,29 +1,11 @@
 import type { APIRoute } from "astro";
 import { translateCategoryLabel as categoryLabel } from "../i18n/translation";
+import { cleanSearchText } from "../utils/search-utils";
 import { formatDateCN } from "../utils/date-utils";
 import { getChronologicalPosts, getPostUrl, removeFileExtension } from "../utils/posts";
 
 const EXCERPT_LENGTH = 400;
 const SEARCH_TEXT_LENGTH = 3000;
-
-/** Strip Markdown/HTML/LaTeX noise while keeping a readable plain-text search body. */
-function cleanSearchText(body: string): string {
-	return body
-		.replace(/```[\s\S]*?```/g, " ")
-		.replace(/~~~[\s\S]*?~~~/g, " ")
-		.replace(/\$\$[\s\S]*?\$\$/g, " ")
-		.replace(/\$(?:\\.|[^$\n\\])+\$/g, " ")
-		.replace(/\\(?:begin|end)\{[^}]*\}/g, " ")
-		.replace(/\\[a-zA-Z]+/g, " ")
-		.replace(/`[^`]*`/g, " ")
-		.replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-		.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-		.replace(/<[^>]+>/g, " ")
-		.replace(/&(?:nbsp|amp|lt|gt|quot|#39);/gi, " ")
-		.replace(/[#>*_`~|{}^\\-]/g, " ")
-		.replace(/\s+/g, " ")
-		.trim();
-}
 
 export const GET: APIRoute = async () => {
 	const posts = await getChronologicalPosts();

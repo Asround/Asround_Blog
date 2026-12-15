@@ -1134,6 +1134,17 @@ try {
 		expect("侧栏简介打字机打完后隐藏闪烁光标", heroCheck.bio.length >= 10 && heroCheck.cursorDone, `${heroCheck.bio} | done=${heroCheck.cursorDone}`);
 		await screenshot("16-hero-centered-square-avatar.png");
 
+		const pdfCover = page.locator('[data-post-url="/PDF-decrypt/"] .post-cover-img');
+		await pdfCover.scrollIntoViewIfNeeded();
+		const pdfSize = await pdfCover.evaluate(async (img) => {
+			await img.decode();
+			return { width: img.naturalWidth, height: img.naturalHeight };
+		});
+		expect("V-1: 首页 PDF-decrypt 封面保留原始宽幅比例 (> 2.2)",
+			pdfSize.height > 0 && pdfSize.width / pdfSize.height > 2.2, `${pdfSize.width}×${pdfSize.height}`);
+		await wait(300);
+		await screenshot("17-home-pdf-list.png");
+
 		// 2-col grid: sharp images + no-cover title showcase + clickable cover link
 		await page.locator("#post-layout-toggle").click();
 		await wait(400);
@@ -1150,6 +1161,8 @@ try {
 		await page.evaluate(() => window.scrollTo(0, 420));
 		await wait(300);
 		await screenshot("18-home-grid-2col.png");
+		await pdfCover.scrollIntoViewIfNeeded();
+		await screenshot("18b-home-pdf-grid.png");
 		// Switch back to list
 		await page.locator("#post-layout-toggle").click();
 		await wait(200);
@@ -1886,13 +1899,17 @@ try {
 			const items = await res.json();
 			const mathItem = items.find((item) => String(item.url || "").includes("Normal-distribution"));
 			const hasRawLatex = /\\frac|\$\$/.test(mathItem?.excerpt || "");
-			return { ok: res.ok && Boolean(mathItem) && !hasRawLatex, excerpt: (mathItem?.excerpt || "").slice(0, 120) };
+			const directives = JSON.stringify(items).match(/::(?:baidu|github)\b/gi) ?? [];
+			return { ok: res.ok && Boolean(mathItem) && !hasRawLatex, excerpt: (mathItem?.excerpt || "").slice(0, 120), directives };
 		});
 		expect(
 			"D-52: 降级搜索索引摘要已清理明显 LaTeX 命令（无 \\frac / $$）",
 			searchIndexCheck.ok,
 			searchIndexCheck.excerpt,
 		);
+
+		expect("V-4: 搜索索引不包含百度网盘或 GitHub 卡片指令", searchIndexCheck.directives.length === 0,
+			`${searchIndexCheck.directives.length} 处残留`);
 
 		// 3) Mobile 390×844 checks: D-39 footer, D-41 code scroll, D-48 meta line
 		{
@@ -1927,6 +1944,25 @@ try {
 				await mPage.screenshot({ path: mobileFooterShot });
 				shots.push("31-mobile-footer-no-overlap.png");
 				console.log("  📷 31-mobile-footer-no-overlap.png");
+
+				const mobilePdf = mPage.locator('[data-post-url="/PDF-decrypt/"] .post-cover-link');
+				await mobilePdf.scrollIntoViewIfNeeded();
+				await mobilePdf.locator("img").evaluate((img) => img.decode());
+				await mPage.screenshot({ path: join(SHOTS, "31b-mobile-pdf-list.png") });
+				shots.push("31b-mobile-pdf-list.png");
+				await mobilePdf.click();
+				const articleCover = mPage.locator(".article-cover-img");
+				await articleCover.scrollIntoViewIfNeeded();
+				const fits = await articleCover.evaluate(async (img) => {
+					await img.decode();
+					return getComputedStyle(img).objectFit === "contain" ||
+						Math.abs(img.clientHeight - img.clientWidth * img.naturalHeight / img.naturalWidth) < 1;
+				});
+				expect("V-1: 390px 文章页完整显示宽幅带字封面", fits);
+				// Let the ClientRouter crossfade finish before capturing the article.
+				await wait(450);
+				await mPage.screenshot({ path: join(SHOTS, "31c-mobile-pdf-article.png") });
+				shots.push("31c-mobile-pdf-article.png");
 
 				// Mobile D-48 article meta line (no orphan ·) & D-41 mobile code scroll
 				await mPage.goto(`${origin}/csv_to_xlsx/`, { waitUntil: "load" });

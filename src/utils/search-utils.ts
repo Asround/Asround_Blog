@@ -1,3 +1,23 @@
+/** Strip Markdown/HTML/LaTeX noise while keeping a readable plain-text search body. */
+export function cleanSearchText(body: string): string {
+	return body
+		.replace(/```[\s\S]*?```/g, " ")
+		.replace(/~~~[\s\S]*?~~~/g, " ")
+		.replace(/^[ \t]*::[a-zA-Z0-9_-]+[^\r\n]*/gm, " ")
+		.replace(/\$\$[\s\S]*?\$\$/g, " ")
+		.replace(/\$(?:\\.|[^$\n\\])+\$/g, " ")
+		.replace(/\\(?:begin|end)\{[^}]*\}/g, " ")
+		.replace(/\\[a-zA-Z]+/g, " ")
+		.replace(/`[^`]*`/g, " ")
+		.replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+		.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+		.replace(/<[^>]+>/g, " ")
+		.replace(/&(?:nbsp|amp|lt|gt|quot|#39);/gi, " ")
+		.replace(/[#>*_`~|{}^\\-]/g, " ")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
 export type SearchArticle = {
 	id: string;
 	url: string;

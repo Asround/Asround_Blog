@@ -130,9 +130,8 @@ const pageNumbers = Array.from({ length: totalPages }, (_, index) => index + 1);
 												src={cover}
 												alt={post.data.title}
 												width={960}
-												height={540}
 												quality={88}
-												class="post-cover-img"
+												class:list={["post-cover-img", { "post-cover-img--full": post.data.coverPosition }]}
 												style={post.data.coverPosition ? { objectPosition: post.data.coverPosition } : undefined}
 												loading={idx < 3 ? "eager" : "lazy"}
 												decoding="async"
@@ -965,7 +964,12 @@ const pageNumbers = Array.from({ length: totalPages }, (_, index) => index + 1);
 		transition: transform 0.3s ease;
 	}
 
-	.post-list .post-item:hover .post-cover-img {
+	/* Keep lettering on positioned covers visible, including on hover. */
+	.post-cover-img--full {
+		object-fit: contain;
+	}
+
+	.post-list .post-item:hover .post-cover-img:not(.post-cover-img--full) {
 		transform: scale(1.03);
 	}
 
