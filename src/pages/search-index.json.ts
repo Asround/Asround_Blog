@@ -25,14 +25,6 @@ function cleanSearchText(body: string): string {
 		.trim();
 }
 
-/** Original-case source folder, e.g. 2026-10-02_STA for 2026-10-02_STA/index.md. */
-function sourceFolder(filePath: string | undefined): string {
-	if (!filePath) return "";
-	const normalized = filePath.replace(/\\/g, "/");
-	const match = normalized.match(/src\/content\/posts\/(.+?)(?:\/[Ii]ndex)?\.(?:md|mdx)$/);
-	return match?.[1] ?? "";
-}
-
 export const GET: APIRoute = async () => {
 	const posts = await getChronologicalPosts();
 	const items = posts
@@ -42,8 +34,6 @@ export const GET: APIRoute = async () => {
 			const url = getPostUrl(p);
 			const paths = new Set<string>([url, `/posts/${id}/`]);
 
-			const folder = sourceFolder(p.filePath);
-			if (folder && folder !== id) paths.add(`/posts/${folder}/`);
 
 			const alias = p.data.alias?.trim().replace(/^\/+|\/+$/g, "").replace(/^posts\//, "");
 			if (alias) paths.add(`/posts/${alias}/`);
