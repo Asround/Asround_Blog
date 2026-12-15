@@ -19,9 +19,9 @@ test("RSS 和 JSON 等站内端点不是 public 文件附件", async () => {
 	assert.equal(result.issues.length, 0);
 });
 
-test("加密文章缺少密码时检查失败，避免配置错误导致正文公开", async () => {
-	assert.ok(codes(await run([document("", "encrypted: true")])).includes("encryption-password"));
-	assert.ok(!codes(await run([document("", 'encrypted: true\npassword: "example-password"')])).includes("encryption-password"));
+test("encrypted: true 被明确拒绝", async () => {
+ assert.ok(codes(await run([document("", "encrypted: true")])).includes("encrypted-disabled"));
+ assert.equal(codes(await run([document()])).includes("encrypted-disabled"), false);
 });
 
 test("与 Astro 共用元数据规则，拒绝类型错误和重复的 YAML 字段", async () => {

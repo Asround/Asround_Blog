@@ -22,7 +22,7 @@ export const postSchema = z.object({
 	licenseUrl: z.string().optional().default(""),
 
 	/* Page encryption fields */
-	encrypted: z.boolean().optional().default(false),
+	encrypted: z.boolean().optional().refine((value) => value !== true, "Encrypted posts are disabled; remove encrypted: true"),
 	password: z.string().optional().default(""),
 
 	/* Posts alias */

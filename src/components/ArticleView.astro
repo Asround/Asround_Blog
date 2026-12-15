@@ -1,5 +1,6 @@
 ---
 import { getImage, Image } from "astro:assets";
+import { safeJsonStringify } from "../utils/json-serialize";
 import { render } from "astro:content";
 import avatarImg from "../assets/images/malenia.webp";
 import { license, profile, site } from "../config";
@@ -18,7 +19,6 @@ import {
 	removeFileExtension,
 	resolvePostCover,
 } from "../utils/posts";
-import Encryptor from "./Encryptor.astro";
 import GiscusComments from "./GiscusComments.astro";
 import SharePosterModal from "./SharePosterModal.astro";
 
@@ -110,12 +110,11 @@ for (const heading of headings) {
 }
 
 const commentTerm = getCommentTerm(canonicalPath, entry.data.commentId);
-const isEncrypted = Boolean(entry.data.encrypted && entry.data.password);
-const showComments = entry.data.comment !== false && !entry.data.draft && !entry.data.encrypted;
+const showComments = entry.data.comment !== false && !entry.data.draft;
 const postLicenseName = entry.data.licenseName || license.name;
 const postLicenseUrl = entry.data.licenseUrl || license.url;
 const canonicalUrl = new URL(canonicalPath, site.url).href;
-const ogImageUrl = new URL(`/og/${removeFileExtension(entry.id)}.png`, site.url).href;
+const ogImageUrl = site.generateOgImages ? new URL(`/og/${removeFileExtension(entry.id)}.png`, site.url).href : undefined;
 const lastModifiedDate = entry.data.updated ?? entry.data.published;
 const lastModifiedLabel = formatDateI18n(lastModifiedDate);
 
@@ -201,7 +200,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 	pagefindIgnore={isLegacyDuplicate}
 	ogImage={ogImageUrl}
 >
-	<script is:inline slot="head" type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+	<script is:inline slot="head" type="application/ld+json" set:html={safeJsonStringify(jsonLd)} />
 	<div class="article-view">
 		<div class="article-grid">
 			<!-- =====================================================
@@ -434,15 +433,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 						</aside>
 
 						<div class="ah-prose" id="article-prose" data-fancybox-article="prose">
-							{
-								isEncrypted ? (
-									<Encryptor password={entry.data.password!}>
-										<Content />
-									</Encryptor>
-								) : (
-									<Content />
-								)
-							}
+								<Content />
 						</div>
 
 						<!-- Curated Reading Series Card -->
@@ -491,7 +482,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 						<!-- Article Footer Action Bar -->
 						<div
 							id="share-component"
-							class:list={["share-component no-print", { "encrypted-hidden": isEncrypted }]}
+							class="share-component no-print"
 							data-pagefind-ignore="all"
 						>
 							<button
@@ -532,7 +523,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 						<!-- License & Share Bar -->
 						<div
 							id="license-component"
-							class:list={["license-box", { "encrypted-hidden": isEncrypted }]}
+							class="license-box"
 							data-pagefind-ignore="all"
 						>
 							<div

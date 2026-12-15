@@ -31,7 +31,6 @@
 		"@fancyapps/ui": "6.1.10",
 		"astro": "7.4.2",
 		"astro-expressive-code": "^0.44.3",
-		"crypto-js": "^4.2.0",
 		"giscus": "1.6.0",
 		"hastscript": "^9.0.1",
 		"katex": "^0.19.1",
