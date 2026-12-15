@@ -31,7 +31,8 @@ export async function auditRenderedLinks(pages, load) {
 	const cache = new Map(pages.map(page => [new URL(page.url).href, Promise.resolve({ status: 200, type: "text/html", html: page.html })]));
 	for (const page of pages) {
 		const document = parse(page.html);
-		for (const link of document.querySelectorAll(".markdown-content a[href], .custom-md a[href]")) {
+		if (page.articleRoute && !document.querySelector("#article-prose")) issues.push({ page: page.url, href: "#article-prose", message: "Published article is missing the #article-prose content container" });
+		for (const link of document.querySelectorAll("#article-prose a[href], .custom-md a[href]")) {
 			const href = link.getAttribute("href");
 			if (/^(?:mailto:|tel:)/i.test(href)) continue;
 			count++;
@@ -100,9 +101,18 @@ export async function checkLinks({ built, base, external = false, externalOnly =
 		else routes = [...new Set(audit.articles.filter(post=>!post.data.draft).flatMap(post=>post.paths).concat(["/about/", "/rss/"]))];
 		const pages = [];
 		for (const route of routes) { const result = await load(new URL(route, origin)); assert.equal(result.status,200,route); pages.push({ url:new URL(route,origin).href,html:result.html }); }
+		for (const article of audit.articles.filter(post => !post.data.draft)) for (const route of article.paths) {
+			const page = pages.find(item => new URL(item.url).pathname.replace(/\/$/, "") === route.replace(/\/$/, ""));
+			assert.ok(page, `Missing published article route ${route}`);
+			if (built && !parse(page.html).querySelector("#article-prose")) throw new Error(`Published article ${route} is missing #article-prose`);
+			if (page) page.articleRoute = true;
+		}
 		local = await auditRenderedLinks(pages, load);
 		for (const issue of local.issues) console.log(`LINK ERROR ${JSON.stringify(issue)}`);
 		console.log(`LINKS ${local.pages} pages, ${local.links} article links, ${local.issues.length} errors`);
+		if (audit.articles.some(post => !post.data.draft) && local.links === 0) {
+			throw new Error("Expected rendered article links > 0 when published articles exist (possible selector drift)");
+		}
 	}
 	let remote = [];
 	if (external || externalOnly) {

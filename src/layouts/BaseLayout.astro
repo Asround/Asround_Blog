@@ -1,0 +1,216 @@
+---
+import { safeJsonStringify } from "../utils/json-serialize";
+import "katex/dist/katex.min.css";
+import "../styles/global.css";
+import "../styles/prose.css";
+import "../styles/print.css";
+
+import { ClientRouter } from "astro:transitions";
+
+import BackToTop from "../components/BackToTop.astro";
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import MusicPlayer from "../components/MusicPlayer.astro";
+import SearchModal from "../components/SearchModal.astro";
+import { site } from "../config";
+import I18nKey from "../i18n/i18nKey";
+import { i18n } from "../i18n/translation";
+import type { ClientI18nDict } from "../utils/client-i18n";
+import { toBcp47Lang } from "../utils/language-utils";
+
+interface Props {
+	title?: string;
+	description?: string;
+	canonicalPath?: string;
+	ogType?: "website" | "article";
+	ogImage?: string;
+	pagefindIgnore?: boolean;
+	showLayoutToggle?: boolean;
+}
+
+const {
+	title,
+	description = site.description,
+	canonicalPath,
+	ogType = "website",
+	ogImage,
+	pagefindIgnore = false,
+	showLayoutToggle = false,
+} = Astro.props;
+
+const fullTitle = title ? `${title} - ${site.title}` : `${site.title} - ${site.subtitle}`;
+const canonicalURL = new URL(canonicalPath ?? Astro.url.pathname, site.url).href;
+const clientI18n: ClientI18nDict = {
+	copySuccessTick: i18n(I18nKey.copySuccessTick),
+	baiduCopyLabel: i18n(I18nKey.baiduCopyLabel),
+	copySectionLink: i18n(I18nKey.copySectionLink),
+	copySectionSuccess: i18n(I18nKey.copySectionSuccess),
+	copySectionFail: i18n(I18nKey.copySectionFail),
+	printImagesNotReady: i18n(I18nKey.printImagesNotReady),
+	codeCollapseToggle: i18n(I18nKey.codeCollapseToggle),
+	codeCopyLabel: i18n(I18nKey.codeCopyLabel),
+	codeCopiedLabel: i18n(I18nKey.codeCopiedLabel),
+	imageLoadFailed: i18n(I18nKey.imageLoadFailed),
+	imageRetry: i18n(I18nKey.imageRetry),
+	imageViewOriginal: i18n(I18nKey.imageViewOriginal),
+	imageRetrying: i18n(I18nKey.imageRetrying),
+	imageLoadTimeout: i18n(I18nKey.imageLoadTimeout),
+	mermaidRendering: i18n(I18nKey.mermaidRendering),
+	mermaidRenderFailed: i18n(I18nKey.mermaidRenderFailed),
+	mermaidLoadFailed: i18n(I18nKey.mermaidLoadFailed),
+	inArticleSearchAria: i18n(I18nKey.inArticleSearchAria),
+	inArticleNoMatch: i18n(I18nKey.inArticleNoMatch),
+	inArticlePrevMatch: i18n(I18nKey.inArticlePrevMatch),
+	inArticleNextMatch: i18n(I18nKey.inArticleNextMatch),
+	inArticleClose: i18n(I18nKey.inArticleClose),
+	inArticleCloseAria: i18n(I18nKey.inArticleCloseAria),
+};
+---
+
+<!doctype html>
+<html lang={toBcp47Lang(site.lang)} class="dark">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>{fullTitle}</title>
+		<meta name="description" content={description} />
+		<link rel="canonical" href={canonicalURL} />
+		<meta name="theme-color" content="#080808" />
+
+		<!-- The only two webfonts used by the site (see scripts/check-fonts.mjs) -->
+		<link
+			rel="preload"
+			href="/assets/font/TikTokSans-VariableFont_opsz,slnt,wdth,wght.woff2"
+			as="font"
+			type="font/woff2"
+			crossorigin
+		/>
+
+		<link rel="icon" href="/favicon/favicon-dark.svg" type="image/svg+xml" sizes="32x32" />
+
+		<link
+			rel="alternate"
+			type="application/rss+xml"
+			title={`${site.title} RSS Feed`}
+			href={new URL("/rss.xml", site.url).href}
+		/>
+		<link
+			rel="alternate"
+			type="application/atom+xml"
+			title={`${site.title} Atom Feed`}
+			href={new URL("/atom.xml", site.url).href}
+		/>
+
+		<meta property="og:title" content={fullTitle} />
+		<meta property="og:description" content={description} />
+		<meta property="og:url" content={canonicalURL} />
+		<meta property="og:site_name" content={site.title} />
+		<meta property="og:type" content={ogType} />
+		{ogImage && <meta property="og:image" content={ogImage} />}
+		<meta name="twitter:card" content={ogImage ? "summary_large_image" : "summary"} />
+		<meta name="twitter:title" content={fullTitle} />
+		<meta name="twitter:description" content={description} />
+		{ogImage && <meta name="twitter:image" content={ogImage} />}
+
+		<!-- SPA navigation: keeps the persisted music player alive across pages -->
+		<ClientRouter fallback="swap" />
+		
+		<!-- Additional head content from page -->
+		<slot name="head" />
+	</head>
+	<body>
+		<script
+			id="ah-i18n"
+			type="application/json"
+			data-pagefind-ignore="all"
+			set:html={safeJsonStringify(clientI18n)}
+		/>
+		<a href="#main-content" class="skip-to-content no-print">{i18n(I18nKey.skipToContent)}</a>
+		<div class="ah-frame">
+			<div class="ah-sheet">
+				<Header
+					currentPath={canonicalPath ?? Astro.url.pathname}
+					showLayoutToggle={showLayoutToggle}
+				/>
+				<main
+					id="main-content"
+					tabindex="-1"
+					data-pagefind-body={pagefindIgnore ? undefined : true}
+					data-pagefind-ignore={pagefindIgnore ? "all" : undefined}
+				>
+					<slot />
+				</main>
+				<Footer />
+			</div>
+		</div>
+		<SearchModal />
+		<MusicPlayer />
+		<BackToTop />
+
+		<script>
+			import "../scripts/fancybox-init";
+			import "../scripts/mermaid-init";
+			import "../scripts/search-highlights";
+			import "../scripts/article-print";
+			import "../scripts/article-links";
+			import "../scripts/image-recovery";
+			import { getClientI18n } from "../utils/client-i18n";
+
+			/* ---------- Copy button for Baidu Netdisk extraction codes ---------- */
+			// Delegated on <html>, so it keeps working after every ClientRouter swap
+			// without stacking duplicate listeners.
+			if (!document.documentElement.dataset.ahCopyBound) {
+				document.documentElement.dataset.ahCopyBound = "1";
+				document.addEventListener("click", async (event) => {
+					const target = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+						"[data-baidu-code]",
+					);
+					if (!target) return;
+					const code = target.getAttribute("data-baidu-code") || "";
+					if (!code) return;
+					const t = getClientI18n();
+					try {
+						await navigator.clipboard.writeText(code);
+						const prev = target.textContent;
+						target.textContent = t.copySuccessTick;
+						setTimeout(() => {
+							target.textContent = prev || t.baiduCopyLabel;
+						}, 1600);
+					} catch {
+						// ignore
+					}
+				});
+			}
+		</script>
+	</body>
+</html>
+
+<style is:global>
+	/* ClientRouter: crisp 120ms cross-fade instead of an abrupt cut. */
+	@keyframes ah-vt-fade-out {
+		to {
+			opacity: 0;
+		}
+	}
+
+	@keyframes ah-vt-fade-in {
+		from {
+			opacity: 0;
+		}
+	}
+
+	::view-transition-old(root) {
+		animation: ah-vt-fade-out 120ms ease-out both;
+	}
+
+	::view-transition-new(root) {
+		animation: ah-vt-fade-in 120ms ease-out both;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		::view-transition-old(root),
+		::view-transition-new(root) {
+			animation: none;
+		}
+	}
+</style>

@@ -7,7 +7,7 @@ import ts from "typescript";
 const source = await readFile(new URL("../src/utils/feed-utils.ts", import.meta.url), "utf8");
 const compiled = ts.transpileModule(source, {
 	compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-}).outputText.replace(/from (["'])([^"']+)\1/g, (_, quote, name) => `from ${JSON.stringify(import.meta.resolve(name))}`);
+}).outputText.replace(/from (["'])([^"']+)\1/g, (_, _quote, name) => `from ${JSON.stringify(import.meta.resolve(name))}`);
 const { feedImageImportPath, renderFeedContent, escapeXML, xmlCDATA } = await import(
 	`data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`,
 );

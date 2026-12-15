@@ -1,0 +1,436 @@
+---
+import { Image } from "astro:assets";
+import avatarImg from "../assets/images/malenia.webp";
+import { announcement, profile } from "../config";
+import I18nKey from "../i18n/i18nKey";
+import { i18n } from "../i18n/translation";
+import { getCategoriesWithPosts, getTagsWithCount } from "../utils/posts";
+
+const [categories, tags] = await Promise.all([
+	getCategoriesWithPosts(),
+	getTagsWithCount(),
+]);
+---
+
+<aside class="sidebar" aria-label={i18n(I18nKey.sidebarLabel)} data-pagefind-ignore="all">
+	<!-- 1. Profile Widget (对应原站左侧栏 Profile) -->
+	<section class="widget profile-widget">
+		<a href="/about/" class="avatar-link" aria-label={i18n(I18nKey.goToAbout)}>
+			<Image
+				src={avatarImg}
+				alt={profile.name}
+				width={320}
+				class="profile-avatar"
+				loading="eager"
+			/>
+		</a>
+		<div class="profile-meta">
+			<a href="/about/" class="profile-name">{profile.name}</a>
+			<div class="profile-bar" aria-hidden="true"></div>
+			<p class="profile-bio" data-profile-bio={profile.bio} aria-label={profile.bio}>
+				<span id="profile-bio-type" class="profile-bio-type" aria-hidden="true">{profile.bio}</span
+				><span class="profile-bio-cursor" aria-hidden="true">|</span>
+			</p>
+			<div class="profile-socials">
+				{
+					profile.links.map((item) => (
+						<a
+							href={item.href}
+							target="_blank"
+							rel="me noopener noreferrer"
+							aria-label={item.name}
+							title={item.name}
+							class="social-btn"
+						>
+							{item.icon === "github" && (
+								<svg viewBox="0 0 24 24" fill="currentColor">
+									<path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14 0 1.55-.01 2.79-.01 3.17 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+								</svg>
+							)}
+							{item.icon === "bilibili" && (
+								<svg viewBox="0 0 24 24" fill="currentColor">
+									<path d="M17.813 4.653h.854c1.51.054 2.769.578 3.773 1.574 1.004.995 1.524 2.249 1.56 3.76v7.36c-.036 1.51-.556 2.769-1.56 3.773s-2.262 1.524-3.773 1.56H5.333c-1.51-.036-2.769-.556-3.773-1.56S.036 18.858 0 17.347v-7.36c.036-1.511.556-2.765 1.56-3.76 1.004-.996 2.262-1.52 3.773-1.574h.774l-1.174-1.12a1.234 1.234 0 0 1-.373-.906c0-.356.124-.658.373-.907l.027-.027c.267-.249.573-.373.92-.373.347 0 .653.124.92.373L9.653 4.44c.071.071.134.142.187.213h4.267a.836.836 0 0 1 .16-.213l2.853-2.747c.267-.249.573-.373.92-.373.347 0 .662.151.929.4.267.249.391.551.391.907 0 .355-.124.657-.373.906zM5.333 7.24c-.746.018-1.373.276-1.88.773-.506.498-.769 1.13-.786 1.894v7.52c.017.764.28 1.395.786 1.893.507.498 1.134.756 1.88.773h13.334c.746-.017 1.373-.275 1.88-.773.506-.498.769-1.129.786-1.893v-7.52c-.017-.765-.28-1.396-.786-1.894-.507-.497-1.134-.755-1.88-.773zM8 11.107c.373 0 .684.124.933.373.25.249.383.569.4.96v1.173c-.017.391-.15.711-.4.96-.249.25-.56.374-.933.374s-.684-.125-.933-.374c-.25-.249-.383-.569-.4-.96V12.44c0-.373.129-.689.386-.947.258-.257.574-.386.947-.386zm8 0c.373 0 .684.124.933.373.25.249.383.569.4.96v1.173c-.017.391-.15.711-.4.96-.249.25-.56.374-.933.374s-.684-.125-.933-.374c-.25-.249-.383-.569-.4-.96V12.44c.017-.391.15-.711.4-.96.249-.249.56-.373.933-.373Z" />
+								</svg>
+							)}
+							{item.icon === "zhihu" && (
+								<svg viewBox="0 0 24 24" fill="currentColor">
+									<path d="M5.721 0C2.251 0 0 2.25 0 5.719V18.28C0 21.751 2.252 24 5.721 24h12.56C21.751 24 24 21.75 24 18.281V5.72C24 2.249 21.75 0 18.281 0zm1.964 4.078c-.271.73-.5 1.434-.68 2.11h4.587v1.351H9.794v3.106h2.668v1.35H9.794c.058.65.47 1.448 1.24 2.398.535.66 1.298 1.404 2.288 2.23l-.985 1.151c-.875-.748-1.611-1.503-2.209-2.266a9.73 9.73 0 0 1-.825-1.26c-.45 1.473-1.462 2.805-3.035 3.996l-.965-1.151c1.694-1.243 2.665-2.797 2.912-4.661l.047-.397H4.414v-1.35h4.011V7.54H6.597c-.329.88-.734 1.659-1.217 2.337l-1.152-.813c.887-1.258 1.564-2.893 2.03-4.904zm11.83 1.774v11.691h-4.187l-1.883 1.516-.367-1.516h-.882V5.852zm-1.425 1.42h-4.469v8.852h.696l.275 1.132 1.407-1.132h2.091z" />
+								</svg>
+							)}
+						</a>
+					))
+				}
+			</div>
+		</div>
+	</section>
+
+	<!-- 2. Announcement Widget (对应原站公告) -->
+	<section class="widget" id="sidebar-announcement">
+		<div class="widget-head">
+			<h2 class="widget-title">{i18n(I18nKey.announcement)}</h2>
+			{
+				announcement.closable && (
+					<button
+						type="button"
+						class="announce-close"
+						id="close-announcement-btn"
+						aria-label={i18n(I18nKey.closeAnnouncement)}
+						title={i18n(I18nKey.closeAnnouncement)}
+					>
+						×
+					</button>
+				)
+			}
+		</div>
+		<p class="announce-text">{announcement.content}</p>
+		{
+			announcement.link.enable && (
+				<a href={announcement.link.url} class="ah-btn-ghost ah-btn-ghost-sm">
+					{announcement.link.text} →
+				</a>
+			)
+		}
+	</section>
+
+	<!-- 3. Categories Widget (对应原站分类) -->
+	<section class="widget">
+		<div class="widget-head">
+			<h2 class="widget-title">{i18n(I18nKey.categories)}</h2>
+		</div>
+		<ul class="cat-list">
+			{
+				categories.map((c) => (
+					<li>
+						<a href={c.url} class="cat-row">
+							<span class="cat-name">{c.label}</span>
+							<span class="cat-badge font-mono">{c.count}</span>
+						</a>
+					</li>
+				))
+			}
+		</ul>
+	</section>
+
+	<!-- 4. Tags Widget (对应原站标签) -->
+	<section class="widget">
+		<div class="widget-head">
+			<h2 class="widget-title">{i18n(I18nKey.tags)}</h2>
+		</div>
+		<div class="tag-cloud">
+			{
+				tags.map((t) => (
+					<a href={t.url} class="ah-chip">
+						# {t.name}
+					</a>
+				))
+			}
+		</div>
+	</section>
+</aside>
+
+<script>
+	/* Sidebar widgets (profile bio typewriter + closable announcement).
+	   Re-initialised on astro:page-load and torn down on astro:before-swap
+	   so the Astro <ClientRouter /> never leaks timers or listeners. */
+	let teardown: (() => void) | undefined;
+
+	function setupSidebar(): void {
+		teardown?.();
+
+		const timers = new Set<number>();
+		const schedule = (fn: () => void, delay: number): void => {
+			const id = window.setTimeout(() => {
+				timers.delete(id);
+				fn();
+			}, delay);
+			timers.add(id);
+		};
+
+		/* Profile bio: type the line out once, then stop and hide the cursor. */
+		const bioEl = document.querySelector<HTMLElement>("[data-profile-bio]");
+		const bioTarget = document.getElementById("profile-bio-type");
+		const bioCursor = bioEl?.querySelector<HTMLElement>(".profile-bio-cursor") ?? null;
+		const bio = bioEl?.dataset.profileBio ?? "";
+		const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+		if (bioTarget && bio) {
+			if (reduceMotion) {
+				bioTarget.textContent = bio;
+				bioCursor?.classList.add("is-done");
+			} else {
+				// The markup ships the full static line (no-JS fallback); clear it
+				// here and type it back in, hiding the cursor as soon as it finishes.
+				bioTarget.textContent = "";
+				bioCursor?.classList.remove("is-done");
+				let charIndex = 0;
+				const typeNext = (): void => {
+					charIndex += 1;
+					bioTarget.textContent = bio.slice(0, charIndex);
+					if (charIndex < bio.length) {
+						schedule(typeNext, 80);
+					} else {
+						bioCursor?.classList.add("is-done");
+					}
+				};
+				schedule(typeNext, 260);
+			}
+		}
+
+		/* Announcement close (persisted). */
+		const announceEl = document.getElementById("sidebar-announcement");
+		const closeBtn = document.getElementById("close-announcement-btn");
+		try {
+			if (announceEl && localStorage.getItem("asround_announcement_closed") === "1") {
+				announceEl.hidden = true;
+			}
+		} catch {
+			// ignore storage errors
+		}
+
+		const onClose = (): void => {
+			if (announceEl) announceEl.hidden = true;
+			try {
+				localStorage.setItem("asround_announcement_closed", "1");
+			} catch {
+				// ignore storage errors
+			}
+		};
+		closeBtn?.addEventListener("click", onClose);
+
+		teardown = () => {
+			for (const id of timers) window.clearTimeout(id);
+			timers.clear();
+			closeBtn?.removeEventListener("click", onClose);
+		};
+	}
+
+	setupSidebar();
+	document.addEventListener("astro:page-load", setupSidebar);
+	document.addEventListener("astro:before-swap", () => teardown?.());
+</script>
+
+<style>
+	.sidebar {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.widget {
+		padding: 24px 22px;
+		border-bottom: 1px solid var(--border);
+	}
+	.widget[hidden] {
+		display: none;
+	}
+	.widget:last-child {
+		border-bottom: 0;
+	}
+
+	/* Profile */
+	.avatar-link {
+		display: block;
+		width: 100%;
+		max-width: 192px;
+		aspect-ratio: 1 / 1;
+		margin: 0 auto 14px;
+		border-radius: 12px;
+		overflow: hidden;
+		border: 1px solid var(--border);
+		background: var(--card);
+		transition: border-color 0.16s ease;
+	}
+	@media (min-width: 1024px) {
+		.avatar-link {
+			max-width: none;
+		}
+	}
+	.avatar-link:hover {
+		border-color: var(--accent-line);
+	}
+	.profile-avatar {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		object-position: center;
+		transition: transform 0.28s ease;
+	}
+	.avatar-link:hover .profile-avatar {
+		transform: scale(1.025);
+	}
+
+	.profile-meta {
+		text-align: center;
+	}
+	.profile-name {
+		display: inline-block;
+		font-size: 1.18rem;
+		font-weight: 700;
+		letter-spacing: -0.02em;
+		color: var(--foreground);
+	}
+	.profile-name:hover {
+		color: var(--primary);
+	}
+	.profile-bar {
+		width: 22px;
+		height: 3px;
+		border-radius: 999px;
+		background: var(--primary);
+		margin: 7px auto 10px;
+	}
+	.profile-bio {
+		margin: 0 0 14px;
+		min-height: 1.6em;
+		font-size: 13.5px;
+		color: var(--fg-muted);
+		line-height: 1.55;
+	}
+	.profile-bio-type {
+		color: inherit;
+	}
+	.profile-bio-cursor {
+		display: inline-block;
+		margin-left: 1px;
+		color: var(--primary);
+		animation: profile-bio-cursor 1.05s steps(2, end) infinite;
+	}
+	.profile-bio-cursor.is-done {
+		display: none;
+		animation: none;
+	}
+	@keyframes profile-bio-cursor {
+		0%,
+		49% {
+			opacity: 1;
+		}
+		50%,
+		100% {
+			opacity: 0;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.profile-bio-cursor {
+			animation: none;
+			opacity: 0;
+		}
+	}
+
+	.profile-socials {
+		display: flex;
+		justify-content: center;
+		gap: 8px;
+	}
+	.social-btn {
+		width: 36px;
+		height: 36px;
+		border-radius: 8px;
+		border: 1px solid var(--border);
+		background: var(--card);
+		color: var(--fg-body);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+	}
+	.social-btn svg {
+		width: 17px;
+		height: 17px;
+	}
+	.social-btn:hover {
+		border-color: var(--accent-line);
+		background: var(--accent-panel);
+		color: var(--primary);
+	}
+
+	/* Widget Headers */
+	.widget-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: 14px;
+	}
+	.widget-title {
+		margin: 0;
+		font-size: 13px;
+		font-weight: 700;
+		letter-spacing: 0.02em;
+		color: var(--foreground);
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.widget-title::before {
+		content: "";
+		width: 3px;
+		height: 13px;
+		border-radius: 2px;
+		background: var(--primary);
+	}
+
+	.announce-close {
+		width: 24px;
+		height: 24px;
+		border-radius: 6px;
+		border: 1px solid transparent;
+		background: transparent;
+		color: var(--fg-label);
+		font-size: 16px;
+		line-height: 1;
+		cursor: pointer;
+	}
+	.announce-close:hover {
+		background: var(--hover);
+		color: var(--foreground);
+	}
+	.announce-text {
+		margin: 0 0 14px;
+		font-size: 13.5px;
+		line-height: 1.62;
+		color: var(--fg-body);
+	}
+
+	/* Categories */
+	.cat-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+	}
+	.cat-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 7px 10px;
+		margin: 0 -10px;
+		border-radius: 7px;
+		font-size: 13.5px;
+		color: var(--fg-body);
+		transition: background-color 0.14s ease, color 0.14s ease;
+	}
+	.cat-row:hover {
+		background: var(--hover);
+		color: var(--primary);
+	}
+	.cat-badge {
+		font-size: 11px;
+		padding: 2px 7px;
+		border-radius: 5px;
+		border: 1px solid var(--border);
+		background: var(--card);
+		color: var(--fg-muted);
+	}
+	.cat-row:hover .cat-badge {
+		border-color: var(--accent-line);
+		color: var(--primary);
+	}
+
+	/* Tags */
+	.tag-cloud {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+</style>

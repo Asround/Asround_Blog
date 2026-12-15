@@ -14,14 +14,22 @@ export interface FriendItem {
 export const friendsData: FriendItem[] = [
 	{
 		id: 1,
+		title: "AI Hero",
+		imgurl: "https://www.aihero.dev/favicon.ico",
+		desc: "本站暗黑重构设计灵感来源 · AI 工程教程与精选文章",
+		siteurl: "https://www.aihero.dev/",
+		tags: ["Design", "AI"],
+	},
+	{
+		id: 2,
 		title: "Mizuki Docs",
 		imgurl: "http://q.qlogo.cn/headimg_dl?dst_uin=3231515355&spec=640&img_type=jpg",
-		desc: "Mizuki 用户手册",
+		desc: "Mizuki 用户手册（本站早期使用的博客主题）",
 		siteurl: "https://docs.mizuki.mysqil.com",
 		tags: ["Docs", "Tool"],
 	},
 	{
-		id: 2,
+		id: 3,
 		title: "Astro",
 		imgurl: "https://avatars.githubusercontent.com/u/44914786?v=4&s=640",
 		desc: "内容驱动型网站的web框架",
@@ -29,7 +37,7 @@ export const friendsData: FriendItem[] = [
 		tags: ["Framework"],
 	},
 	{
-		id: 3,
+		id: 4,
 		title: "GitHub",
 		imgurl: "https://avatars.githubusercontent.com/u/9919?v=4&s=640",
 		desc: "开源的力量.",
@@ -37,7 +45,7 @@ export const friendsData: FriendItem[] = [
 		tags: ["Development", "Platform"],
 	},
 	{
-		id: 4,
+		id: 5,
 		title: "Typora",
 		imgurl: "https://typoraio.cn/img/favicon-128.png",
 		desc: "优秀的Markdown编辑器, 支持多平台, 界面简洁, 功能强大.",
@@ -45,7 +53,7 @@ export const friendsData: FriendItem[] = [
 		tags: ["software", "Markdown"],
 	},
 	{
-		id: 5,
+		id: 6,
 		title: "VLOOK",
 		imgurl: "https://madmaxchow.github.io/VLOOK/pic/vlook-dark.svg?darksrc=vlook-dark.svg#icon",
 		desc: "十分强大的Typora拓展, 支持许多丰富排版功能.",
@@ -53,7 +61,7 @@ export const friendsData: FriendItem[] = [
 		tags: ["Extension"],
 	},
 	{
-		id: 6,
+		id: 7,
 		title: "Convertio",
 		imgurl: "https://pnggallery.com/wp-content/uploads/convertio-logo-04.png",
 		desc: "在线文件转换工具, 支持多种格式之间的转换.",
@@ -61,7 +69,7 @@ export const friendsData: FriendItem[] = [
 		tags: ["Tool"],
 	},
 	{
-		id: 7,
+		id: 8,
 		title: "Squoosh",
 		imgurl: "https://squoosh.app/c/icon-large-maskable-c2078ced.png",
 		desc: "在线图片压缩, 支持多种格式和压缩选项.",
@@ -69,7 +77,7 @@ export const friendsData: FriendItem[] = [
 		tags: ["Tool"],
 	},
 	{
-		id: 8,
+		id: 9,
 		title: "Sci-Hub",
 		imgurl: "https://www.scihub.net.cn/skin/black/images/logo.png",
 		desc: "提供学术论文免费下载服务的在线平台.",
@@ -77,7 +85,7 @@ export const friendsData: FriendItem[] = [
 		tags: ["Tool"],
 	},
 	{
-		id: 9,
+		id: 10,
 		title: "Integral Calculator",
 		imgurl: "https://www.integral-calculator.com/layout/integral-calculator.png",
 		desc: "在线积分计算器, 支持详细步骤解析.",
@@ -85,7 +93,7 @@ export const friendsData: FriendItem[] = [
 		tags: ["Tool", "Math"],
 	},
 	{
-		id: 10,
+		id: 11,
 		title: "Dazidazi",
 		imgurl: "https://dazidazi.com/favicon.ico",
 		desc: "在线打字练习网站.",
@@ -93,7 +101,7 @@ export const friendsData: FriendItem[] = [
 		tags: ["Tool"],
 	},
 	{
-		id: 11,
+		id: 12,
 		title: "iconfont",
 		imgurl: "https://www.iconfont.cn/favicon.ico",
 		desc: "方便易用且全面的矢量图标库.",
@@ -101,7 +109,7 @@ export const friendsData: FriendItem[] = [
 		tags: ["Tool"],
 	},
 	{
-		id: 12,
+		id: 13,
 		title: "LiMingXiang's Record",
 		imgurl: "https://love-learning-li.github.io/img/butterfly-icon.png",
 		desc: "一位优秀学长的个人博客, 记录了很多学习资源和技术分享",

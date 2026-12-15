@@ -1,0 +1,245 @@
+---
+import I18nKey from "../i18n/i18nKey";
+import { i18n } from "../i18n/translation";
+// Global floating "back to top" control (bottom-right, auto-avoids the music player).
+// Pure inline SVG, no webfonts, Obsidian hairline styling.
+---
+
+<div class="back-to-top-fab no-print" id="back-to-top-fab" data-pagefind-ignore="all">
+	<button
+		type="button"
+		class="back-to-top-btn"
+		id="back-to-top-btn"
+		aria-label={i18n(I18nKey.backToTop)}
+		title={i18n(I18nKey.backToTop)}
+	>
+		<svg class="btt-ring" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+			<circle class="btt-ring-track" cx="20" cy="20" r="18.5" pathLength="100"></circle>
+			<circle class="btt-ring-fill" cx="20" cy="20" r="18.5" pathLength="100"></circle>
+		</svg>
+		<svg
+			class="btt-arrow"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="1.9"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+			aria-hidden="true"
+			focusable="false"
+		>
+			<path d="M12 19V5"></path>
+			<path d="m5 12 7-7 7 7"></path>
+		</svg>
+	</button>
+</div>
+
+<style is:global>
+	.back-to-top-fab {
+		position: fixed;
+		right: 20px;
+		/* JS keeps this above the music player (86px floor when it is hidden). */
+		bottom: var(--btt-bottom, 86px);
+		z-index: 44;
+		opacity: 0;
+		transform: translateY(10px) scale(0.94);
+		pointer-events: none;
+		transition: opacity 0.2s ease, transform 0.2s ease, bottom 0.2s ease;
+	}
+
+	.back-to-top-fab.is-visible {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+		pointer-events: auto;
+	}
+
+	.back-to-top-btn {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 42px;
+		height: 42px;
+		padding: 0;
+		border-radius: 50%;
+		border: none;
+		background: rgba(16, 15, 14, 0.88);
+		color: var(--fg-muted, rgba(244, 243, 241, 0.68));
+		-webkit-backdrop-filter: blur(12px);
+		backdrop-filter: blur(12px);
+		box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+		cursor: pointer;
+		transition: color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease,
+			background-color 0.16s ease;
+	}
+
+	.back-to-top-btn:hover {
+		color: var(--primary, #c396f5);
+		background: rgba(24, 20, 30, 0.94);
+		box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55), 0 0 0 4px rgba(195, 150, 245, 0.08);
+		transform: translateY(-1px);
+	}
+
+	.back-to-top-btn:active {
+		transform: translateY(0) scale(0.97);
+	}
+
+	.back-to-top-btn:focus-visible {
+		outline: 2px solid var(--primary, #c396f5);
+		outline-offset: 2px;
+	}
+
+	.btt-ring {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		transform: rotate(-90deg);
+	}
+
+	.btt-ring-track {
+		fill: none;
+		stroke: rgba(255, 255, 255, 0.08);
+		stroke-width: 1.5;
+	}
+
+	.btt-ring-fill {
+		fill: none;
+		stroke: var(--primary, #c396f5);
+		stroke-width: 1.5;
+		stroke-linecap: round;
+		stroke-dasharray: 100;
+		stroke-dashoffset: calc(100px - (var(--btt-progress, 0) * 1px));
+		opacity: 0.85;
+		transition: stroke-dashoffset 0.12s linear;
+	}
+
+	.btt-arrow {
+		position: relative;
+		width: 15px;
+		height: 15px;
+	}
+
+	@media (max-width: 480px) {
+		.back-to-top-fab {
+			right: 12px;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.back-to-top-fab,
+		.back-to-top-btn,
+		.btt-ring-fill {
+			transition: none;
+		}
+	}
+
+	@media print {
+		.back-to-top-fab {
+			display: none !important;
+		}
+	}
+</style>
+
+<script>
+	const BOUND_KEY = "__asroundBackToTopBound";
+	const flags = window as unknown as Record<string, boolean | undefined>;
+
+	const getFab = (): HTMLElement | null => document.getElementById("back-to-top-fab");
+
+	/* Keep the button right above the music player, whatever state it is in
+	   (mini pill / expanded panel / open playlist / hidden orb). */
+	const syncOffset = (): void => {
+		const fab = getFab();
+		if (!fab) return;
+		const player = document.getElementById("music-player");
+		let bottom = 86;
+		if (player) {
+			const rect = player.getBoundingClientRect();
+			if (rect.height > 1 && rect.top > 0 && rect.top < window.innerHeight) {
+				bottom = Math.max(86, Math.round(window.innerHeight - rect.top + 12));
+			}
+		}
+		bottom = Math.min(bottom, Math.max(86, window.innerHeight - 140));
+		fab.style.setProperty("--btt-bottom", `${bottom}px`);
+	};
+
+	const updateBackToTop = (): void => {
+		const fab = getFab();
+		if (!fab) return;
+		const doc = document.documentElement;
+		const scrolled = window.scrollY || doc.scrollTop || 0;
+		const max = doc.scrollHeight - window.innerHeight;
+		const progress = max > 0 ? Math.min(100, Math.max(0, (scrolled / max) * 100)) : 0;
+		fab.style.setProperty("--btt-progress", progress.toFixed(2));
+		fab.classList.toggle("is-visible", scrolled > 320);
+		syncOffset();
+	};
+
+	let frame = 0;
+	const scheduleBackToTop = (): void => {
+		if (frame) return;
+		frame = requestAnimationFrame(() => {
+			frame = 0;
+			updateBackToTop();
+		});
+	};
+
+	const scrollToTop = (): void => {
+		const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+	};
+
+	const bindBackToTop = (): void => {
+		const btn = document.getElementById("back-to-top-btn");
+		if (btn && btn.dataset.bttBound !== "1") {
+			btn.dataset.bttBound = "1";
+			btn.addEventListener("click", scrollToTop);
+		}
+		updateBackToTop();
+	};
+
+	if (!flags[BOUND_KEY]) {
+		flags[BOUND_KEY] = true;
+
+		window.addEventListener("scroll", scheduleBackToTop, { passive: true });
+		window.addEventListener(
+			"resize",
+			() => {
+				syncOffset();
+				scheduleBackToTop();
+			},
+			{ passive: true },
+		);
+
+		if (typeof ResizeObserver !== "undefined") {
+			const observer = new ResizeObserver(() => {
+				syncOffset();
+				scheduleBackToTop();
+			});
+			const watchPlayer = (): void => {
+				const player = document.getElementById("music-player");
+				observer.disconnect();
+				if (player) observer.observe(player);
+			};
+			// The player is persisted by ClientRouter, but re-observe on every
+			// page load in case it was just created.
+			document.addEventListener("astro:page-load", watchPlayer);
+			watchPlayer();
+		}
+
+		document.addEventListener("astro:page-load", () => {
+			bindBackToTop();
+			syncOffset();
+			scheduleBackToTop();
+		});
+
+		// Drop the "shown" state before the new document is swapped in, so a
+		// fresh page never starts with a stale floating button.
+		document.addEventListener("astro:before-swap", () => {
+			getFab()?.classList.remove("is-visible");
+		});
+	}
+
+	bindBackToTop();
+</script>

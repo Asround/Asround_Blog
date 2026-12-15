@@ -1,0 +1,1253 @@
+/* =========================================================
+   Article Prose — modeled on aihero.dev article typography
+   ========================================================= */
+.ah-prose {
+	font-family: var(--font-sans);
+	color: var(--fg-body);
+	font-size: var(--reading-font-size, 16px);
+	line-height: 1.78;
+	word-break: break-word;
+	overflow-wrap: anywhere;
+}
+
+/* Beat the component-level fallback so the documented 16px default wins. */
+#article-prose.ah-prose {
+	font-size: var(--reading-font-size, 16px);
+}
+
+.ah-prose > *:first-child {
+	margin-top: 0;
+}
+
+/* Hide duplicate top H1 when post frontmatter title already renders in hero */
+.ah-prose > h1:first-child {
+	display: none;
+}
+
+.ah-prose p {
+	margin: 1.15em 0;
+}
+
+.ah-prose strong {
+	color: var(--foreground);
+	font-weight: 650;
+}
+
+.ah-prose u {
+	text-decoration-color: var(--accent-line);
+	text-underline-offset: 4px;
+}
+
+.ah-prose a:not(.no-styling):not(.anchor) {
+	color: var(--primary);
+	text-decoration: underline;
+	text-decoration-color: rgba(195, 150, 245, 0.45);
+	text-underline-offset: 4px;
+	transition: color 0.15s ease, text-decoration-color 0.15s ease;
+}
+.ah-prose a:not(.no-styling):not(.anchor):hover {
+	color: var(--primary-hover);
+	text-decoration-color: var(--primary-hover);
+}
+
+/* Headings */
+.ah-prose h1,
+.ah-prose h2,
+.ah-prose h3,
+.ah-prose h4,
+.ah-prose h5,
+.ah-prose h6 {
+	color: var(--foreground);
+	font-weight: 700;
+	letter-spacing: -0.024em;
+	line-height: 1.25;
+	scroll-margin-top: 86px;
+	position: relative;
+}
+
+.ah-prose h2 {
+	font-size: 1.55em;
+	margin-top: 2.35em;
+	margin-bottom: 0.75em;
+	padding-bottom: 0.35em;
+	border-bottom: 1px solid var(--line-soft);
+}
+
+.ah-prose h3 {
+	font-size: 1.28em;
+	margin-top: 1.9em;
+	margin-bottom: 0.6em;
+}
+
+.ah-prose h4 {
+	font-size: 1.1em;
+	margin-top: 1.55em;
+	margin-bottom: 0.5em;
+}
+
+.ah-prose .anchor {
+	margin-left: 0.4em;
+	opacity: 0;
+	color: var(--fg-faint);
+	text-decoration: none;
+	font-family: var(--font-mono);
+	font-weight: 400;
+	font-size: 0.85em;
+	transition: opacity 0.15s ease, color 0.15s ease;
+}
+.ah-prose :is(h1, h2, h3, h4, h5, h6):hover .anchor {
+	opacity: 1;
+}
+.ah-prose .anchor:hover {
+	color: var(--primary);
+}
+
+/* Inline code — exact aihero dark pill */
+.ah-prose :not(pre) > code {
+	font-family: inherit;
+	font-size: 0.88em;
+	font-weight: 500;
+	color: var(--foreground);
+	background: rgba(255, 255, 255, 0.075);
+	border: 1px solid rgba(255, 255, 255, 0.1);
+	border-radius: 5px;
+	padding: 0.14em 0.42em;
+}
+
+.ah-prose :is(h2, h3, h4) code {
+	font-size: 0.88em;
+	padding: 0.1em 0.36em;
+}
+
+/* Expressive Code block spacing & sizing */
+.ah-prose .expressive-code {
+	margin: 1.7em 0;
+	font-family: var(--font-mono);
+	font-size: 0.94em;
+}
+/* Nested pre/code inherit the block size so they are not shrunk twice. */
+.ah-prose .expressive-code pre,
+.ah-prose .expressive-code code {
+	font-family: var(--font-mono);
+	font-size: 1em;
+}
+
+/* Lists — gold bullet for ul, muted mono counter for ol (matches aihero) */
+.ah-prose ul,
+.ah-prose ol {
+	margin: 1.1em 0;
+	padding-left: 1.55rem;
+}
+
+.ah-prose li {
+	margin: 0.45em 0;
+	padding-left: 0.25rem;
+}
+
+.ah-prose ul > li::marker {
+	color: var(--primary);
+}
+
+.ah-prose ol > li::marker {
+	font-family: var(--font-mono);
+	font-size: 0.86em;
+	color: var(--fg-subtle);
+}
+
+/* Blockquotes — aihero 2px gold vertical bar.
+   No italic: italic CJK can trigger a serif fallback on some systems. */
+.ah-prose blockquote:not(.admonition) {
+	margin: 1.65em 0;
+	padding: 0.2em 0 0.2em 1.35rem;
+	border-left: 2px solid var(--primary);
+	color: var(--foreground);
+	font-family: inherit;
+	font-size: 1em;
+	line-height: 1.7;
+}
+.ah-prose blockquote:not(.admonition) p {
+	margin: 0.55em 0;
+}
+
+/* Horizontal rule */
+.ah-prose hr {
+	border: 0;
+	border-top: 1px solid var(--border);
+	margin: 2.4em 0;
+}
+
+/* Images & Figures */
+.ah-prose img {
+	border-radius: 8px;
+	border: 1px solid var(--border);
+	background: var(--card);
+	margin: 1.35em auto;
+	height: auto;
+	cursor: zoom-in;
+}
+
+.ah-prose .img-figure {
+	margin: 1.5em 0;
+	text-align: center;
+}
+.ah-prose .img-figure img {
+	margin: 0 auto;
+}
+.ah-prose .img-caption {
+	margin-top: 0.6em;
+	font-family: var(--font-mono);
+	font-size: 0.85em;
+	color: var(--fg-subtle);
+	text-align: center;
+}
+
+/* Tables */
+.ah-prose .table-wrapper {
+	overflow-x: auto;
+	margin: 1.5em 0;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	background: var(--card);
+}
+
+.ah-prose table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.92em;
+}
+
+.ah-prose th {
+	text-align: left;
+	font-family: var(--font-mono);
+	font-size: 0.85em;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--foreground);
+	background: rgba(255, 255, 255, 0.035);
+	padding: 11px 14px;
+	border-bottom: 1px solid var(--border);
+}
+
+.ah-prose td {
+	padding: 10px 14px;
+	border-bottom: 1px solid var(--line-soft);
+	color: var(--fg-body);
+}
+.ah-prose tr:last-child td {
+	border-bottom: none;
+}
+
+/* KaTeX dark mode polish — KaTeX keeps its own math symbol fonts
+   (excluded from the global font lock) so operators stay mathematically
+   correct; only typographic scaling is applied here. */
+.ah-prose .katex-display {
+	overflow-x: auto;
+	overflow-y: hidden;
+	padding: 0.6em 0.2em;
+	margin: 1.2em 0;
+}
+.ah-prose .katex {
+	color: var(--foreground);
+	font-size: 1.21em;
+}
+
+/* Details / Summary */
+.ah-prose details {
+	margin: 1.25em 0;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	background: var(--card);
+	padding: 0.75rem 1rem;
+}
+.ah-prose summary {
+	cursor: pointer;
+	font-weight: 600;
+	color: var(--foreground);
+}
+
+/* =========================================================
+   Admonition Callouts (aihero callout card style)
+   ========================================================= */
+.ah-prose blockquote.admonition {
+	margin: 1.6em 0;
+	padding: 1rem 1.2rem;
+	border: 1px solid var(--border);
+	border-left: 3px solid var(--primary);
+	border-radius: 8px;
+	background: var(--card);
+	font-family: var(--font-sans);
+	font-size: 0.95em;
+}
+.ah-prose blockquote.admonition .bdm-title {
+	display: flex;
+	align-items: center;
+	gap: 0.45em;
+	font-family: var(--font-mono);
+	font-size: 0.72em;
+	font-weight: 600;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--primary);
+	margin-bottom: 0.45rem;
+}
+.ah-prose blockquote.bdm-tip {
+	border-left-color: var(--mark-yes);
+}
+.ah-prose blockquote.bdm-tip .bdm-title {
+	color: var(--mark-yes);
+}
+.ah-prose blockquote.bdm-caution,
+.ah-prose blockquote.bdm-warning {
+	border-left-color: var(--mark-no);
+}
+.ah-prose blockquote.bdm-caution .bdm-title,
+.ah-prose blockquote.bdm-warning .bdm-title {
+	color: var(--mark-no);
+}
+
+/* =========================================================
+   Baidu Netdisk Resource Card (::baidu directive)
+   ========================================================= */
+.card-baidu {
+	margin: 1.6em 0;
+	padding: 1.15rem 1.3rem;
+	border-radius: 9px;
+	border: 1px solid var(--line-strong);
+	background: linear-gradient(180deg, rgba(195, 150, 245, 0.055) 0%, var(--card) 100%);
+	display: flex;
+	flex-direction: column;
+	gap: 0.85rem;
+}
+
+.card-baidu .bd-header {
+	display: flex;
+	align-items: center;
+	gap: 0.85rem;
+}
+
+.card-baidu .bd-icon {
+	width: 40px;
+	height: 40px;
+	border-radius: 8px;
+	border: 1px solid var(--accent-line);
+	background: var(--accent-wash);
+	color: var(--primary);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+}
+.card-baidu .bd-icon svg {
+	width: 20px;
+	height: 20px;
+}
+
+.card-baidu .bd-provider {
+	font-family: var(--font-mono);
+	font-size: 0.64em;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--fg-label);
+}
+
+.card-baidu .bd-title {
+	font-size: 1em;
+	font-weight: 700;
+	color: var(--foreground);
+	margin-top: 2px;
+}
+
+.card-baidu .bd-description {
+	font-size: 0.88em;
+	color: var(--fg-muted);
+	line-height: 1.55;
+}
+
+.card-baidu .bd-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	padding-top: 0.25rem;
+}
+
+.card-baidu .bd-code {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+	font-family: var(--font-mono);
+	font-size: 0.76em;
+	color: var(--fg-muted);
+	background: rgba(255, 255, 255, 0.04);
+	border: 1px solid var(--border);
+	border-radius: 7px;
+	padding: 6px 10px;
+}
+
+.card-baidu .bd-code-value {
+	color: var(--primary);
+	font-weight: 700;
+	letter-spacing: 0.06em;
+}
+
+.card-baidu .bd-copy {
+	background: rgba(255, 255, 255, 0.08);
+	border: 1px solid var(--border);
+	color: var(--foreground);
+	border-radius: 5px;
+	padding: 3px 8px;
+	font-size: 0.7em;
+	cursor: pointer;
+	transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.card-baidu .bd-copy:hover {
+	background: rgba(255, 255, 255, 0.14);
+	border-color: var(--line-strong);
+}
+
+.card-baidu .bd-open {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	background: var(--primary);
+	color: var(--primary-fg);
+	font-size: 0.79em;
+	font-weight: 700;
+	padding: 9px 15px;
+	border-radius: 7px;
+	text-decoration: none;
+	transition: background-color 0.15s ease;
+}
+.card-baidu .bd-open:hover {
+	background: var(--primary-hover);
+}
+
+/* =========================================================
+   GitHub Repository Card (::github directive)
+   ========================================================= */
+.card-github {
+	display: block;
+	margin: 1.4em 0;
+	padding: 1.1rem 1.25rem;
+	border-radius: 9px;
+	border: 1px solid var(--border);
+	background: var(--card);
+	text-decoration: none !important;
+	transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.card-github:hover {
+	border-color: var(--line-strong);
+	background: #141311;
+}
+
+.card-github .gc-titlebar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	margin-bottom: 0.55rem;
+}
+
+.card-github .gc-titlebar-left {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	font-family: var(--font-mono);
+	font-size: 0.9em;
+	color: var(--foreground);
+	min-width: 0;
+}
+
+.card-github .gc-owner {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	color: var(--fg-muted);
+}
+
+.card-github .gc-avatar {
+	width: 22px;
+	height: 22px;
+	border-radius: 999px;
+	background-color: rgba(255, 255, 255, 0.1);
+	background-size: cover;
+	background-position: center;
+	flex-shrink: 0;
+}
+
+.card-github .gc-divider {
+	color: var(--fg-faint);
+}
+
+.card-github .gc-repo {
+	font-weight: 700;
+	color: var(--foreground);
+}
+
+.card-github .github-logo {
+	width: 18px;
+	height: 18px;
+	opacity: 0.55;
+	background-color: currentColor;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14 0 1.55-.01 2.79-.01 3.17 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14 0 1.55-.01 2.79-.01 3.17 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
+
+.card-github .gc-description {
+	font-size: 0.88em;
+	color: var(--fg-muted);
+	line-height: 1.55;
+	margin-bottom: 0.75rem;
+}
+
+.card-github .gc-infobar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 1rem;
+	font-family: var(--font-mono);
+	font-size: 0.7em;
+	color: var(--fg-label);
+}
+.card-github .gc-stars::before {
+	content: "★ ";
+	color: var(--primary);
+}
+.card-github .gc-forks::before {
+	content: "⑂ ";
+}
+.card-github .gc-language {
+	margin-left: auto;
+	color: var(--fg-muted);
+}
+
+/* =========================================================
+   Enhanced code blocks — distinct surface, gutter, badge,
+   hover copy button, folding
+   ========================================================= */
+
+/* Give the block an unmistakable slab against the #0b0b0b page. */
+.ah-prose .expressive-code .frame {
+	background: #17171f;
+}
+
+.ah-prose .expressive-code .frame > pre {
+	border: 1px solid rgba(195, 150, 245, 0.16);
+	border-radius: 11px;
+	background-color: #17171f;
+	box-shadow:
+		0 18px 42px -28px rgba(0, 0, 0, 0.95),
+		inset 0 1px 0 rgba(255, 255, 255, 0.055);
+	transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.ah-prose .expressive-code .frame:hover > pre {
+	border-color: rgba(195, 150, 245, 0.3);
+	box-shadow:
+		0 22px 48px -28px rgba(0, 0, 0, 1),
+		0 0 0 1px rgba(195, 150, 245, 0.05),
+		inset 0 1px 0 rgba(255, 255, 255, 0.065);
+}
+
+/* Titled frames keep their own header chrome, recoloured to match. */
+.ah-prose .expressive-code .frame.has-title .header,
+.ah-prose .expressive-code .frame.is-terminal .header {
+	border-color: rgba(195, 150, 245, 0.16);
+	background: #121218;
+}
+
+.ah-prose .expressive-code .frame.has-title .title {
+	color: var(--fg-muted);
+	background: #17171f;
+	border-color: rgba(195, 150, 245, 0.16);
+}
+
+/* Line-number gutter: darker rail + hairline divider. */
+.ah-prose .expressive-code .gutter {
+	background-color: #121218;
+	box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.07);
+}
+
+.ah-prose .expressive-code .gutter .ln {
+	color: #5f5a6b;
+	font-variant-numeric: tabular-nums;
+}
+
+.ah-prose .expressive-code .ec-line.highlight .gutter .ln {
+	color: var(--primary);
+}
+
+/* Language badge sits in the top-right corner (see language-badge.ts). */
+.ah-prose .expressive-code .frame[data-language]:not(.has-title):not(.is-terminal)::after {
+	top: 0.6em;
+	right: 0.65em;
+	bottom: auto;
+	left: auto;
+	width: auto;
+	height: auto;
+	font-family: var(--ec-codeFontFml, var(--font-code));
+}
+
+/* ---- Custom copy button: hidden until hover / keyboard focus ---- */
+.ah-prose .expressive-code .copy-btn {
+	all: initial;
+	font-family: var(--font-base) !important;
+	box-sizing: border-box;
+	position: absolute;
+	top: 0.55em;
+	right: 0.55em;
+	z-index: 25;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 2.15em;
+	height: 2.15em;
+	padding: 0;
+	border: 1px solid rgba(255, 255, 255, 0.14);
+	border-radius: 8px;
+	background: rgba(18, 18, 24, 0.92);
+	color: #d9d4e2;
+	cursor: pointer;
+	opacity: 0;
+	visibility: hidden;
+	transform: translateY(-3px) scale(0.96);
+	transition:
+		opacity 0.18s ease,
+		transform 0.18s ease,
+		visibility 0.18s ease,
+		background-color 0.18s ease,
+		border-color 0.18s ease,
+		color 0.18s ease;
+	backdrop-filter: blur(6px);
+	-webkit-backdrop-filter: blur(6px);
+}
+
+.ah-prose .expressive-code .copy-btn:hover {
+	background: rgba(195, 150, 245, 0.16);
+	border-color: rgba(195, 150, 245, 0.45);
+	color: #e7d7fb;
+}
+
+.ah-prose .expressive-code .copy-btn:active {
+	transform: scale(0.9);
+}
+
+.ah-prose .expressive-code .copy-btn:focus-visible {
+	outline: 2px solid rgba(195, 150, 245, 0.6);
+	outline-offset: 2px;
+}
+
+.ah-prose .expressive-code .frame:hover .copy-btn,
+.ah-prose .expressive-code .frame:focus-within .copy-btn,
+.ah-prose .expressive-code .copy-btn:focus-visible,
+.ah-prose .expressive-code .copy-btn.success {
+	opacity: 1;
+	visibility: visible;
+	transform: translateY(0) scale(1);
+}
+
+.ah-prose .expressive-code .copy-btn-icon {
+	display: block;
+	position: relative;
+	width: 1.05em;
+	height: 1.05em;
+	font-size: 1em;
+	pointer-events: none;
+}
+
+.ah-prose .expressive-code .copy-btn .copy-icon,
+.ah-prose .expressive-code .copy-btn .success-icon {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	fill: currentColor;
+	transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.ah-prose .expressive-code .copy-btn .success-icon {
+	opacity: 0;
+	transform: scale(0.7);
+}
+
+.ah-prose .expressive-code .copy-btn.success {
+	background: rgba(195, 150, 245, 0.2);
+	border-color: rgba(195, 150, 245, 0.6);
+	color: var(--primary);
+}
+
+.ah-prose .expressive-code .copy-btn.success .copy-icon {
+	opacity: 0;
+}
+
+.ah-prose .expressive-code .copy-btn.success .success-icon {
+	opacity: 1;
+	transform: scale(1);
+}
+
+@media (hover: none) {
+	.ah-prose .expressive-code .copy-btn {
+		opacity: 1;
+		visibility: visible;
+		transform: none;
+	}
+}
+
+/* ---- Fold button injected by src/scripts/code-collapse.js ---- */
+.ah-prose .expressive-code.collapsible .frame {
+	position: relative;
+}
+
+.ah-prose .expressive-code .collapse-toggle-btn {
+	all: initial;
+	font-family: var(--font-base) !important;
+	box-sizing: border-box;
+	position: absolute;
+	top: 0.55em;
+	right: 3.15em;
+	z-index: 24;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 2.15em;
+	height: 2.15em;
+	padding: 0;
+	border: 1px solid rgba(255, 255, 255, 0.14);
+	border-radius: 8px;
+	background: rgba(18, 18, 24, 0.92);
+	color: #b9b2c5;
+	cursor: pointer;
+	opacity: 0;
+	visibility: hidden;
+	transform: translateY(-3px);
+	transition:
+		opacity 0.18s ease,
+		transform 0.18s ease,
+		visibility 0.18s ease,
+		background-color 0.18s ease,
+		border-color 0.18s ease;
+	backdrop-filter: blur(6px);
+	-webkit-backdrop-filter: blur(6px);
+}
+
+.ah-prose .expressive-code .collapse-toggle-btn svg {
+	width: 1em;
+	height: 1em;
+	fill: currentColor;
+	transition: transform 0.28s ease;
+	pointer-events: none;
+}
+
+.ah-prose .expressive-code .collapse-toggle-btn:hover {
+	background: rgba(195, 150, 245, 0.16);
+	border-color: rgba(195, 150, 245, 0.45);
+	color: var(--primary);
+}
+
+.ah-prose .expressive-code .collapse-toggle-btn:active {
+	transform: scale(0.9);
+}
+
+.ah-prose .expressive-code .frame:hover .collapse-toggle-btn,
+.ah-prose .expressive-code .frame:focus-within .collapse-toggle-btn,
+.ah-prose .expressive-code .collapse-toggle-btn:focus-visible {
+	opacity: 1;
+	visibility: visible;
+	transform: translateY(0);
+}
+
+.ah-prose .expressive-code.collapsed .collapse-toggle-btn svg {
+	transform: rotate(180deg);
+}
+
+.ah-prose .expressive-code.collapsible .frame > pre {
+	transition: max-height 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.ah-prose .expressive-code.expanded .frame > pre {
+	max-height: none;
+}
+
+.ah-prose .expressive-code.collapsed .frame > pre,
+.ah-prose .expressive-code .frame.collapsed > pre {
+	max-height: 6.5rem;
+	overflow: hidden;
+}
+
+/* Smooth bottom linear fade + progressive blur on collapsed code frames.
+   Uses ::before (z-index: 4) so it never collides with the language badge on
+   .frame::after (z-index: 6) or the fold/copy buttons (z-index: 24-25). */
+.ah-prose .expressive-code.collapsed .frame::before,
+.ah-prose .expressive-code .frame.collapsed::before {
+	content: "";
+	position: absolute;
+	left: 1px;
+	right: 1px;
+	bottom: 1px;
+	height: 4rem;
+	max-height: calc(100% - 2px);
+	z-index: 4;
+	border-bottom-left-radius: 10px;
+	border-bottom-right-radius: 10px;
+	background: linear-gradient(
+		to bottom,
+		transparent 0%,
+		rgba(23, 23, 31, 0.72) 55%,
+		#17171f 100%
+	);
+	-webkit-backdrop-filter: blur(2.5px);
+	backdrop-filter: blur(2.5px);
+	-webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 70%);
+	mask-image: linear-gradient(to bottom, transparent 0%, black 70%);
+	pointer-events: none;
+}
+
+@media (hover: none) {
+	.ah-prose .expressive-code .collapse-toggle-btn {
+		opacity: 1;
+		visibility: visible;
+		transform: none;
+	}
+}
+
+/* Mobile code blocks: horizontal scroll with intact tokens instead of mid-word breaks. */
+@media (max-width: 640px) {
+	.ah-prose .expressive-code .frame > pre {
+		overflow-x: auto !important;
+		-webkit-overflow-scrolling: touch;
+		font-size: 0.84em;
+	}
+
+	.ah-prose .expressive-code .frame > pre > code {
+		display: block;
+		width: max-content;
+		min-width: 100%;
+	}
+
+	.ah-prose .expressive-code .ec-line {
+		display: flex;
+	}
+
+	.ah-prose .expressive-code .ec-line .gutter .ln {
+		padding-inline: 0.55em 0.65em;
+	}
+
+	.ah-prose .expressive-code .ec-line .code,
+	.ah-prose .expressive-code .ec-line .code * {
+		white-space: pre !important;
+		word-break: normal !important;
+		overflow-wrap: normal !important;
+	}
+}
+
+/* =========================================================
+   Admonition icons — semantic, colour-matched mask icons
+   ========================================================= */
+.ah-prose blockquote.admonition .bdm-title::before {
+	content: "";
+	flex: 0 0 auto;
+	width: 1.15em;
+	height: 1.15em;
+	background-color: currentColor;
+	mask-repeat: no-repeat;
+	mask-position: center;
+	mask-size: contain;
+	-webkit-mask-repeat: no-repeat;
+	-webkit-mask-position: center;
+	-webkit-mask-size: contain;
+}
+
+.ah-prose blockquote.bdm-tip .bdm-title::before {
+	mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.5c-2.363 0-4 1.69-4 3.75 0 .984.424 1.625.984 2.304l.214.253c.223.264.47.556.673.848.284.411.537.896.621 1.49a.75.75 0 0 1-1.484.211c-.04-.282-.163-.547-.37-.847a8.456 8.456 0 0 0-.542-.68c-.084-.1-.173-.205-.268-.32C3.201 7.75 2.5 6.766 2.5 5.25 2.5 2.31 4.863 0 8 0s5.5 2.31 5.5 5.25c0 1.516-.701 2.5-1.328 3.259-.095.115-.184.22-.268.319-.207.245-.383.453-.541.681-.208.3-.33.565-.37.847a.751.751 0 0 1-1.485-.212c.084-.593.337-1.078.621-1.489.203-.292.45-.584.673-.848.075-.088.147-.173.213-.253.561-.679.985-1.32.985-2.304 0-2.06-1.637-3.75-4-3.75ZM5.75 12h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5ZM6 15.25a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 0 1.5h-2.5a.75.75 0 0 1-.75-.75Z'/%3E%3C/svg%3E");
+	-webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.5c-2.363 0-4 1.69-4 3.75 0 .984.424 1.625.984 2.304l.214.253c.223.264.47.556.673.848.284.411.537.896.621 1.49a.75.75 0 0 1-1.484.211c-.04-.282-.163-.547-.37-.847a8.456 8.456 0 0 0-.542-.68c-.084-.1-.173-.205-.268-.32C3.201 7.75 2.5 6.766 2.5 5.25 2.5 2.31 4.863 0 8 0s5.5 2.31 5.5 5.25c0 1.516-.701 2.5-1.328 3.259-.095.115-.184.22-.268.319-.207.245-.383.453-.541.681-.208.3-.33.565-.37.847a.751.751 0 0 1-1.485-.212c.084-.593.337-1.078.621-1.489.203-.292.45-.584.673-.848.075-.088.147-.173.213-.253.561-.679.985-1.32.985-2.304 0-2.06-1.637-3.75-4-3.75ZM5.75 12h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5ZM6 15.25a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 0 1.5h-2.5a.75.75 0 0 1-.75-.75Z'/%3E%3C/svg%3E");
+}
+
+.ah-prose blockquote.bdm-note .bdm-title::before {
+	mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z'/%3E%3C/svg%3E");
+	-webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z'/%3E%3C/svg%3E");
+}
+
+.ah-prose blockquote.bdm-important .bdm-title::before {
+	mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v9.5A1.75 1.75 0 0 1 14.25 13H8.06l-2.573 2.573A1.458 1.458 0 0 1 3 14.543V13H1.75A1.75 1.75 0 0 1 0 11.25Zm1.75-.25a.25.25 0 0 0-.25.25v9.5c0 .138.112.25.25.25h2a.75.75 0 0 1 .75.75v2.19l2.72-2.72a.749.749 0 0 1 .53-.22h6.5a.25.25 0 0 0 .25-.25v-9.5a.25.25 0 0 0-.25-.25Zm7 2.25v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 9a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z'/%3E%3C/svg%3E");
+	-webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v9.5A1.75 1.75 0 0 1 14.25 13H8.06l-2.573 2.573A1.458 1.458 0 0 1 3 14.543V13H1.75A1.75 1.75 0 0 1 0 11.25Zm1.75-.25a.25.25 0 0 0-.25.25v9.5c0 .138.112.25.25.25h2a.75.75 0 0 1 .75.75v2.19l2.72-2.72a.749.749 0 0 1 .53-.22h6.5a.25.25 0 0 0 .25-.25v-9.5a.25.25 0 0 0-.25-.25Zm7 2.25v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 9a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z'/%3E%3C/svg%3E");
+}
+
+.ah-prose blockquote.bdm-warning .bdm-title::before {
+	mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z'/%3E%3C/svg%3E");
+	-webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z'/%3E%3C/svg%3E");
+}
+
+.ah-prose blockquote.bdm-caution .bdm-title::before {
+	mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.47.22A.749.749 0 0 1 5 0h6c.199 0 .389.079.53.22l4.25 4.25c.141.14.22.331.22.53v6a.749.749 0 0 1-.22.53l-4.25 4.25A.749.749 0 0 1 11 16H5a.749.749 0 0 1-.53-.22L.22 11.53A.749.749 0 0 1 0 11V5c0-.199.079-.389.22-.53Zm.84 1.28L1.5 5.31v5.38l3.81 3.81h5.38l3.81-3.81V5.31L10.69 1.5ZM8 4a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 8 4Zm0 8a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z'/%3E%3C/svg%3E");
+	-webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.47.22A.749.749 0 0 1 5 0h6c.199 0 .389.079.53.22l4.25 4.25c.141.14.22.331.22.53v6a.749.749 0 0 1-.22.53l-4.25 4.25A.749.749 0 0 1 11 16H5a.749.749 0 0 1-.53-.22L.22 11.53A.749.749 0 0 1 0 11V5c0-.199.079-.389.22-.53Zm.84 1.28L1.5 5.31v5.38l3.81 3.81h5.38l3.81-3.81V5.31L10.69 1.5ZM8 4a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 8 4Zm0 8a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z'/%3E%3C/svg%3E");
+}
+
+/* =========================================================
+   GitHub card skeleton state
+   ========================================================= */
+.card-github.fetch-waiting {
+	pointer-events: none;
+	opacity: 0.75;
+	transition: opacity 0.2s ease;
+}
+
+.card-github.fetch-waiting .gc-description,
+.card-github.fetch-waiting .gc-infobar > div,
+.card-github.fetch-waiting .gc-avatar {
+	border-radius: 6px;
+	background-color: rgba(255, 255, 255, 0.08);
+	color: transparent !important;
+	user-select: none;
+	animation: gc-pulse 1.8s ease-in-out infinite;
+}
+
+.card-github.fetch-waiting .gc-description {
+	min-width: 12em;
+	min-height: 1em;
+}
+
+.card-github.fetch-waiting .gc-infobar > div {
+	min-width: 3.2em;
+	min-height: 1em;
+}
+
+.card-github.fetch-waiting .gc-stars::before,
+.card-github.fetch-waiting .gc-forks::before,
+.card-github.fetch-waiting .gc-license::before {
+	color: transparent;
+	background-color: transparent;
+}
+
+.card-github.fetch-waiting .gc-repo {
+	margin-left: -0.1rem;
+}
+
+.card-github.fetch-error {
+	pointer-events: all;
+	opacity: 1;
+	border-color: rgba(253, 115, 109, 0.4);
+}
+
+.card-github.fetch-error .gc-infobar,
+.card-github.fetch-error .gc-avatar {
+	display: none !important;
+}
+
+.card-github.fetch-error .gc-description {
+	margin-bottom: 0;
+}
+
+@keyframes gc-pulse {
+	0%,
+	100% {
+		opacity: 0.35;
+	}
+	50% {
+		opacity: 0.75;
+	}
+}
+
+/* =========================================================
+   Mermaid diagrams — dark violet theme shell
+   ========================================================= */
+.mermaid-diagram-container {
+	margin: 1.75em 0;
+	padding: 0;
+	border: 1px solid rgba(195, 150, 245, 0.14);
+	border-radius: 11px;
+	background: #17171f;
+	overflow: hidden;
+	box-shadow: 0 16px 36px -28px rgba(0, 0, 0, 0.95);
+}
+
+.mermaid-wrapper,
+.mermaid {
+	position: relative;
+	padding: 1.35rem 1.1rem;
+	text-align: center;
+}
+
+.mermaid {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 120px;
+	overflow-x: auto;
+	overflow-y: hidden;
+	color: var(--fg-body);
+}
+
+.mermaid svg {
+	max-width: 100%;
+	height: auto;
+	border-radius: 6px;
+}
+
+.mermaid-loading {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.6rem;
+	padding: 1.5rem;
+	color: var(--fg-muted);
+	font-size: 0.9em;
+}
+
+.mermaid-loading::before {
+	content: "";
+	width: 1.15em;
+	height: 1.15em;
+	border: 2px solid var(--primary);
+	border-top-color: transparent;
+	border-radius: 50%;
+	animation: mermaid-spin 0.9s linear infinite;
+}
+
+@keyframes mermaid-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+.mermaid-error {
+	margin: 0.5rem;
+	padding: 0.9rem 1rem;
+	border: 1px solid rgba(253, 115, 109, 0.35);
+	border-radius: 8px;
+	background: rgba(253, 115, 109, 0.06);
+	color: var(--mark-no);
+	font-size: 0.88em;
+	text-align: left;
+}
+
+.mermaid-error p {
+	margin: 0 0 0.6rem;
+}
+
+.mermaid-source {
+	margin: 0;
+	max-height: 16rem;
+	overflow: auto;
+	padding: 0.75rem;
+	border-radius: 6px;
+	background: #121218;
+	color: var(--fg-body);
+	font-size: 0.92em;
+	line-height: 1.6;
+	white-space: pre;
+}
+
+.mermaid-source code {
+	font-size: 1em;
+	color: inherit;
+	background: none;
+	border: none;
+	padding: 0;
+}
+
+/* =========================================================
+   Fancybox — dark Obsidian / violet theme
+   ========================================================= */
+.fancybox__container {
+	--f-z-index: 1200;
+	z-index: 1200 !important;
+	--fancybox-bg: rgba(8, 8, 8, 0.94);
+	--f-backdrop-bg: rgba(8, 8, 8, 0.94);
+	--fancybox-thumbs-width: 64px;
+	--fancybox-thumbs-ratio: 1;
+	--fancybox-thumbs-border-radius: 5px;
+	--fancybox-accent-color: #c396f5;
+}
+
+.fancybox__toolbar,
+.f-carousel__toolbar {
+	background: linear-gradient(to bottom, rgba(10, 10, 12, 0.82), transparent);
+	padding: 8px;
+	backdrop-filter: blur(6px);
+	-webkit-backdrop-filter: blur(6px);
+}
+
+.fancybox__caption {
+	background: linear-gradient(to top, rgba(10, 10, 12, 0.85), transparent);
+	color: var(--foreground);
+	font-size: 1rem;
+	padding: 1rem;
+	text-align: center;
+	backdrop-filter: blur(6px);
+	-webkit-backdrop-filter: blur(6px);
+	border-radius: 8px;
+	margin: 0 1rem 1rem;
+}
+
+.fancybox__nav .f-button,
+.fancybox__container .f-button.is-arrow {
+	--carousel-button-svg-width: 24px;
+	--carousel-button-svg-height: 24px;
+}
+
+.fancybox__thumbs,
+.fancybox__thumbs .f-carousel__viewport {
+	background: rgba(12, 12, 14, 0.78);
+	border-radius: 9px;
+	backdrop-filter: blur(6px);
+	-webkit-backdrop-filter: blur(6px);
+}
+
+.fancybox__thumb {
+	border-radius: 5px;
+	overflow: hidden;
+	border: 2px solid transparent;
+	opacity: 0.55;
+	transition: opacity 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+/* Fancybox 6 renders the strip as `.f-thumbs__slide` items. */
+.f-thumbs__slide {
+	border-radius: 5px;
+	overflow: hidden;
+	opacity: 0.55;
+	transition: opacity 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.f-thumbs__slide:hover {
+	opacity: 0.9;
+	box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.4);
+}
+
+.f-thumbs__slide.is-selected {
+	opacity: 1;
+	box-shadow: 0 0 0 2px var(--primary), 0 0 16px rgba(195, 150, 245, 0.4);
+}
+
+.f-thumbs__slide img {
+	border-radius: 4px;
+}
+
+.fancybox__thumb.is-loading {
+	background: rgba(255, 255, 255, 0.1);
+}
+
+.fancybox__thumb:hover {
+	opacity: 0.9;
+	border-color: rgba(255, 255, 255, 0.45);
+	transform: scale(1.05);
+}
+
+.fancybox__thumb.is-active {
+	opacity: 1;
+	border-color: var(--primary);
+	box-shadow: 0 0 0 1px rgba(195, 150, 245, 0.45), 0 0 14px rgba(195, 150, 245, 0.35);
+}
+
+.fancybox__button {
+	border-radius: 50%;
+	width: 44px;
+	height: 44px;
+	border: 1px solid rgba(255, 255, 255, 0.1);
+	background: rgba(18, 18, 22, 0.6);
+	transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+	backdrop-filter: blur(6px);
+	-webkit-backdrop-filter: blur(6px);
+}
+
+.fancybox__button:hover {
+	background: rgba(195, 150, 245, 0.18);
+	border-color: rgba(195, 150, 245, 0.5);
+	transform: scale(1.08);
+}
+
+.fancybox__button svg {
+	filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+}
+
+.fancybox__infobar,
+.f-counter {
+	color: var(--foreground);
+	font-size: 0.9rem;
+	padding: 0 8px;
+	font-variant-numeric: tabular-nums;
+}
+
+.fancybox__container .f-carousel__toolbar,
+.fancybox__container .f-button.is-arrow {
+	opacity: 0.72;
+	transition: opacity 0.18s ease;
+}
+
+.fancybox__container:has(.fancybox__slide.is-selected img:hover) .f-carousel__toolbar,
+.fancybox__container:has(.fancybox__slide.is-selected img:hover) .f-button.is-arrow,
+.fancybox__container .f-carousel__toolbar:hover,
+.fancybox__container .f-button.is-arrow:hover {
+	opacity: 1;
+}
+
+.fancybox__container .f-button.is-arrow[aria-disabled] {
+	color: rgba(255, 255, 255, 0.35) !important;
+	background: rgba(40, 40, 44, 0.35) !important;
+	cursor: default !important;
+	pointer-events: none !important;
+}
+
+@media (max-width: 768px) {
+	.fancybox__toolbar,
+	.f-carousel__toolbar {
+		padding: 4px;
+	}
+
+	.fancybox__button {
+		width: 36px;
+		height: 36px;
+	}
+
+	.fancybox__caption {
+		font-size: 0.9rem;
+		padding: 0.5rem;
+		margin: 0 0.5rem 0.5rem;
+	}
+
+	.fancybox__thumbs {
+		--fancybox-thumbs-width: 48px;
+	}
+
+	.mermaid-wrapper,
+	.mermaid {
+		padding: 0.9rem;
+	}
+}
+
+@media (max-width: 480px) {
+	.fancybox__button {
+		width: 32px;
+		height: 32px;
+	}
+
+	.fancybox__thumbs {
+		--fancybox-thumbs-width: 40px;
+	}
+}
+
+/* =========================================================
+   Print — never clip or decorate code/diagram controls
+   ========================================================= */
+@media print {
+	.ah-prose .expressive-code.collapsed .frame > pre,
+	.ah-prose .expressive-code .frame.collapsed > pre {
+		max-height: none !important;
+		overflow: visible !important;
+	}
+
+	.ah-prose .expressive-code.collapsed .frame::before,
+	.ah-prose .expressive-code .frame.collapsed::before {
+		display: none !important;
+	}
+
+	.ah-prose .expressive-code .copy-btn,
+	.ah-prose .expressive-code .collapse-toggle-btn,
+	.ah-prose .expressive-code .frame::after,
+	.mermaid-diagram-container {
+		display: none !important;
+	}
+}

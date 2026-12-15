@@ -8,10 +8,11 @@ import remarkDirective from "remark-directive";
 import { parse as parseHTML } from "node-html-parser";
 
 export const projectRoot = fileURLToPath(new URL("../", import.meta.url));
-// 从 Astro 自身的依赖解析 Markdown/YAML，沿用项目安装的解析器，不增加依赖。
+// Import Astro Markdown parser directly so clean installs need no pnpm hoist assumptions.
 const astroRequire = createRequire(import.meta.resolve("astro/package.json"));
-const markdownRequire = createRequire(astroRequire.resolve("@astrojs/markdown-remark"));
-const { load: loadYAML } = astroRequire("js-yaml");
+const markdownRequire = createRequire(import.meta.resolve("@astrojs/markdown-remark"));
+const { parseFrontmatter } = await import("@astrojs/markdown-remark");
+export const loadYAML = (text) => parseFrontmatter(`---\n${text}\n---`).frontmatter;
 const { unified } = await import(pathToFileURL(markdownRequire.resolve("unified")).href);
 const { default: remarkParse } = await import(pathToFileURL(markdownRequire.resolve("remark-parse")).href);
 const { slug } = await import(pathToFileURL(astroRequire.resolve("github-slugger")).href);
@@ -162,9 +163,10 @@ export async function auditContent({ documents, root = projectRoot, permalink = 
 		let raw;
 		try { raw = loadYAML(frontmatter[1]); }
 		catch (error) {
-			add("error", "yaml", file, (error.mark?.line ?? 0) + 2, error.reason || error.message);
+			add("error", "yaml", file, (error.linePos?.[0]?.line ?? 0) + 1, error.reason || error.message);
 			continue;
 		}
+		if (raw?.encrypted === true) add("error", "encrypted-disabled", file, 2, "encrypted: true 已停用；移除该标记后才能构建，正文不会公开");
 		const checked = postSchema.safeParse(raw);
 		if (!checked.success) {
 			for (const issue of checked.error.issues) {
@@ -173,7 +175,6 @@ export async function auditContent({ documents, root = projectRoot, permalink = 
 			continue;
 		}
 		const data = checked.data;
-		if (data.encrypted && !data.password.trim()) add("error", "encryption-password", file, 2, "标记为加密的文章缺少密码，当前文章模板会回退为公开正文");
 		if (!data.title.trim()) add("error", "title", file, 2, "标题不能为空白");
 		for (const match of frontmatter[1].matchAll(/^(published|updated):[ \t]*(\d{4}-\d{2}-\d{2})(?=[T \t#]|$)/gm)) {
 			const date = new Date(match[2] + "T00:00:00Z");

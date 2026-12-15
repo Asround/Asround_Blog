@@ -1,279 +1,366 @@
 ---
-import { siteConfig } from "../config";
-import { getDiaryList, getDiaryStats } from "../data/diary";
+import fs from "node:fs";
+import path from "node:path";
+import sharp from "sharp";
+import diaryData from "../data/diary";
 import I18nKey from "../i18n/i18nKey";
-import { i18n } from "../i18n/translation";
-import MainGridLayout from "../layouts/MainGridLayout.astro";
+import { i18n, i18nFormat } from "../i18n/translation";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import SideBar from "../components/SideBar.astro";
+import { formatDateI18n } from "../utils/date-utils";
 
-// 检查日记页面是否启用
-if (!siteConfig.featurePages.diary) {
-	return Astro.redirect("/404/");
+async function getImgDimensions(src: string): Promise<{ w: number; h: number }> {
+	if (!src.startsWith("/")) return { w: 1600, h: 1000 };
+	const filePath = path.join(process.cwd(), "public", src.replace(/^\/+/, ""));
+	if (!fs.existsSync(filePath)) return { w: 1600, h: 1000 };
+	try {
+		const meta = await sharp(filePath).metadata();
+		const oriented = meta.autoOrient;
+		return { w: oriented.width || 1600, h: oriented.height || 1000 };
+	} catch {
+		return { w: 1600, h: 1000 };
+	}
 }
 
-// 获取日记数据
-const moments = getDiaryList();
-const diaryStats = getDiaryStats();
-
-// 时间格式化函数
-function formatTime(dateString: string): string {
-	var TG = 8;
-	if (siteConfig.timeZone >= -12 && siteConfig.timeZone <= 12)
-		TG = siteConfig.timeZone;
-	const timeGap = TG;
-
-	// const lang = siteConfig.lang;
-	const now = new Date();
-	const date = new Date(dateString);
-	const diffInMinutes = Math.floor(
-		(now.getTime() + timeGap * 60 * 60 * 1000 - date.getTime()) / (1000 * 60),
-	);
-
-	if (diffInMinutes < 60) {
-		return `${diffInMinutes}${i18n(I18nKey.diaryMinutesAgo)}`;
-	}
-	if (diffInMinutes < 1440) {
-		// 24小时
-		const hours = Math.floor(diffInMinutes / 60);
-		return `${hours}${i18n(I18nKey.diaryHoursAgo)}`;
-	}
-	const days = Math.floor(diffInMinutes / 1440);
-	return `${days}${i18n(I18nKey.diaryDaysAgo)}`;
+function formatDiaryDateTime(dateString: string): string {
+	const [, rawTime = "00:00:00"] = dateString.split("T");
+	const time = rawTime.slice(0, 5);
+	return `${formatDateI18n(dateString)} ${time}`;
 }
 
-function formatDiaryDate(dateString: string): string {
-	const datePart = dateString.split("T")[0];
-	const [year, month, day] = datePart.split("-");
+const diaryRelativeI18n = {
+	minutesAgo: i18n(I18nKey.diaryMinutesAgo),
+	hoursAgo: i18n(I18nKey.diaryHoursAgo),
+	daysAgo: i18n(I18nKey.diaryDaysAgo),
+};
 
-	if (year && month && day) {
-		return `${Number(year)}年${Number(month)}月${Number(day)}日`;
-	}
+const sortedDiary = [...diaryData].sort(
+	(a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
+);
 
-	const fallbackDate = new Date(dateString);
-	return `${fallbackDate.getUTCFullYear()}年${fallbackDate.getUTCMonth() + 1}月${fallbackDate.getUTCDate()}日`;
-}
+const entries = await Promise.all(
+	sortedDiary.slice(0, 30).map(async (item) => {
+		const imgs = await Promise.all(
+			(item.images ?? []).map(async (src) => ({
+				src,
+				...(await getImgDimensions(src)),
+			})),
+		);
+		return { item, imgs };
+	}),
+);
 ---
 
-<MainGridLayout title={i18n(I18nKey.diary)} description="即刻短文">
-	<!-- 引入右侧边栏布局管理器 -->
-  <script>
-    import('../scripts/right-sidebar-layout.js');
-  </script>
-	<div class="flex w-full rounded-[var(--radius-large)] overflow-hidden relative min-h-32">
-		<div class="card-base z-10 px-4 py-4 md:px-6 md:py-5 relative w-full">
-		<div class="relative max-w-4xl w-full px-2 md:px-0">
-				<!-- 页面头部 -->
-				<div class="moments-header mb-6">
-					<div class="header-content">
-						<div class="header-info">
-							<h1 class="moments-title text-xl md:text-2xl lg:text-3xl font-bold text-90 mb-1">{i18n(I18nKey.diary)}</h1>
-							<p class="moments-subtitle text-sm md:text-base lg:text-lg text-75">{i18n(I18nKey.diarySubtitle)}</p>
-						</div>
-						<div class="header-stats">
-							<div class="stat-item text-center">
-								<span class="stat-number text-lg md:text-xl lg:text-2xl font-bold text-[var(--primary)]">{diaryStats.total}</span>
-								<span class="stat-label text-xs md:text-sm lg:text-base text-75">{i18n(I18nKey.diaryCount)}</span>
-							</div>
-						</div>
-					</div>
-				</div>
+<BaseLayout title={i18n(I18nKey.diary)} description={i18n(I18nKey.diarySubtitle)} canonicalPath="/diary/">
+	<div class="ah-main-grid">
+		<div class="ah-grid-sidebar">
+			<SideBar />
+		</div>
 
-				<!-- 短文列表 -->
-				<div class="moments-timeline">
-					<div class="timeline-list space-y-4">
-					{moments.map((moment, index) => (
-						<div class="moment-item card-base-daily p-4 md:p-6 lg:p-8 hover:shadow-lg transition-all">
-								<div class="moment-content">
-									{/* <p class="moment-text text-sm md:text-base lg:text-lg text-90 leading-relaxed mb-3 md:mb-4">{moment.content}</p> */}
-									<p class="moment-text whitespace-pre-line text-sm md:text-base lg:text-lg text-90 leading-relaxed mb-3 md:mb-4" set:html={moment.content}></p>
-									{/* 这里是为了实现随记内可以用\n来换行, 并且可以用html格式进行超链接, html格式也支持了<br/>的换行. 注释掉的是原本的代码, 新写的是AI辅助的 */}
-									
-									{moment.images && moment.images.length > 0 && (
-				<div class="diary-images grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 md:gap-3 lg:gap-4 mb-3 md:mb-4">
-					{moment.images.map((image, _index) => (
-					<div class="image-item relative rounded-md overflow-hidden aspect-square cursor-pointer hover:scale-105 transition-transform">
-						<a href="javascript:void(0)" data-src={image} data-fancybox={`gallery-${index}-${_index}`} class="block w-full h-full">
-							<img 
-								src={image} 
-								alt="diary moment image"
-								class="w-full h-full object-cover"
-								loading="lazy"
-							/>
-						</a>
+		<div class="ah-grid-content">
+			<header class="ah-page-header">
+				<div class="diary-header-row">
+					<div>
+						<h1 class="ah-page-title">{i18n(I18nKey.diary)}</h1>
+						<p class="ah-page-subtitle">{i18n(I18nKey.diarySubtitle)}</p>
 					</div>
-					))}
+
+					<div class="diary-count font-mono">
+						<span class="diary-count-num">{entries.length}</span>
+						<span class="diary-count-label">{i18n(I18nKey.diaryCount)}</span>
+					</div>
 				</div>
-			)}
-								</div>
-								
-								<hr class="moment-divider border-t border-[var(--line-divider)] my-3 md:my-4" />
-								
-								<div class="moment-footer flex w-full items-center justify-between gap-3 text-75 text-xs md:text-sm lg:text-base">
-									<time class="moment-date whitespace-nowrap" datetime={moment.date}>
-										{formatDiaryDate(moment.date)}
-									</time>
-									<div class="moment-time ml-auto flex items-center gap-1.5 whitespace-nowrap text-right">
-										<i class="time-icon text-xs md:text-sm">🕐</i>
-										<time datetime={moment.date}>
-											{formatTime(moment.date)}
-										</time>
+			</header>
+
+			<section class="diary-body" data-diary-i18n={JSON.stringify(diaryRelativeI18n)}>
+				<div class="diary-list">
+					{
+						entries.map(({ item, imgs }, entryIndex) => (
+							<article class="diary-card">
+								<div class="diary-text ah-prose" set:html={item.content} />
+
+								{imgs.length > 0 && (
+									<div class="diary-images" data-diary-gallery>
+										{imgs.map((img, index) => (
+											<a
+												href={img.src}
+												data-src={img.src}
+												data-fancybox={`diary-${entryIndex}`}
+												data-diary-gallery
+												target="_blank"
+												rel="noreferrer"
+												class="diary-image-link"
+											>
+												<img
+													src={img.src}
+													alt={i18nFormat(I18nKey.diaryImageAlt, { id: item.id, index: index + 1 })}
+													width={img.w}
+													height={img.h}
+													loading="lazy"
+												/>
+											</a>
+										))}
 									</div>
-								</div>
-							</div>
-						))}
-					</div>
+								)}
+
+								<hr class="diary-divider" />
+
+								<footer class="diary-footer">
+									<div class="diary-footer-meta">
+										<time class="diary-date" datetime={item.date}>
+											{formatDiaryDateTime(item.date)}
+										</time>
+										<span class="diary-ago font-mono">
+											<svg
+												viewBox="0 0 24 24"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="1.8"
+												aria-hidden="true"
+											>
+												<circle cx="12" cy="12" r="9" />
+												<path d="M12 7v5l3 2" />
+											</svg>
+											<span data-relative-time data-datetime={item.date}>
+												…
+											</span>
+										</span>
+									</div>
+									<span class="ah-badge diary-id font-mono">
+										#{String(item.id).padStart(2, "0")}
+									</span>
+								</footer>
+							</article>
+						))
+					}
 				</div>
 
-				<!-- 底部提示 -->
-				<div class="moments-tips text-center mt-6 md:mt-8 lg:mt-10 text-75 text-xs md:text-sm lg:text-base italic">
-					{i18n(I18nKey.diaryTips)}
-				</div>
-			</div>
+				<p class="diary-tips">{i18n(I18nKey.diaryTips)}</p>
+			</section>
 		</div>
 	</div>
-</MainGridLayout>
+</BaseLayout>
+
+<script>
+	const getRelativeLabels = (): { minutesAgo: string; hoursAgo: string; daysAgo: string } => {
+		const raw = document.querySelector<HTMLElement>("[data-diary-i18n]")?.dataset.diaryI18n;
+		try {
+			const parsed = JSON.parse(raw || "{}");
+			return {
+				minutesAgo: parsed.minutesAgo || "min ago",
+				hoursAgo: parsed.hoursAgo || "hr ago",
+				daysAgo: parsed.daysAgo || "d ago",
+			};
+		} catch {
+			return { minutesAgo: "min ago", hoursAgo: "hr ago", daysAgo: "d ago" };
+		}
+	};
+
+	const formatRelativeTime = (dateString: string): string => {
+		const labels = getRelativeLabels();
+		const diffInMinutes = Math.max(
+			0,
+			Math.floor((Date.now() - new Date(dateString).getTime()) / (1000 * 60)),
+		);
+
+		if (diffInMinutes < 60) return `${diffInMinutes}${labels.minutesAgo}`;
+		if (diffInMinutes < 1440) return `${Math.floor(diffInMinutes / 60)}${labels.hoursAgo}`;
+		return `${Math.floor(diffInMinutes / 1440)}${labels.daysAgo}`;
+	};
+
+	const updateRelativeTimes = () => {
+		document.querySelectorAll<HTMLElement>("[data-relative-time]").forEach((el) => {
+			const value = el.dataset.datetime;
+			if (value) el.textContent = formatRelativeTime(value);
+		});
+	};
+
+	let relativeTimeTimer: number | undefined;
+
+	/* 全站启用 <ClientRouter />：用 astro:page-load 保证 SPA 切入 /diary/ 时时间也刷新。 */
+	const initDiary = (): void => {
+		if (!document.querySelector("[data-relative-time]")) return;
+		updateRelativeTimes();
+		if (relativeTimeTimer !== undefined) window.clearInterval(relativeTimeTimer);
+		relativeTimeTimer = window.setInterval(() => {
+			if (!document.querySelector("[data-relative-time]")) {
+				window.clearInterval(relativeTimeTimer);
+				relativeTimeTimer = undefined;
+				return;
+			}
+			updateRelativeTimes();
+		}, 60_000);
+	};
+
+	if (document.readyState === "loading") {
+		document.addEventListener("DOMContentLoaded", initDiary, { once: true });
+	} else {
+		initDiary();
+	}
+	document.addEventListener("astro:page-load", initDiary);
+</script>
 
 <style>
-	.card-base-daily {
-		@apply rounded-[var(--radius-large)] overflow-hidden bg-[var(--card-bg)];
-		border: 1px solid var(--line-divider);
-		transition: all 0.3s ease;
-	}
-	
-	.moments-header {
-		padding: 1rem;
-		border-radius: 8px;
-		background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark, var(--primary)) 100%);
-		color: white;
-		position: relative;
-		overflow: hidden;
-	}
-	
-	.header-content {
+	.diary-header-row {
 		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
 		justify-content: space-between;
-		align-items: center;
-		position: relative;
-		z-index: 1;
+		gap: 20px;
 	}
-	
-	.moments-title {
-		color: white;
-		text-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+	.diary-count {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 7px;
+		padding: 10px 14px;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--card);
+		white-space: nowrap;
 	}
-	
-	.moments-subtitle {
-		color: rgba(255, 255, 255, 0.9);
-	}
-	
-	.stat-number {
-		color: white;
-	}
-	
-	.stat-label {
-		color: rgba(255, 255, 255, 0.8);
-	}
-	
-	.image-item img {
-		transition: transform 0.3s ease;
-	}
-	
-	.image-item:hover img {
-		transform: scale(1.05);
-	}
-	
-	.action-btn {
-		background: none;
-		border: none;
-		cursor: pointer;
-		color: var(--text-muted);
-	}
-	
-	.action-btn:hover {
+	.diary-count-num {
+		font-size: 1.4rem;
+		font-weight: 700;
+		line-height: 1;
 		color: var(--primary);
 	}
-	
-	/* 响应式设计 */
-	/* 手机端 (小于640px) */
-	@media (max-width: 640px) {
-		.moments-header {
-			padding: 0.75rem;
-		}
-		
-		.header-content {
-			flex-direction: column;
-			text-align: center;
-			gap: 0.75rem;
-		}
-		
-		.diary-images {
-			grid-template-columns: repeat(2, 1fr);
+	.diary-count-label {
+		font-size: 11px;
+		letter-spacing: 0.08em;
+		color: var(--fg-label);
+	}
+
+	.diary-body {
+		padding: 32px 22px 64px;
+	}
+	@media (min-width: 768px) {
+		.diary-body {
+			padding: 38px 36px 76px;
 		}
 	}
-	
-	/* 平板竖屏 (641px - 900px) - 优化显示 */
-	@media (min-width: 641px) and (max-width: 900px) {
-		.moments-header {
-			padding: 1.25rem;
-		}
-		
-		.header-content {
-			display: flex;
-			justify-content: space-between;
-			align-items: center;
-		}
-		
-		.moment-item {
-			padding: 1.5rem;
-		}
-		
-		.diary-images {
-			grid-template-columns: repeat(3, 1fr);
-			gap: 0.75rem;
-			max-width: 500px;
-		}
-		
-		.moment-text {
-			font-size: 1rem;
-			line-height: 1.7;
-		}
-		
-		.moment-footer {
-			margin-top: 1rem;
+
+	.diary-list {
+		display: flex;
+		flex-direction: column;
+		gap: 18px;
+		max-width: 860px;
+	}
+
+	.diary-card {
+		padding: 22px;
+		border: 1px solid var(--border);
+		border-radius: 10px;
+		background: var(--card);
+		transition: border-color 0.16s ease;
+	}
+	@media (min-width: 768px) {
+		.diary-card {
+			padding: 26px 28px;
 		}
 	}
-	
-	/* 平板横屏和桌面端 (大于900px) */
-	@media (min-width: 901px) {
-		.moments-header {
-			padding: 1.5rem;
-		}
-		
-		.moment-item {
-			padding: 2rem;
-		}
-		
+	.diary-card:hover {
+		border-color: var(--line-strong);
+	}
+
+	.diary-text {
+		font-size: 1rem;
+		line-height: 1.78;
+		color: var(--fg-body);
+		white-space: pre-line;
+	}
+	.diary-text :global(a) {
+		color: var(--primary);
+		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
+
+	.diary-images {
+		margin-top: 16px;
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 8px;
+		max-width: 640px;
+	}
+	@media (min-width: 640px) {
 		.diary-images {
-			grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-			max-width: 600px;
-			gap: 1rem;
-		}
-		
-		.moment-text {
-			font-size: 1.1rem;
-			line-height: 1.8;
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			gap: 10px;
 		}
 	}
-	
-	/* 优化小屏幕显示 */
-	@media (max-width: 480px) {
-		.moment-item {
-			border-radius: 8px;
+	@media (min-width: 900px) {
+		.diary-images {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+			max-width: 680px;
 		}
-		
-		.moments-header {
-			border-radius: 6px;
-		}
+	}
+	.diary-image-link {
+		display: block;
+		aspect-ratio: 1 / 1;
+		border: 1px solid var(--border);
+		border-radius: 7px;
+		overflow: hidden;
+		background: #0d0d0c;
+		cursor: zoom-in;
+		transition: border-color 0.16s ease;
+	}
+	.diary-image-link:hover {
+		border-color: var(--accent-line);
+	}
+	.diary-image-link img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		transition: transform 0.25s ease;
+	}
+	.diary-image-link:hover img {
+		transform: scale(1.04);
+	}
+
+	.diary-divider {
+		margin: 18px 0 14px;
+		border: 0;
+		border-top: 1px solid var(--border);
+	}
+
+	.diary-footer {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px 12px;
+		font-size: 12.5px;
+		color: var(--fg-muted);
+	}
+	.diary-footer-meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px 12px;
+	}
+	.diary-date {
+		white-space: nowrap;
+	}
+	.diary-id {
+		font-size: 10px;
+	}
+	.diary-ago {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		font-size: 11.5px;
+		color: var(--fg-label);
+		white-space: nowrap;
+	}
+	.diary-ago svg {
+		width: 13px;
+		height: 13px;
+	}
+
+	.diary-tips {
+		margin: 30px 0 0;
+		text-align: center;
+		font-size: 12.5px;
+		font-style: italic;
+		color: var(--fg-label);
 	}
 </style>
-
-

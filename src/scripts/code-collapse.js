@@ -1,196 +1,204 @@
-import { onPageView, runOnce } from "../utils/page-view";
+/**
+ * Collapsible code blocks — SPA-safe enhancement for Expressive Code frames.
+ *
+ * Adds a small chevron button to every title-less code frame. Clicking it folds
+ * the block down to a preview (`.collapsed`) or expands it again (`.expanded`).
+ *
+ * The exported helpers are called from `src/scripts/fancybox-init.ts` on
+ * `astro:page-load` and on `astro:before-swap`, so only one instance and one
+ * MutationObserver ever exist per document.
+ */
 
-class CodeBlockCollapser {
-	constructor() {
-		this.processedBlocks = new WeakSet();
-		this.observer = null;
-		this.debug = false; // 设置为 true 启用调试日志
-		this.init();
+import { getClientI18n } from "../utils/client-i18n";
+
+const PROCESSED = new WeakSet();
+let observer = null;
+let collapseListenerBound = false;
+let debounceTimer = null;
+let initialized = false;
+
+const COLLAPSE_ICON = `
+	<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+		<path fill="currentColor" d="m12 16.172l-4.95-4.95a1 1 0 1 0-1.414 1.414l5.657 5.657a1 1 0 0 0 1.414 0l5.657-5.657a1 1 0 0 0-1.414-1.414z"></path>
+	</svg>
+`;
+
+function createToggleButton() {
+	const t = getClientI18n();
+	const button = document.createElement("button");
+	button.type = "button";
+	button.className = "collapse-toggle-btn";
+	button.setAttribute("aria-label", t.codeCollapseToggle);
+	button.setAttribute("title", t.codeCollapseToggle);
+	button.setAttribute("aria-expanded", "true");
+	button.setAttribute("data-pagefind-ignore", "all");
+	button.innerHTML = COLLAPSE_ICON;
+	return button;
+}
+
+function enhance(codeBlock) {
+	if (PROCESSED.has(codeBlock)) return;
+
+	const frame = codeBlock.querySelector(".frame");
+	if (!frame) return;
+
+	// Titled/terminal frames already have a header row; skip them so the fold
+	// control never collides with tabs or the window chrome.
+	if (frame.classList.contains("has-title") || frame.classList.contains("is-terminal")) {
+		PROCESSED.add(codeBlock);
+		return;
 	}
 
-	log(...args) {
-		if (this.debug) {
-			console.log("[CodeBlockCollapser]", ...args);
-		}
+	const hasFoldableContent = Boolean(frame.querySelector("pre code"));
+	if (!hasFoldableContent) {
+		PROCESSED.add(codeBlock);
+		return;
 	}
 
-	init() {
-		this.log("Initializing...");
-		if (document.readyState === "loading") {
-			document.addEventListener("DOMContentLoaded", () => {
-				this.log("DOMContentLoaded - setting up code blocks");
-				this.setupCodeBlocks();
-			});
-		} else {
-			this.log("Document already loaded - setting up code blocks");
-			this.setupCodeBlocks();
-		}
-		this.observePageChanges();
+	codeBlock.classList.add("collapsible");
+	if (!codeBlock.classList.contains("collapsed")) {
+		codeBlock.classList.add("expanded");
 	}
 
-	setupCodeBlocks() {
-		requestAnimationFrame(() => {
-			const codeBlocks = document.querySelectorAll(".expressive-code");
-			this.log(`Found ${codeBlocks.length} code blocks to process`);
+	// Cached SPA pages can restore a cloned button without its listener; the
+	// delegated handler below re-uses whatever is in the DOM, so stale buttons
+	// only need their visual state reset.
+	frame.querySelectorAll(".collapse-toggle-btn").forEach((button) => button.remove());
 
-			codeBlocks.forEach((codeBlock, index) => {
-				if (!this.processedBlocks.has(codeBlock)) {
-					this.log(`Enhancing code block ${index + 1}`);
-					this.enhanceCodeBlock(codeBlock);
-					this.processedBlocks.add(codeBlock);
-				} else {
-					this.log(`Code block ${index + 1} already processed`);
-				}
-			});
-		});
-	}
+	const toggle = createToggleButton();
+	toggle.setAttribute("aria-expanded", codeBlock.classList.contains("expanded") ? "true" : "false");
+	frame.appendChild(toggle);
 
-	enhanceCodeBlock(codeBlock) {
-		const frame = codeBlock.querySelector(".frame");
-		if (!frame) {
-			this.log("No frame found in code block, skipping");
-			return;
-		}
+	PROCESSED.add(codeBlock);
+}
 
-		if (frame.classList.contains("has-title")) {
-			this.log("Code block has title, skipping collapse feature");
-			return;
-		}
+function setupCodeBlocks() {
+	requestAnimationFrame(() => {
+		if (!document.body) return;
+		document.querySelectorAll(".expressive-code").forEach(enhance);
+	});
+}
 
-		this.log("Adding collapse feature to code block");
-		codeBlock.classList.add("collapsible", "expanded");
+function toggleCollapse(codeBlock) {
+	const isCollapsed = codeBlock.classList.contains("collapsed");
+	codeBlock.classList.toggle("collapsed", !isCollapsed);
+	codeBlock.classList.toggle("expanded", isCollapsed);
 
-		// Cached pages can contain a cloned control without its original listener.
-		frame.querySelectorAll(".collapse-toggle-btn").forEach(button => button.remove());
-		const toggleBtn = this.createToggleButton();
-		frame.appendChild(toggleBtn);
+	const toggle = codeBlock.querySelector(".collapse-toggle-btn");
+	toggle?.setAttribute("aria-expanded", isCollapsed ? "true" : "false");
 
-		this.bindToggleEvents(codeBlock, toggleBtn);
-	}
-
-	createToggleButton() {
-		const button = document.createElement("button");
-		button.className = "collapse-toggle-btn";
-		button.type = "button";
-		button.setAttribute("aria-label", "折叠/展开代码块");
-
-		button.innerHTML = `
-      <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-        <g fill="none">
-          <path d="M24 0v24H0V0zM12.593 23.258l-.011.002l-.071.035l-.02.004l-.014-.004l-.071-.035q-.016-.005-.024.005l-.004.01l-.017.428l.005.02l.01.013l.104.074l.015.004l.012-.004l.104-.074l.012-.016l.004-.017l-.017-.427q-.004-.016-.017-.018m.265-.113l-.013.002l-.185.093l-.01.01l-.003.011l.018.43l.005.012l.008.007l.201.093q.019.005.029-.008l.004-.014l-.034-.614q-.005-.019-.02-.022m-.715.002a.02.02 0 0 0-.027.006l-.006.014l-.034.614q.001.018.017.024l.015-.002l.201-.093l.01-.008l.004-.011l.017-.43l-.003-.012l-.01-.01z"></path>
-          <path fill="currentColor" d="m12 16.172l-4.95-4.95a1 1 0 1 0-1.414 1.414l5.657 5.657a1 1 0 0 0 1.414 0l5.657-5.657a1 1 0 0 0-1.414-1.414z"></path>
-        </g>
-      </svg>
-    `;
-
-		return button;
-	}
-
-	bindToggleEvents(codeBlock, button) {
-		button.addEventListener("click", (e) => {
-			e.preventDefault();
-			e.stopPropagation();
-			this.toggleCollapse(codeBlock);
-		});
-
-		button.addEventListener("keydown", (e) => {
-			if (e.key === "Enter" || e.key === " ") {
-				e.preventDefault();
-				this.toggleCollapse(codeBlock);
-			}
-		});
-	}
-
-	toggleCollapse(codeBlock) {
-		const isCollapsed = codeBlock.classList.contains("collapsed");
-
-		requestAnimationFrame(() => {
-			if (isCollapsed) {
-				codeBlock.classList.remove("collapsed");
-				codeBlock.classList.add("expanded");
-			} else {
-				codeBlock.classList.remove("expanded");
-				codeBlock.classList.add("collapsed");
-			}
-		});
-
-		const event = new CustomEvent("codeBlockToggle", {
+	document.dispatchEvent(
+		new CustomEvent("codeBlockToggle", {
 			detail: { collapsed: !isCollapsed, element: codeBlock },
-		});
-		document.dispatchEvent(event);
-	}
+		}),
+	);
+}
 
-	observePageChanges() {
-		// 断开现有的 observer
-		if (this.observer) {
-			this.observer.disconnect();
-		}
+function onDocumentClick(event) {
+	const target = event.target;
+	if (!(target instanceof Element)) return;
+	const button = target.closest(".collapse-toggle-btn");
+	if (!button) return;
 
-		let debounceTimer = null;
+	const codeBlock = button.closest(".expressive-code");
+	if (!codeBlock) return;
 
-		this.observer = new MutationObserver((mutations) => {
-			let shouldReinit = false;
+	event.preventDefault();
+	event.stopPropagation();
+	toggleCollapse(codeBlock);
 
-			// 外层循环：遍历所有变动
-			for (const mutation of mutations) {
-				if (mutation.type === "childList" && mutation.addedNodes.length > 0) {
-					// 内层循环：遍历新增节点
-					for (const node of mutation.addedNodes) {
-						// 只检查元素节点 (nodeType 1)
-						if (node.nodeType === Node.ELEMENT_NODE) {
-							if (
-								node.classList.contains("expressive-code") ||
-								(node.getElementsByClassName &&
-									node.getElementsByClassName("expressive-code").length > 0)
-							) {
-								shouldReinit = true;
-								break;
-							}
-						}
-					}
-				}
-				if (shouldReinit) break;
-			}
-
-			if (shouldReinit) {
-				clearTimeout(debounceTimer);
-				debounceTimer = setTimeout(() => this.setupCodeBlocks(), 30);
-			}
-		});
-
-		this.observer.observe(document.body, {
-			childList: true,
-			subtree: true,
-		});
-	}
-
-	destroy() {
-		if (this.observer) {
-			this.observer.disconnect();
-			this.observer = null;
-		}
-		this.processedBlocks = new WeakSet();
-	}
-
-	// 公共API方法
-	collapseAll() {
-		const allBlocks = document.querySelectorAll(".expressive-code.expanded");
-		allBlocks.forEach((block) => {
-			this.toggleCollapse(block);
-		});
-	}
-
-	expandAll() {
-		const allBlocks = document.querySelectorAll(".expressive-code.collapsed");
-		allBlocks.forEach((block) => {
-			this.toggleCollapse(block);
-		});
+	// Release pointer focus so moving the cursor away lets :focus-within clear
+	// and the top-right language badge reappear, while keeping keyboard focus
+	// intact for Enter/Space toggling.
+	if (event.detail > 0 && button instanceof HTMLElement) {
+		button.blur();
 	}
 }
 
-runOnce("code-collapse", () => {
-	const collapser = new CodeBlockCollapser();
-	window.CodeBlockCollapser = CodeBlockCollapser;
-	window.codeBlockCollapser = collapser;
-	onPageView(() => collapser.setupCodeBlocks());
-});
+function bindCollapseDelegation() {
+	if (collapseListenerBound) return;
+	collapseListenerBound = true;
+	document.addEventListener("click", onDocumentClick);
+	document.addEventListener("keydown", (event) => {
+		if (event.key !== "Enter" && event.key !== " ") return;
+		const target = event.target;
+		if (!(target instanceof Element)) return;
+		const button = target.closest(".collapse-toggle-btn");
+		if (!button) return;
+		const codeBlock = button.closest(".expressive-code");
+		if (!codeBlock) return;
+		event.preventDefault();
+		toggleCollapse(codeBlock);
+	});
+}
+
+function startObserver() {
+	if (!document.body) return;
+	observer?.disconnect();
+
+	observer = new MutationObserver((mutations) => {
+		let shouldReinit = false;
+		for (const mutation of mutations) {
+			for (const node of mutation.addedNodes) {
+				if (node.nodeType !== Node.ELEMENT_NODE) continue;
+				if (
+					node.classList.contains("expressive-code") ||
+					node.querySelector?.(".expressive-code")
+				) {
+					shouldReinit = true;
+					break;
+				}
+			}
+			if (shouldReinit) break;
+		}
+
+		if (!shouldReinit) return;
+		clearTimeout(debounceTimer);
+		debounceTimer = setTimeout(setupCodeBlocks, 40);
+	});
+
+	observer.observe(document.body, { childList: true, subtree: true });
+}
+
+/** Initialise folding for the current document. Idempotent. */
+export function initCodeCollapse() {
+	bindCollapseDelegation();
+	setupCodeBlocks();
+	if (!initialized) {
+		initialized = true;
+		startObserver();
+	}
+}
+
+/** Tear down observers/timers before an SPA page swap. */
+export function destroyCodeCollapse() {
+	clearTimeout(debounceTimer);
+	debounceTimer = null;
+	observer?.disconnect();
+	observer = null;
+	initialized = false;
+}
+
+/** Collapse every foldable block on the page. */
+export function collapseAllCodeBlocks() {
+	document.querySelectorAll(".expressive-code.expanded").forEach((block) => {
+		toggleCollapse(block);
+	});
+}
+
+/** Expand every folded block on the page. */
+export function expandAllCodeBlocks() {
+	document.querySelectorAll(".expressive-code.collapsed").forEach((block) => {
+		toggleCollapse(block);
+	});
+}
+
+/*
+ * Self-register Astro view-transition hooks as well: even when this module is
+ * loaded on its own (without fancybox-init.ts), folding still follows SPA
+ * navigations and tears its observer down before the DOM is swapped.
+ */
+if (typeof document !== "undefined") {
+	document.addEventListener("astro:page-load", () => initCodeCollapse());
+	document.addEventListener("astro:before-swap", () => destroyCodeCollapse());
+}

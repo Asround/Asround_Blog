@@ -1,12 +1,12 @@
 import sitemap from "@astrojs/sitemap";
-import svelte, { vitePreprocess } from "@astrojs/svelte";
 import { unified } from "@astrojs/markdown-remark";
 import { pluginCollapsibleSections } from "@expressive-code/plugin-collapsible-sections";
 import { pluginLineNumbers } from "@expressive-code/plugin-line-numbers";
-import swup from "@swup/astro";
 import { defineConfig } from "astro/config";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { parseFrontmatter } from "@astrojs/markdown-remark";
 import expressiveCode from "astro-expressive-code";
-import icon from "astro-icon";
 import rehypeAutolinkHeadings from "rehype-autolink-headings";
 import rehypeComponents from "rehype-components";
 import rehypeKatex from "rehype-katex";
@@ -14,52 +14,49 @@ import rehypeSlug from "rehype-slug";
 import remarkDirective from "remark-directive";
 import remarkGithubAdmonitionsToDirectives from "remark-github-admonitions-to-directives";
 import remarkMath from "remark-math";
-import remarkSectionize from "remark-sectionize";
-import { siteConfig } from "./src/config.ts";
-import { pluginCustomCopyButton } from "./src/plugins/expressive-code/custom-copy-button.js";
+import { pluginCustomCopyButton } from "./src/plugins/expressive-code/custom-copy-button.ts";
 import { pluginLanguageBadge } from "./src/plugins/expressive-code/language-badge.ts";
 import { AdmonitionComponent } from "./src/plugins/rehype-component-admonition.mjs";
-import { GithubCardComponent } from "./src/plugins/rehype-component-github-card.mjs";
 import { BaiduCardComponent } from "./src/plugins/rehype-component-baidu-card.mjs";
+import { GithubCardComponent } from "./src/plugins/rehype-component-github-card.mjs";
+import { rehypeArticleImages } from "./src/plugins/rehype-article-images.mjs";
+import { rehypeImageWidth } from "./src/plugins/rehype-image-width.mjs";
 import { rehypeMermaid } from "./src/plugins/rehype-mermaid.mjs";
+import { rehypePrintTitle } from "./src/plugins/rehype-print-title.mjs";
 import { rehypeWrapTable } from "./src/plugins/rehype-wrap-table.mjs";
+import { remarkContent } from "./src/plugins/remark-content.mjs";
 import { parseDirectiveNode } from "./src/plugins/remark-directive-rehype.js";
 import { remarkMermaid } from "./src/plugins/remark-mermaid.js";
-import { remarkContent } from "./src/plugins/remark-content.mjs";
-import { rehypeImageWidth } from "./src/plugins/rehype-image-width.mjs";
-import { rehypeArticleImages } from "./src/plugins/rehype-article-images.mjs";
-import { rehypePrintTitle } from "./src/plugins/rehype-print-title.mjs";
 
-// https://astro.build/config
+// Site-wide font policy:
+//   - Prose/UI: TikTok Sans (ASCII) + 方正黑体 (CJK)
+//   - Code blocks & inline code: JetBrains Mono (SIL OFL 1.1) + 方正黑体 (CJK comments)
+const TIKTOK_FONT_STACK =
+	"'TikTokSans-VariableFont_opsz,slnt,wdth,wght', '方正黑体-简体', sans-serif";
+const CODE_FONT_STACK = "'JetBrains Mono', '方正黑体-简体', sans-serif";
+
+function listMarkdownFiles(directory) {
+ return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+  const target = path.join(directory, entry.name);
+  return entry.isDirectory() ? listMarkdownFiles(target) : entry.isFile() && entry.name.toLowerCase().endsWith(".md") ? [target] : [];
+ });
+}
+const articleFrontmatter = listMarkdownFiles("./src/content/posts").map((file) => ({
+ file,
+ data: parseFrontmatter(readFileSync(file, "utf8")).frontmatter,
+ slug: path.relative("./src/content/posts", file).replace(/\\/g, "/").replace(/\.md$/i, "").replace(/\/index$/i, "").toLowerCase(),
+}));
+
 export default defineConfig({
-	site: siteConfig.siteURL,
+	site: "https://asround-blog.pages.dev/",
 	base: "/",
 	trailingSlash: "always",
-
 	output: "static",
-	// Keep authored inline spacing and the existing remark/rehype rendering pipeline.
 	compressHTML: true,
 	image: { service: { entrypoint: "./src/utils/article-image-service.mjs" } },
-
 	integrations: [
-		swup({
-			theme: false,
-			animationClass: "transition-swup-",
-			containers: ["main"],
-			smoothScrolling: false, // 禁用平滑滚动以提升性能，避免与锚点导航冲突
-			cache: true,
-			preload: true, // swup 默认鼠标悬停预加载
-			accessibility: true,
-			updateHead: true,
-			updateBodyClass: false,
-			globalInstance: true,
-			// 滚动相关配置优化
-			resolveUrl: (url) => url,
-			animateHistoryBrowsing: false,
-		}),
-		icon(),
 		expressiveCode({
-			themes: ["github-light", "github-dark"],
+			themes: ["github-dark-default"],
 			plugins: [
 				pluginCollapsibleSections(),
 				pluginLineNumbers(),
@@ -68,66 +65,76 @@ export default defineConfig({
 			],
 			defaultProps: {
 				wrap: true,
-				overridesByLang: {
-					shellsession: { showLineNumbers: false },
-					bash: { frame: "code" },
-					shell: { frame: "code" },
-					sh: { frame: "code" },
-					zsh: { frame: "code" },
-				},
-			},
-			styleOverrides: {
-				codeBackground: "var(--codeblock-bg)",
-				borderRadius: "0.75rem",
-				borderColor: "none",
-				codeFontSize: "0.875rem",
-				codeFontFamily:
-					"'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace",
-				codeLineHeight: "1.5rem",
-				frames: {
-					editorBackground: "var(--codeblock-bg)",
-					terminalBackground: "var(--codeblock-bg)",
-					terminalTitlebarBackground: "var(--codeblock-bg)",
-					editorTabBarBackground: "var(--codeblock-bg)",
-					editorActiveTabBackground: "none",
-					editorActiveTabIndicatorBottomColor: "var(--primary)",
-					editorActiveTabIndicatorTopColor: "none",
-					editorTabBarBorderBottomColor: "var(--codeblock-bg)",
-					terminalTitlebarBorderBottomColor: "none",
-				},
-				textMarkers: {
-					delHue: 0,
-					insHue: 180,
-					markHue: 250,
-				},
+				showLineNumbers: true,
 			},
 			frames: {
+				// Replaced by the custom copy button in
+				// src/plugins/expressive-code/custom-copy-button.ts.
 				showCopyToClipboardButton: false,
 			},
+			styleOverrides: {
+				borderRadius: "10px",
+				borderWidth: "1px",
+				borderColor: "rgba(195, 150, 245, 0.16)",
+				// Clear tonal separation from the #0b0b0b prose background.
+				codeBackground: "#17171f",
+				codeFontFamily: CODE_FONT_STACK,
+				codeFontSize: "0.94em",
+				codeLineHeight: "1.7",
+				codePaddingBlock: "0.9rem",
+				codePaddingInline: "1.15rem",
+				uiFontFamily: TIKTOK_FONT_STACK,
+				uiFontSize: "0.94em",
+				gutterForeground: "#5f5a6b",
+				gutterHighlightForeground: "#c396f5",
+				gutterBorderColor: "rgba(255, 255, 255, 0.08)",
+				lineNumbers: {
+					foreground: "#5f5a6b",
+					highlightForeground: "#c396f5",
+				},
+				frames: {
+					editorBackground: "#17171f",
+					terminalBackground: "#17171f",
+					editorTabBarBackground: "#121218",
+					terminalTitlebarBackground: "#121218",
+					editorActiveTabBackground: "#17171f",
+					editorActiveTabIndicatorTopColor: "#c396f5",
+					editorActiveTabIndicatorBottomColor: "transparent",
+					editorTabBarBorderBottomColor: "rgba(255,255,255,0.08)",
+					terminalTitlebarBorderBottomColor: "rgba(255,255,255,0.08)",
+					frameBoxShadowCssValue:
+						"0 18px 40px -28px rgba(0,0,0,0.95), inset 0 1px 0 rgba(255,255,255,0.055)",
+					inlineButtonBorder: "rgba(255,255,255,0.12)",
+				},
+			},
 		}),
-		svelte({
-			preprocess: vitePreprocess(),
+		sitemap({
+			filter: (page) => {
+				const url = new URL(page);
+				if (url.pathname === "/posts/") return false;
+				if (!url.pathname.startsWith("/posts/")) return true;
+				const slug = url.pathname.slice("/posts/".length).replace(/\/$/, "");
+				if (articleFrontmatter.some(({ slug: sourceSlug, data }) => slug.toLowerCase() === sourceSlug && (data.permalink || data.alias))) return false;
+				return true;
+			},
 		}),
-		sitemap(),
 	],
 	markdown: {
 		processor: unified({
-			// Preserve authored ASCII quotes; automatic smart quotes misclassify Chinese-adjacent openings.
 			smartypants: false,
 			remarkPlugins: [
 				remarkMath,
 				remarkContent,
 				remarkGithubAdmonitionsToDirectives,
 				remarkDirective,
-				remarkSectionize,
 				parseDirectiveNode,
 				remarkMermaid,
 			],
 			rehypePlugins: [
 				rehypeKatex,
 				rehypeSlug,
-				rehypeWrapTable,
 				rehypeMermaid,
+				rehypeWrapTable,
 				rehypeImageWidth,
 				rehypeArticleImages,
 				rehypePrintTitle,
@@ -139,8 +146,7 @@ export default defineConfig({
 							baidu: BaiduCardComponent,
 							note: (x, y) => AdmonitionComponent(x, y, "note"),
 							tip: (x, y) => AdmonitionComponent(x, y, "tip"),
-							important: (x, y) =>
-								AdmonitionComponent(x, y, "important"),
+							important: (x, y) => AdmonitionComponent(x, y, "important"),
 							caution: (x, y) => AdmonitionComponent(x, y, "caution"),
 							warning: (x, y) => AdmonitionComponent(x, y, "warning"),
 						},
@@ -150,16 +156,11 @@ export default defineConfig({
 					rehypeAutolinkHeadings,
 					{
 						behavior: "append",
-						properties: {
-							className: ["anchor"],
-						},
+						properties: { className: ["anchor"], "aria-hidden": "true", tabIndex: -1 },
 						content: {
 							type: "element",
 							tagName: "span",
-							properties: {
-								className: ["anchor-icon"],
-								"data-pagefind-ignore": true,
-							},
+							properties: { className: ["anchor-icon"], "data-pagefind-ignore": true },
 							children: [{ type: "text", value: "#" }],
 						},
 					},
@@ -168,36 +169,6 @@ export default defineConfig({
 		}),
 	},
 	vite: {
-		server: {
-			watch: {
-				// 轮询捕获新增文件，并等待粘贴、复制完成后再处理。
-				usePolling: true,
-				interval: 500,
-				awaitWriteFinish: {
-					stabilityThreshold: 800,
-					pollInterval: 100,
-				},
-			},
-		},
-		build: {
-			// 静态资源处理优化，防止小图片转 base64 导致 HTML 体积过大（可选，根据需要调整）
-			assetsInlineLimit: 4096,
-
-			rollupOptions: {
-				onwarn(warning, warn) {
-					if (
-						warning.message.includes(
-							"is dynamically imported by",
-						) &&
-						warning.message.includes(
-							"but also statically imported by",
-						)
-					) {
-						return;
-					}
-					warn(warning);
-				},
-			},
-		},
+		build: { assetsInlineLimit: 4096 },
 	},
 });

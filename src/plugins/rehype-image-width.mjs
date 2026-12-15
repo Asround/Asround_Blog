@@ -29,9 +29,7 @@ export function rehypeImageWidth() {
 						const figcaption = {
 							type: "element",
 							tagName: "figcaption",
-							properties: {
-								style: "text-align: center; margin-top: 0.5em; font-size: 0.9em; color: #666;",
-							},
+							properties: { className: ["img-caption"] },
 							children: [
 								{
 									type: "text",
@@ -45,9 +43,7 @@ export function rehypeImageWidth() {
 					const figure = {
 						type: "element",
 						tagName: "figure",
-						properties: {
-							style: "margin: 1em 0;",
-						},
+						properties: { className: ["img-figure"] },
 						children: figureChildren,
 					};
 

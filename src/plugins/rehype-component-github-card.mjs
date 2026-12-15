@@ -15,7 +15,7 @@ export function GithubCardComponent(properties, children) {
 			'Invalid directive. ("github" directive must be leaf type "::github{repo="owner/repo"}")',
 		]);
 
-	if (!properties.repo || !properties.repo.includes("/"))
+	if (typeof properties.repo !== "string" || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(properties.repo))
 		return h(
 			"div",
 			{ class: "hidden" },
@@ -23,7 +23,9 @@ export function GithubCardComponent(properties, children) {
 		);
 
 	const repo = properties.repo;
+	const repoJs = JSON.stringify(repo);
 	const cardUuid = `GC${Math.random().toString(36).slice(-6)}`; // Collisions are not important
+	const cardUuidJs = JSON.stringify(cardUuid);
 
 	const nAvatar = h(`div#${cardUuid}-avatar`, { class: "gc-avatar" });
 	const nLanguage = h(
@@ -62,22 +64,37 @@ export function GithubCardComponent(properties, children) {
 		`script#${cardUuid}-script`,
 		{ type: "text/javascript", defer: true },
 		`
-      fetch('https://api.github.com/repos/${repo}', { referrerPolicy: "no-referrer" }).then(response => response.json()).then(data => {
-        document.getElementById('${cardUuid}-description').innerText = data.description?.replace(/:[a-zA-Z0-9_]+:/g, '') || "Description not set";
-        document.getElementById('${cardUuid}-language').innerText = data.language;
-        document.getElementById('${cardUuid}-forks').innerText = Intl.NumberFormat('en-us', { notation: "compact", maximumFractionDigits: 1 }).format(data.forks).replaceAll("\u202f", '');
-        document.getElementById('${cardUuid}-stars').innerText = Intl.NumberFormat('en-us', { notation: "compact", maximumFractionDigits: 1 }).format(data.stargazers_count).replaceAll("\u202f", '');
-        const avatarEl = document.getElementById('${cardUuid}-avatar');
-        avatarEl.style.backgroundImage = 'url(' + data.owner.avatar_url + ')';
-        avatarEl.style.backgroundColor = 'transparent';
-        document.getElementById('${cardUuid}-license').innerText = data.license?.spdx_id || "no-license";
-        document.getElementById('${cardUuid}-card').classList.remove("fetch-waiting");
-        console.log("[GITHUB-CARD] Loaded card for ${repo} | ${cardUuid}.")
+      const cardId = ${cardUuidJs};
+      const repoName = ${repoJs};
+      fetch("https://api.github.com/repos/" + encodeURIComponent(repoName.split("/")[0]) + "/" + encodeURIComponent(repoName.split("/")[1]), { referrerPolicy: "no-referrer", headers: { Accept: "application/vnd.github+json" } }).then(response => {
+        if (!response.ok) throw new Error("GitHub API responded with " + response.status);
+        return response.json();
+      }).then(data => {
+        const byId = suffix => document.getElementById(cardId + "-" + suffix);
+        const card = byId("card");
+        const compact = value => Intl.NumberFormat("en-us", { notation: "compact", maximumFractionDigits: 1 }).format(Number(value) || 0).replaceAll("\\u202f", "");
+        byId("description").innerText = data.description?.replace(/:[a-zA-Z0-9_]+:/g, "") || "Description not set";
+        byId("language").innerText = data.language || "Plain text";
+        byId("forks").innerText = compact(data.forks);
+        byId("stars").innerText = compact(data.stargazers_count);
+        const avatarEl = byId("avatar");
+        avatarEl.style.backgroundImage = "url(" + (data.owner?.avatar_url || "") + ")";
+        avatarEl.style.backgroundColor = "transparent";
+        byId("license").innerText = data.license?.spdx_id || "no-license";
+        card?.classList.remove("fetch-waiting");
       }).catch(err => {
-        const c = document.getElementById('${cardUuid}-card');
-        c?.classList.add("fetch-error");
-        console.warn("[GITHUB-CARD] (Error) Loading card for ${repo} | ${cardUuid}.")
+        const byId = suffix => document.getElementById(cardId + "-" + suffix);
+        const card = byId("card");
+        card?.classList.remove("fetch-waiting");
+        card?.classList.add("fetch-error");
+        const description = byId("description");
+        if (description) description.innerText = "无法加载 GitHub 仓库信息，请点击前往仓库主页。";
+        for (const suffix of ["stars", "forks", "license", "language"]) {
+          const element = byId(suffix);
+          if (element) element.innerText = "";
+        }
       })
+
     `,
 	);
 

@@ -1,0 +1,2183 @@
+#!/usr/bin/env node
+/**
+ * prove-it.mjs — end-to-end browser verification for the blog.
+ *
+ * What it proves (in a real browser, not jsdom):
+ *   1. Font guardrail passes — and actually catches a violation (negative test).
+ *   2. Prose font stack + blockquote/heading/math relative scaling with --reading-font-size.
+ *   3. Top search modal highlighting / case sensitivity / in-article locator.
+ *   4. Archive highlighting / case toggle / category → tag narrowing.
+ *   5. Share poster, print prep, chapter permalink copy, TOC, inline image recovery.
+ *   6. Homepage, adaptive album layouts, 404 → archive search focus.
+ *   7. No pageerror and no local console errors at any point.
+ *
+ * Serving: in-process Node HTTP server over dist/ on 127.0.0.1:<ephemeral>.
+ * Browser: local Microsoft Edge through playwright-core (headless).
+ *
+ * Usage: node scripts/prove-it.mjs
+ */
+
+import { spawnSync } from "node:child_process";
+import { createReadStream, existsSync, mkdirSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { dirname, extname, join, normalize, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright-core";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const DIST = join(ROOT, "dist");
+const SHOTS = join(ROOT, ".prove-it-screenshots");
+const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
+const TEMP_BAD_CSS = join(ROOT, "src", "styles", "__tmp_bad_font_test.css");
+const TEMP_BAD_CSS_CONTENT = "body { font-family: Geist, Georgia, serif; }\n";
+
+const VIEWPORT = { width: 1440, height: 900 };
+
+/* ------------------------------------------------------------------------- */
+/* Reporting                                                                  */
+/* ------------------------------------------------------------------------- */
+
+const steps = [];
+let currentStep = null;
+
+function startStep(id, title) {
+	currentStep = { id, title, assertions: [], error: null };
+	steps.push(currentStep);
+	console.log(`\nCheck ${id} — ${title}`);
+}
+
+function pass(label, detail = "") {
+	currentStep.assertions.push({ label, ok: true, detail });
+	console.log(`  ✓ ${label}${detail ? ` — ${detail}` : ""}`);
+}
+
+function fail(label, detail = "") {
+	currentStep.assertions.push({ label, ok: false, detail });
+	console.log(`  ✗ ${label}${detail ? ` — ${detail}` : ""}`);
+}
+
+/** Soft assertion: records the outcome and keeps the check running. */
+function expect(label, condition, detail = "") {
+	if (condition) pass(label, detail);
+	else fail(label, detail);
+	return Boolean(condition);
+}
+
+/** Hard assertion: records the outcome and aborts the current step. */
+function must(label, condition, detail = "") {
+	if (expect(label, condition, detail)) return true;
+	throw new Error(`${label}${detail ? ` (${detail})` : ""}`);
+}
+
+async function runStep(id, title, fn) {
+	startStep(id, title);
+	try {
+		await fn();
+	} catch (error) {
+		currentStep.error = error instanceof Error ? error.message : String(error);
+		console.log(`  ! step aborted — ${currentStep.error}`);
+	}
+}
+
+const shots = [];
+let page = null;
+
+async function screenshot(name, options = {}) {
+	const file = join(SHOTS, name);
+	await page.screenshot({ path: file, ...options });
+	shots.push(name);
+	console.log(`  📷 ${name}`);
+	return file;
+}
+
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+/* ------------------------------------------------------------------------- */
+/* Static server for dist/                                                    */
+/* ------------------------------------------------------------------------- */
+
+const MIME = {
+	".html": "text/html; charset=utf-8",
+	".css": "text/css; charset=utf-8",
+	".js": "text/javascript; charset=utf-8",
+	".mjs": "text/javascript; charset=utf-8",
+	".json": "application/json; charset=utf-8",
+	".svg": "image/svg+xml",
+	".png": "image/png",
+	".jpg": "image/jpeg",
+	".jpeg": "image/jpeg",
+	".webp": "image/webp",
+	".gif": "image/gif",
+	".ico": "image/x-icon",
+	".woff2": "font/woff2",
+	".woff": "font/woff",
+	".ttf": "font/ttf",
+	".txt": "text/plain; charset=utf-8",
+	".xml": "application/xml; charset=utf-8",
+	".pf_meta": "application/octet-stream",
+	".pf_index": "application/octet-stream",
+	".pf_fragment": "application/octet-stream",
+	".pagefind": "application/wasm",
+	".wasm": "application/wasm",
+	".avif": "image/avif",
+};
+
+function startStaticServer() {
+	const server = createServer((request, response) => {
+		let pathname;
+		try {
+			pathname = decodeURIComponent(new URL(request.url ?? "/", "http://127.0.0.1").pathname);
+		} catch {
+			response.writeHead(400).end("Bad request");
+			return;
+		}
+
+		// Deliberately un-decodable image used by the image-recovery check.
+		// Serving 200 + broken bytes fires <img onerror> without a network
+		// console error, so the console-error guard stays meaningful.
+		if (pathname.startsWith("/__prove-it/")) {
+			const body = Buffer.from("not-an-image");
+			response.writeHead(200, { "content-type": "image/png", "content-length": String(body.length) });
+			response.end(body);
+			return;
+		}
+
+		let filePath = normalize(join(DIST, pathname));
+		if (!filePath.startsWith(DIST + sep) && filePath !== DIST) {
+			response.writeHead(403).end("Forbidden");
+			return;
+		}
+
+		if (existsSync(filePath) && statSync(filePath).isDirectory()) {
+			filePath = join(filePath, "index.html");
+		}
+		if (!existsSync(filePath) && existsSync(`${filePath}.html`)) {
+			filePath = `${filePath}.html`;
+		}
+
+		if (!existsSync(filePath) || !statSync(filePath).isFile()) {
+			response.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+			response.end(`404 ${pathname}`);
+			return;
+		}
+
+		const type = MIME[extname(filePath).toLowerCase()] ?? "application/octet-stream";
+		response.writeHead(200, {
+			"content-type": type,
+			"content-length": statSync(filePath).size,
+			"cache-control": "no-store",
+		});
+		createReadStream(filePath).pipe(response);
+	});
+
+	return new Promise((done, reject) => {
+		server.once("error", reject);
+		server.listen(0, "127.0.0.1", () => {
+			const address = server.address();
+			done({ server, origin: `http://127.0.0.1:${address.port}` });
+		});
+	});
+}
+
+/* ------------------------------------------------------------------------- */
+/* Console / page error guard                                                 */
+/* ------------------------------------------------------------------------- */
+
+const ALLOWED_THIRD_PARTY = [
+	"giscus.app",
+	"api.injahow.cn",
+	"api.github.com",
+	// Only ever requested by the embedded giscus widget (GitHub auth frames /
+	// missing-discussion help). Our own local code never loads from github.com.
+	"github.com",
+];
+const THIRD_PARTY_FAILURE_TEXT =
+	/Framing|frame-ancestors|Failed to load resource|net::ERR_|Content Security Policy/i;
+
+function isAllowedThirdParty(url) {
+	if (!url) return false;
+	try {
+		const host = new URL(url).hostname.toLowerCase();
+		return ALLOWED_THIRD_PARTY.some((domain) => host === domain || host.endsWith(`.${domain}`));
+	} catch {
+		return false;
+	}
+}
+
+const browserErrors = [];
+const ignoredErrors = [];
+
+function watchPage(target) {
+	target.on("pageerror", (error) => {
+		browserErrors.push({ kind: "pageerror", text: error?.stack || error?.message || String(error), url: "" });
+		console.log(`  ! pageerror: ${error?.message || error}`);
+	});
+	target.on("console", (message) => {
+		if (message.type() !== "error") return;
+		const location = message.location()?.url || "";
+		const text = message.text();
+		if (isAllowedThirdParty(location)) {
+			ignoredErrors.push({ text, url: location });
+			return;
+		}
+		if (!location && ALLOWED_THIRD_PARTY.some((domain) => text.includes(domain)) && THIRD_PARTY_FAILURE_TEXT.test(text)) {
+			ignoredErrors.push({ text, url: location });
+			return;
+		}
+		browserErrors.push({ kind: "console", text, url: location });
+		console.log(`  ! console error: ${text}${location ? ` @ ${location}` : ""}`);
+	});
+}
+
+/* ------------------------------------------------------------------------- */
+/* Font guardrail helpers                                                     */
+/* ------------------------------------------------------------------------- */
+
+function runFontGuardrail() {
+	const result = spawnSync(process.execPath, [join("scripts", "check-fonts.mjs")], {
+		cwd: ROOT,
+		encoding: "utf8",
+	});
+	return {
+		status: result.status,
+		output: `${result.stdout || ""}${result.stderr || ""}`.trim(),
+	};
+}
+
+const FORBIDDEN_FONT_PATTERNS = [
+	["Geist", /geist/i],
+	["Source Serif", /source\s+serif/i],
+	["Noto Serif", /noto\s+serif/i],
+	["Songti", /songti/i],
+	["SimSun", /simsun/i],
+	["Georgia", /georgia/i],
+	["Cambria", /cambria/i],
+	["Roboto", /roboto/i],
+	["JetBrains", /jetbrains/i],
+	["PingFang", /pingfang/i],
+	["Hiragino", /hiragino/i],
+	["Microsoft YaHei", /microsoft\s*yahei|yahei/i],
+	["ui-serif", /\bui-serif\b/i],
+	["ui-monospace", /\bui-monospace\b/i],
+	["Menlo", /\bmenlo\b/i],
+	["Monaco", /\bmonaco\b/i],
+	["Consolas", /\bconsolas\b/i],
+	["Liberation Mono", /liberation\s+mono/i],
+	["Courier New", /courier\s+new/i],
+	["Apple Color Emoji", /apple\s+color\s+emoji/i],
+	["Segoe UI", /segoe\s+ui/i],
+	["Times New Roman", /times\s+new\s+roman/i],
+	["Kaiti", /kaiti/i],
+	["Fangsong", /fangsong/i],
+];
+
+function forbiddenFontIn(family) {
+	for (const [name, pattern] of FORBIDDEN_FONT_PATTERNS) {
+		if (pattern.test(family)) return name;
+	}
+	return null;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Main                                                                       */
+/* ------------------------------------------------------------------------- */
+
+if (!existsSync(DIST)) {
+	console.error(`dist/ not found at ${DIST}. Run "pnpm build" before prove-it.`);
+	process.exit(1);
+}
+
+rmSync(SHOTS, { recursive: true, force: true });
+mkdirSync(SHOTS, { recursive: true });
+
+if (!existsSync(EDGE)) {
+	console.error(`Microsoft Edge not found at ${EDGE}. Install Edge or adjust the EDGE constant.`);
+	process.exit(1);
+}
+
+let serverHandle = null;
+let browser = null;
+
+function relativeDist() {
+	return DIST.replace(ROOT + sep, "").replace(/\\/g, "/") + "/";
+}
+
+try {
+	serverHandle = await startStaticServer();
+	const { origin } = serverHandle;
+	browser = await chromium.launch({ executablePath: EDGE, headless: true });
+	const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
+	await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+	page = await context.newPage();
+	page.setDefaultTimeout(25_000);
+	page.setDefaultNavigationTimeout(60_000);
+	watchPage(page);
+	console.log(
+		`Serving ${relativeDist()} on ${origin} · Edge headless ${VIEWPORT.width}×${VIEWPORT.height}`,
+	);
+
+	/* ---------------- Check 1 — Font guardrail & negative proof ------------- */
+
+	let guardrailProof = null;
+
+	await runStep(1, "Font guardrail & negative proof", async () => {
+		const baseline = runFontGuardrail();
+		must("check-fonts.mjs 在正常代码上退出码为 0", baseline.status === 0, `exit ${baseline.status}`);
+
+		let negative = null;
+		try {
+			writeFileSync(TEMP_BAD_CSS, TEMP_BAD_CSS_CONTENT, "utf8");
+			must("临时违规文件已写入 src/styles/__tmp_bad_font_test.css", existsSync(TEMP_BAD_CSS));
+
+			negative = runFontGuardrail();
+			must(
+				"负向测试：违规字体让 check-fonts.mjs 退出码 !== 0",
+				negative.status !== 0,
+				`exit ${negative.status}`,
+			);
+			expect(
+				"负向测试报出了 Geist 违规",
+				/Geist/.test(negative.output),
+				negative.output.split(/\r?\n/).find((line) => /Geist/.test(line)) || "未在输出中找到 Geist",
+			);
+			expect(
+				"负向测试报出了 Georgia 违规",
+				/Georgia/.test(negative.output),
+				negative.output.split(/\r?\n/).find((line) => /Georgia/.test(line)) || "未在输出中找到 Georgia",
+			);
+		} finally {
+			if (existsSync(TEMP_BAD_CSS)) unlinkSync(TEMP_BAD_CSS);
+		}
+
+		must("临时违规文件已删除", !existsSync(TEMP_BAD_CSS));
+		const restored = runFontGuardrail();
+		must("删除违规文件后 check-fonts.mjs 退出码恢复为 0", restored.status === 0, `exit ${restored.status}`);
+
+		guardrailProof = { baseline, negative, restored };
+
+		// Visual proof of the negative test, rendered in the same browser.
+		const row = (label, value, status) => `
+			<div class="row">
+				<span class="label">${label}</span>
+				<span class="value">${escapeHtml(value)}</span>
+				<span class="badge ${status}">${status === "ok" ? "PASS" : "CAUGHT"}</span>
+			</div>`;
+
+		await page.setContent(
+			`<!doctype html><html><head><meta charset="utf-8"><title>font guardrail</title>
+			<style>
+				body { margin:0; padding:40px; background:#080808; color:#f4f3f1;
+					font-family:"Segoe UI", system-ui, sans-serif; }
+				h1 { font-size:26px; margin:0 0 6px; letter-spacing:-0.02em; }
+				p.sub { margin:0 0 26px; color:#9a9995; font-size:13px; }
+				.card { border:1px solid #262524; background:#100f0e; border-radius:12px; padding:22px 24px; max-width:980px; }
+				.row { display:flex; align-items:center; gap:16px; padding:11px 0; border-bottom:1px dashed #232221; }
+				.row:last-child { border-bottom:0; }
+				.label { width:340px; color:#c9c7c2; font-size:13px; }
+				.value { flex:1; font-family:"Consolas", monospace; font-size:12.5px; color:#8f8d88; }
+				.badge { font-size:11px; letter-spacing:.08em; padding:3px 9px; border-radius:999px; font-weight:700; }
+				.badge.ok { background:#15301c; color:#6fe08d; }
+				.badge.caught { background:#3a1a1a; color:#ff8f8f; }
+				pre { margin:18px 0 0; padding:16px; background:#0b0b0b; border:1px solid #232221;
+					border-radius:8px; color:#ff9c9c; font-size:12px; overflow:hidden; white-space:pre-wrap; }
+				.note { margin-top:18px; font-size:12px; color:#7f7d78; }
+			</style></head><body>
+			<h1>Font guardrail — negative proof</h1>
+			<p class="sub">scripts/check-fonts.mjs · TikTok Sans + 方正黑体 only · temporary violation removed afterwards</p>
+			<div class="card">
+				${row("① clean tree — node scripts/check-fonts.mjs", `exit ${guardrailProof.baseline.status}`, "ok")}
+				${row("② injected __tmp_bad_font_test.css (Geist, Georgia)", `exit ${guardrailProof.negative.status}`, "caught")}
+				${row("③ temp file deleted — guardrail re-run", `exit ${guardrailProof.restored.status}`, "ok")}
+				<pre>${escapeHtml(
+					(guardrailProof.negative.output || "")
+						.split(/\r?\n/)
+						.filter((line) => /FAIL|forbidden|__tmp_bad_font_test/.test(line))
+						.join("\n"),
+				)}</pre>
+			</div>
+			<p class="note">A guardrail that has never failed is not a guardrail. This one failed on purpose, then passed again.</p>
+			</body></html>`,
+		);
+		await screenshot("00-negative-font-guardrail.png");
+	});
+
+	/* ---------------- Check 2 — computed fonts & prose scaling ------------- */
+
+	await runStep(2, "Computed fonts & blockquote/prose/math scaling", async () => {
+		await page.goto(`${origin}/about/`, { waitUntil: "load" });
+		await page.locator(".ah-prose blockquote").first().scrollIntoViewIfNeeded();
+
+		const aboutFonts = await page.evaluate(() => {
+			const read = (selector) => {
+				const el = document.querySelector(selector);
+				return el ? getComputedStyle(el).fontFamily : null;
+			};
+			return {
+				body: getComputedStyle(document.body).fontFamily,
+				h1: read("h1"),
+				h2: read("h2"),
+				p: read(".ah-prose p"),
+				blockquote: read(".ah-prose blockquote"),
+				button: read("button"),
+				nav: read("nav"),
+				footer: read("footer"),
+			};
+		});
+
+		const expectLockedFonts = (pageLabel, fonts) => {
+			for (const [name, family] of Object.entries(fonts)) {
+				must(`${pageLabel} ${name} 有计算字体族`, Boolean(family), family || "null");
+				expect(`${pageLabel} ${name} 使用 TikTok Sans`, family.includes("TikTokSans"), family);
+				expect(`${pageLabel} ${name} 使用 方正黑体-简体`, family.includes("方正黑体-简体"), family);
+				const forbidden = forbiddenFontIn(family);
+				expect(
+					`${pageLabel} ${name} 不含被禁字体`,
+					forbidden === null,
+					forbidden ? `found ${forbidden}: ${family}` : "clean",
+				);
+			}
+		};
+
+		expectLockedFonts("/about/", aboutFonts);
+
+		await screenshot("01-about-blockquote-font.png");
+
+		// Expressive Code blocks only exist on pages with fenced code, so prove
+		// code/pre/h* and Expressive Code control buttons stay locked on a tutorial page as well.
+		const CODE_PAGE = "/csv_to_xlsx/";
+		await page.goto(`${origin}${CODE_PAGE}`, { waitUntil: "load" });
+		await wait(300);
+		const codeFonts = await page.evaluate(() => {
+			const read = (selector) => {
+				const el = document.querySelector(selector);
+				return el ? getComputedStyle(el).fontFamily : null;
+			};
+			return {
+				prose: {
+					body: getComputedStyle(document.body).fontFamily,
+					h1: read("h1"),
+					h2: read("h2"),
+					p: read(".ah-prose p"),
+					blockquote: read(".ah-prose blockquote"),
+					button: read("button"),
+					nav: read("nav"),
+					footer: read("footer"),
+					copyBtn: read(".expressive-code .copy-btn"),
+					collapseBtn: read(".expressive-code .collapse-toggle-btn"),
+					fontSizeBtn: read(".font-size-btn"),
+					tocToggle: read(".toc-toggle"),
+					railAction: read(".rail-action"),
+				},
+				code: {
+					code: read(".ah-prose pre code"),
+					pre: read(".ah-prose pre"),
+				},
+			};
+		});
+
+		expectLockedFonts(CODE_PAGE, codeFonts.prose);
+		for (const [name, family] of Object.entries(codeFonts.code)) {
+			must(`${CODE_PAGE} ${name} 有计算字体族`, Boolean(family), family || "null");
+			expect(`${CODE_PAGE} ${name} 使用 JetBrains Mono`, family.includes("JetBrains Mono"), family);
+			expect(`${CODE_PAGE} ${name} 含方正黑体中文回退`, family.includes("方正黑体-简体"), family);
+		}
+
+		const POST = "/posts/2026-01-10_z-trans_parameter-derivation-method/";
+		await page.goto(`${origin}${POST}`, { waitUntil: "load" });
+
+		const measure = () =>
+			page.evaluate(() => {
+				const root = document.querySelector("#article-prose");
+				const px = (selector) => {
+					const el = root?.querySelector(selector);
+					return el ? Number.parseFloat(getComputedStyle(el).fontSize) : null;
+				};
+				return {
+					root: root ? Number.parseFloat(getComputedStyle(root).fontSize) : null,
+					fontFamily: root ? getComputedStyle(root).fontFamily : null,
+					p: px("p"),
+					blockquote: px("blockquote:not(.admonition)"),
+					h2: px("h2"),
+					katex: px(".katex"),
+					katexCount: root?.querySelectorAll(".katex").length ?? 0,
+				};
+			});
+
+		const at16 = await measure();
+		must("z-trans 文章存在 #article-prose p", at16.p !== null);
+		must("z-trans 文章存在 markdown blockquote", at16.blockquote !== null);
+		must("z-trans 文章存在 h2", at16.h2 !== null);
+		must("z-trans 文章存在 KaTeX 公式", at16.katex !== null, `katexCount=${at16.katexCount}`);
+		expect("KaTeX 公式数量 > 0", at16.katexCount > 0, `${at16.katexCount} 个`);
+		expect("16px 基准字号生效", Math.abs(at16.root - 16) < 0.6, `${at16.root}px`);
+		expect("blockquote 基准 ≈ 正文 16px", Math.abs(at16.blockquote - 16) < 0.6, `${at16.blockquote}px`);
+
+		await page.locator("#article-prose blockquote:not(.admonition)").first().scrollIntoViewIfNeeded();
+		await screenshot("02-ztrans-16px.png");
+
+		for (let index = 0; index < 6; index++) {
+			await page.locator('[data-font-step="1"]').click();
+			await wait(60);
+		}
+
+		const fontValue = (await page.locator("#font-size-value").textContent())?.trim();
+		must("点击 A+ 六次后字号读数变为 22", fontValue === "22", `读到 ${fontValue}`);
+
+		const at22 = await measure();
+		expect("22px 基准字号生效", Math.abs(at22.root - 22) < 0.6, `${at22.root}px`);
+		expect("p22 >= 21px", at22.p >= 21, `${at22.p}px`);
+		expect(
+			"blockquote22 > blockquote16 * 1.25",
+			at22.blockquote > at16.blockquote * 1.25,
+			`${at16.blockquote}px → ${at22.blockquote}px`,
+		);
+		expect(
+			"h2_22 > h2_16 * 1.2",
+			at22.h2 > at16.h2 * 1.2,
+			`${at16.h2}px → ${at22.h2}px`,
+		);
+		expect(
+			"katex22 > katex16 * 1.2",
+			at22.katex > at16.katex * 1.2,
+			`${at16.katex}px → ${at22.katex}px`,
+		);
+
+		await page.locator("#article-prose blockquote:not(.admonition)").first().scrollIntoViewIfNeeded();
+		await screenshot("03-ztrans-22px.png");
+
+		await page.reload({ waitUntil: "load" });
+		const stored = await page.evaluate(() => localStorage.getItem("asround_font_size"));
+		const persisted = await measure();
+		expect("刷新后 localStorage 记住 22px", stored === "22", `localStorage=${stored}`);
+		expect("刷新后正文仍为 22px", Math.abs(persisted.root - 22) < 0.6, `${persisted.root}px`);
+
+		await page.locator("[data-font-reset]").click();
+		await wait(120);
+		const reset = await measure();
+		const resetValue = (await page.locator("#font-size-value").textContent())?.trim();
+		expect("重置按钮读数回到 16", resetValue === "16", `读到 ${resetValue}`);
+		expect("重置后正文字号回到 16px", Math.abs(reset.root - 16) < 0.6, `${reset.root}px`);
+
+		// Dense math page — visual check that KaTeX actually renders.
+		await page.goto(`${origin}/Normal-distribution-probability-density-function/`, { waitUntil: "load" });
+		const displayCount = await page.locator("#article-prose .katex-display").count();
+		must("概率密度文章存在 .katex-display 公式块", displayCount > 0, `${displayCount} 块`);
+		await page.locator("#article-prose .katex-display").nth(Math.min(3, displayCount - 1)).scrollIntoViewIfNeeded();
+		await wait(300);
+		await screenshot("04-math-formulas.png");
+	});
+
+	/* ---------------- Check 3 — top search modal --------------------------- */
+
+	let staSearchUrl = null;
+
+	await runStep(3, "Top search modal (no shortcuts), case toggle & in-article locator", async () => {
+		await page.goto(`${origin}/`, { waitUntil: "load" });
+		await page.keyboard.press("Control+k");
+		await wait(150);
+		expect(
+			"Control+K 不再唤起 #search-modal（已按要求删除搜索快捷键）",
+			await page.evaluate(() => document.getElementById("search-modal")?.hasAttribute("open") !== true),
+		);
+		await page.keyboard.press("/");
+		await wait(150);
+		expect(
+			"/ 键不再唤起 #search-modal",
+			await page.evaluate(() => document.getElementById("search-modal")?.hasAttribute("open") !== true),
+		);
+		expect(
+			"顶栏搜索按钮不含 <kbd> 快捷键提示",
+			(await page.locator("#search-open-btn kbd").count()) === 0,
+		);
+		await page.locator("#search-open-btn").click();
+		await page.waitForSelector("#search-modal[open]", { state: "attached" });
+		must(
+			"点击顶栏搜索按钮打开 #search-modal[open]",
+			await page.evaluate(() => document.getElementById("search-modal")?.hasAttribute("open") === true),
+		);
+
+		await page.locator("#search-modal-input").fill("STA");
+		await page.waitForFunction(
+			() => document.querySelectorAll("#search-modal-results mark.search-match").length > 0,
+			null,
+			{ timeout: 30_000 },
+		);
+		await wait(200);
+
+		const resultState = await page.evaluate(() => ({
+			marks: document.querySelectorAll("#search-modal-results mark.search-match").length,
+			hrefs: [...document.querySelectorAll("#search-modal-results .search-item")].map((el) =>
+				el.getAttribute("href"),
+			),
+			markTexts: [...document.querySelectorAll("#search-modal-results mark.search-match")].map(
+				(el) => el.textContent,
+			),
+		}));
+
+		expect("搜索结果里存在 <mark class=search-match>", resultState.marks > 0, `${resultState.marks} 处`);
+		const staHrefs = resultState.hrefs.filter((href) => (href || "").startsWith("/STA/"));
+		expect("搜索结果包含 /STA/ 文章", staHrefs.length > 0, staHrefs[0] || "none");
+		const uniqueSta = new Set(staHrefs.map((href) => (href || "").split("?")[0]));
+		expect(
+			"没有重复的 /STA/ 结果 URL",
+			uniqueSta.size === staHrefs.length,
+			`${staHrefs.length} 链接 / ${uniqueSta.size} 唯一`,
+		);
+
+		// The homepage post list must never be indexed, so / must not appear here.
+		const homeHrefs = resultState.hrefs.filter((href) => {
+			const raw = (href || "").split(/[?#]/)[0];
+			if (!raw) return true;
+			try {
+				const pathname = new URL(raw, "https://asround.invalid").pathname.replace(/\/+$/, "");
+				return pathname === "";
+			} catch {
+				return raw === "/";
+			}
+		});
+		expect(
+			"搜索结果不包含首页 /（首页文章列表不被 Pagefind 索引）",
+			homeHrefs.length === 0,
+			homeHrefs.length ? homeHrefs.join(", ") : "none",
+		);
+		expect(
+			"大小写不敏感模式下高亮匹配 STA（忽略大小写）",
+			resultState.markTexts.length > 0 &&
+				resultState.markTexts.every((text) => text.toLowerCase() === "sta"),
+			[...new Set(resultState.markTexts)].slice(0, 5).join(" | "),
+		);
+
+		await page.locator("#search-modal-case").click();
+		await wait(350);
+		const caseState = await page.evaluate(() => ({
+			open: document.getElementById("search-modal")?.hasAttribute("open") === true,
+			checked: document.getElementById("search-modal-case")?.checked === true,
+			marks: document.querySelectorAll("#search-modal-results mark.search-match").length,
+			markTexts: [...document.querySelectorAll("#search-modal-results mark.search-match")].map(
+				(el) => el.textContent,
+			),
+		}));
+		must("点击『匹配大小写』后搜索弹窗保持打开", caseState.open);
+		expect("『匹配大小写』处于勾选状态", caseState.checked);
+		expect("大小写模式下仍有高亮结果", caseState.marks > 0, `${caseState.marks} 处`);
+		expect(
+			"大小写模式下所有高亮都是字面量 STA",
+			caseState.markTexts.length > 0 && caseState.markTexts.every((text) => text === "STA"),
+			[...new Set(caseState.markTexts)].slice(0, 5).join(" | "),
+		);
+
+		await screenshot("05-search-modal-highlight.png");
+
+		const staLink = page.locator('#search-modal-results .search-item[href^="/STA/"]').first();
+		staSearchUrl = await staLink.getAttribute("href");
+		must("找到 /STA/ 结果链接", Boolean(staSearchUrl), staSearchUrl || "none");
+		await staLink.click();
+
+		await page.waitForURL((url) => url.pathname === "/STA/" && url.searchParams.get("highlight") === "STA");
+		const landed = new URL(page.url());
+		expect("跳转到 /STA/ 文章", landed.pathname === "/STA/", landed.pathname);
+		expect("URL 带 highlight=STA", landed.searchParams.get("highlight") === "STA");
+		expect("URL 带 highlightCase=1", landed.searchParams.get("highlightCase") === "1");
+
+		await page.waitForSelector(".article-search-navigation");
+		await page.waitForFunction(
+			() => document.querySelectorAll("#article-prose mark.article-search-match").length > 0,
+			null,
+			{ timeout: 20_000 },
+		);
+
+		const locatorState = await page.evaluate(() => {
+			const panel = document.querySelector(".article-search-navigation");
+			const status = panel?.querySelector('[role="status"]')?.textContent?.trim() ?? "";
+			const marks = [...document.querySelectorAll("#article-prose mark.article-search-match")];
+			return {
+				panelInsideProse: Boolean(document.querySelector("#article-prose .article-search-navigation")),
+				panelOnBody: Boolean(panel),
+				status,
+				marks: marks.length,
+				allExact: marks.every((mark) => mark.textContent === "STA"),
+				current: document.querySelectorAll("mark.article-search-current").length,
+			};
+		});
+
+		must("正文里出现 .article-search-navigation", locatorState.panelOnBody);
+		expect("正文里出现 mark.article-search-match", locatorState.marks > 0, `${locatorState.marks} 处`);
+		expect(
+			"大小写模式：正文高亮全部是字面量 STA",
+			locatorState.allExact,
+			locatorState.allExact ? "全部匹配" : "存在大小写不符的高亮",
+		);
+		const statusMatch = /^1\s*\/\s*(\d+)$/.exec(locatorState.status);
+		must("状态文本显示 1 / N", Boolean(statusMatch), locatorState.status || "(空)");
+		const total = Number(statusMatch[1]);
+		expect("N >= 1", total >= 1, `N=${total}`);
+		expect("首个命中已标记为 current", locatorState.current === 1, `${locatorState.current} 个`);
+
+		if (total > 1) {
+			await page.getByRole("button", { name: "下一个命中" }).click();
+			await page.waitForFunction(
+				() =>
+					/^2\s*\/\s*\d+$/.test(
+						document.querySelector(".article-search-navigation [role=status]")?.textContent?.trim() ||
+							"",
+					),
+				null,
+				{ timeout: 10_000 },
+			);
+			pass("点击『下一个命中』后计数前进到 2 / N");
+		} else {
+			pass("只有一个命中，跳过『下一个命中』（N=1）");
+		}
+
+		await screenshot("06-article-search-locator.png");
+
+		await page.getByRole("button", { name: "关闭正文搜索高亮" }).click();
+		await wait(150);
+		const closed = await page.evaluate(() => ({
+			marks: document.querySelectorAll("mark.article-search-match").length,
+			panel: document.querySelectorAll(".article-search-navigation").length,
+			url: window.location.href,
+		}));
+		expect("点击『关闭』后正文高亮清除", closed.marks === 0, `${closed.marks} 个残留`);
+		expect("点击『关闭』后导航条移除", closed.panel === 0, `${closed.panel} 个残留`);
+		expect("关闭后 URL 不再包含 highlight=", !closed.url.includes("highlight="), closed.url);
+	});
+
+	/* ---------------- Check 4 — archive search & category tags ------------- */
+
+	await runStep(4, "Archive highlight, case toggle & category tag narrowing", async () => {
+		await page.goto(`${origin}/archive/?q=STA`, { waitUntil: "load" });
+		await page.waitForFunction(
+			() => document.querySelectorAll(".archive-item:not([hidden]) mark.search-match").length > 0,
+			null,
+			{ timeout: 20_000 },
+		);
+
+		const readArchive = () =>
+			page.evaluate(() => {
+				const rows = [...document.querySelectorAll("#archive-groups .archive-item")];
+				const visible = rows.filter((row) => !row.hidden);
+				const haystack = (row) =>
+					`${row.dataset.title || ""} ${row.dataset.desc || ""} ${row.dataset.tags || ""} ${row.dataset.search || ""}`;
+				return {
+					total: rows.length,
+					visible: visible.length,
+					barHidden: document.getElementById("archive-active-bar")?.hidden ?? null,
+					barText: document.getElementById("archive-active-chips")?.textContent?.trim() ?? "",
+					marksInVisible: visible.reduce(
+						(sum, row) => sum + row.querySelectorAll("mark.search-match").length,
+						0,
+					),
+					visibleHaystacks: visible.map(haystack),
+				};
+			});
+
+		const before = await readArchive();
+		expect(
+			"归档可见条目里有 <mark class=search-match>",
+			before.marksInVisible > 0,
+			`${before.marksInVisible} 处高亮`,
+		);
+		expect("归档可见条目数 > 0", before.visible > 0, `${before.visible} / ${before.total}`);
+		await screenshot("07-archive-highlight.png");
+
+		await page.locator("#archive-case").click();
+		await wait(250);
+		const afterCase = await readArchive();
+		expect(
+			"打开『匹配大小写』后所有可见条目都含字面量 STA",
+			afterCase.visible > 0 && afterCase.visibleHaystacks.every((text) => text.includes("STA")),
+			`${afterCase.visible} 条可见`,
+		);
+		expect(
+			"大小写筛选后可见数量合理收窄",
+			afterCase.visible >= 1 && afterCase.visible <= before.visible,
+			`${before.visible} → ${afterCase.visible}`,
+		);
+		expect(
+			"结果计数条 `${visible} / ${total} 篇文章` 同步更新",
+			!afterCase.barHidden &&
+				afterCase.barText.includes(`${afterCase.visible} / ${afterCase.total} 篇文章`),
+			afterCase.barText,
+		);
+
+		// Back to case-insensitive, then clear the keyword.
+		await page.locator("#archive-case").click();
+		await page.locator("#archive-q").fill("");
+		await wait(250);
+
+		await page.locator('.category-pill[data-category="Learning Resource Sharing"]').click();
+		await wait(250);
+		if (await page.locator("#archive-tag-panel").evaluate((el) => el.hasAttribute("hidden"))) {
+			await page.locator("#archive-tag-toggle").click();
+			await wait(150);
+		}
+
+		const narrowing = await page.evaluate(() => {
+			const rows = [...document.querySelectorAll("#archive-groups .archive-item")];
+			const category = "Learning Resource Sharing";
+			const inCategory = rows.filter((row) => row.dataset.category === category);
+			const expectedTags = new Set();
+			for (const row of inCategory) {
+				for (const tag of (row.dataset.tags || "").split("|").filter(Boolean)) expectedTags.add(tag);
+			}
+			const filterPills = [...document.querySelectorAll("#archive-tag-panel .tag-pill")];
+			const visibleTags = filterPills.filter((pill) => !pill.hidden).map((pill) => pill.dataset.tag || "");
+			const categoryPills = [...document.querySelectorAll(".category-pill")];
+			const activePill = categoryPills.find((pill) => pill.dataset.category === category);
+			return {
+				visible: rows.filter((row) => !row.hidden).length,
+				categoryTotal: inCategory.length,
+				expectedTags: [...expectedTags].sort(),
+				visibleTags: visibleTags.slice().sort(),
+				totalFilterPills: filterPills.length,
+				categoryPillsVisible: categoryPills.every(
+					(pill) => !pill.hidden && (pill.offsetParent !== null || getComputedStyle(pill).display !== "none"),
+				),
+				activePillLabel: activePill?.textContent?.trim() ?? "",
+				active: activePill?.classList.contains("is-active") ?? false,
+			};
+		});
+
+		expect("『学习资料』分类被选中", narrowing.active, narrowing.activePillLabel);
+		expect(
+			"可见条目数等于该分类文章数",
+			narrowing.visible === narrowing.categoryTotal,
+			`${narrowing.visible} / ${narrowing.categoryTotal}`,
+		);
+		expect(
+			"分类筛选后所有分类标签仍全部可见",
+			narrowing.categoryPillsVisible,
+			`${narrowing.totalFilterPills} 个标签胶囊`,
+		);
+		expect(
+			"标签胶囊只剩『学习资料』里真实存在的标签",
+			JSON.stringify(narrowing.visibleTags) === JSON.stringify(narrowing.expectedTags),
+			`可见 ${narrowing.visibleTags.length} / 全部 ${narrowing.totalFilterPills}：${narrowing.visibleTags.join(", ") || "（无）"}`,
+		);
+		expect(
+			"标签胶囊确实被收窄（少于全部）",
+			narrowing.visibleTags.length < narrowing.totalFilterPills,
+			`${narrowing.visibleTags.length} < ${narrowing.totalFilterPills}`,
+		);
+
+		await screenshot("13-archive-tag-narrowing.png");
+	});
+
+	/* ---------------- Check 5 — share poster / print / chapter / TOC ------- */
+
+	await runStep(5, "Share poster, print, chapter copy, TOC & image recovery", async () => {
+		await page.goto(`${origin}/STA/`, { waitUntil: "load" });
+
+		const trigger = page.locator("[data-share-article-trigger]").first();
+		must("右侧操作区存在分享海报触发按钮", (await trigger.count()) > 0);
+		await trigger.click();
+		await page.waitForSelector("#article-share-dialog[open]");
+		await page.waitForFunction(
+			() => {
+				const img = document.getElementById("share-poster-img");
+				return (
+					Boolean(img) &&
+					!img.hidden &&
+					(img.src || "").startsWith("data:image/png") &&
+					img.naturalWidth > 400 &&
+					img.naturalHeight > 400
+				);
+			},
+			null,
+			{ timeout: 45_000 },
+		);
+
+		const poster = await page.evaluate(() => {
+			const img = document.getElementById("share-poster-img");
+			const dialog = document.getElementById("article-share-dialog");
+			return {
+				open: dialog?.hasAttribute("open") === true,
+				isPngDataUrl: (img?.src || "").startsWith("data:image/png"),
+				width: img?.naturalWidth ?? 0,
+				height: img?.naturalHeight ?? 0,
+			};
+		});
+		expect("分享弹窗打开", poster.open);
+		expect("海报是 data:image/png", poster.isPngDataUrl);
+		expect(
+			"海报尺寸大于 400×400",
+			poster.width > 400 && poster.height > 400,
+			`${poster.width}×${poster.height}`,
+		);
+		await screenshot("08-share-poster-modal.png");
+
+		await page.keyboard.press("Escape");
+		await page.waitForFunction(
+			() => document.getElementById("article-share-dialog")?.hasAttribute("open") === false,
+			null,
+			{ timeout: 10_000 },
+		);
+		const focusState = await page.evaluate(() => ({
+			open: document.getElementById("article-share-dialog")?.hasAttribute("open") === true,
+			onTrigger: document.activeElement?.hasAttribute("data-share-article-trigger") ?? false,
+			activeTag: document.activeElement?.tagName ?? "",
+			activeText: (document.activeElement?.textContent || "").trim().slice(0, 24),
+		}));
+		expect("Escape 关闭分享弹窗", !focusState.open);
+		expect(
+			"焦点回到分享触发按钮",
+			focusState.onTrigger,
+			`${focusState.activeTag} ${focusState.activeText}`,
+		);
+
+		// Print / PDF prep. window.print is stubbed so headless never blocks.
+		const printButton = page.locator("[data-print-article]").first();
+		must("存在打印/PDF 按钮", (await printButton.count()) > 0);
+		await page.evaluate(() => {
+			window.__printed = false;
+			window.print = () => {
+				window.__printed = true;
+			};
+		});
+		await printButton.click();
+		await page.waitForFunction(() => window.__printed === true, null, { timeout: 45_000 });
+		await wait(250);
+		const printState = await page.evaluate(() => ({
+			printed: window.__printed === true,
+			disabled: document.querySelector("[data-print-article]")?.disabled ?? null,
+			busy: document.querySelector("[data-print-article]")?.getAttribute("aria-busy") ?? null,
+			notice: document.querySelectorAll(".article-print-notice").length,
+		}));
+		expect("点击打印按钮调用 window.print()", printState.printed);
+		expect("打印结束后按钮恢复可用", printState.disabled === false, `disabled=${printState.disabled}`);
+		expect("打印结束后清理 aria-busy", printState.busy === null, `aria-busy=${printState.busy}`);
+		expect("打印未出现图片未就绪告警", printState.notice === 0, `${printState.notice} 个告警`);
+
+		await page.emulateMedia({ media: "print" });
+		await wait(400);
+		await screenshot("09-sta-print-preview.png");
+		await page.emulateMedia({ media: "screen" });
+
+		// Chapter permalinks. (The very first heading in prose is a hidden
+		// print duplicate, so use a real visible h2.)
+		await page.waitForFunction(
+			() => document.querySelectorAll("#article-prose h2 .chapter-copy").length > 0,
+			null,
+			{ timeout: 15_000 },
+		);
+		const chapterCount = await page.locator("#article-prose .chapter-copy").count();
+		expect("正文标题上生成了 .chapter-copy 按钮", chapterCount > 0, `${chapterCount} 个`);
+		const firstChapter = page.locator("#article-prose h2 .chapter-copy").first();
+		await firstChapter.scrollIntoViewIfNeeded();
+		await firstChapter.click();
+		await page.waitForFunction(
+			() => document.querySelector("#article-prose h2 .chapter-copy")?.dataset.state === "copied",
+			null,
+			{ timeout: 10_000 },
+		);
+		expect(
+			"点击章节链接按钮后状态为 copied",
+			(await firstChapter.getAttribute("data-state")) === "copied",
+		);
+
+		// TOC.
+		const tocToggle = page.locator("#toc-toggle");
+		must("存在目录『全部展开』开关", (await tocToggle.count()) === 1);
+		const hiddenBefore = await page.locator("#desktop-toc-list .toc-item.is-branch-hidden").count();
+		await tocToggle.click();
+		await wait(200);
+		const tocState = await page.evaluate(() => ({
+			label: document.getElementById("toc-toggle")?.textContent?.trim() ?? "",
+			pressed: document.getElementById("toc-toggle")?.getAttribute("aria-pressed") ?? "",
+			hidden: document.querySelectorAll("#desktop-toc-list .toc-item.is-branch-hidden").length,
+		}));
+		expect("点击后目录开关显示『自动跟随』", tocState.label === "自动跟随", tocState.label);
+		expect("目录开关 aria-pressed=true", tocState.pressed === "true");
+		expect(
+			"全部展开后隐藏层级减少",
+			tocState.hidden <= hiddenBefore,
+			`${hiddenBefore} → ${tocState.hidden}`,
+		);
+
+		const tocLink = page.locator("#desktop-toc-list a[data-toc-slug]").first();
+		const slug = await tocLink.getAttribute("data-toc-slug");
+		must("存在目录链接", Boolean(slug), slug || "none");
+		await tocLink.click();
+		await page.waitForFunction(
+			(expected) => decodeURIComponent(window.location.hash) === `#${expected}`,
+			slug,
+			{ timeout: 10_000 },
+		);
+		const hash = await page.evaluate(() => decodeURIComponent(window.location.hash));
+		expect("点击目录链接更新 location.hash", hash === `#${slug}`, hash);
+
+		// Inline image recovery.
+		await page.evaluate(() => {
+			const root = document.getElementById("article-prose");
+			const img = document.createElement("img");
+			img.src = "/__prove-it/broken-image.png";
+			img.alt = "prove-it broken image";
+			root.append(img);
+		});
+		await page.waitForSelector("#article-prose .image-recovery-panel", { timeout: 15_000 });
+		const recovery = await page.evaluate(() => {
+			const panel = document.querySelector("#article-prose .image-recovery-panel");
+			const retry = panel?.querySelector("button");
+			const link = panel?.querySelector("a");
+			return {
+				panel: Boolean(panel),
+				retryText: retry?.textContent?.trim() ?? "",
+				linkText: link?.textContent?.trim() ?? "",
+				linkHref: link?.getAttribute("href") ?? "",
+			};
+		});
+		expect("坏图触发 .image-recovery-panel", recovery.panel);
+		expect("恢复面板有『重试』按钮", recovery.retryText === "重试", recovery.retryText);
+		expect("恢复面板有『查看原图』链接", recovery.linkText === "查看原图", recovery.linkText);
+		expect(
+			"『查看原图』指向原图 http 地址",
+			recovery.linkHref.startsWith("http"),
+			recovery.linkHref,
+		);
+		await page.locator("#article-prose .image-recovery-panel").scrollIntoViewIfNeeded();
+		await screenshot("14-image-recovery.png");
+	});
+
+	/* ---------------- Check 6 — home / album layouts / 404 ----------------- */
+
+	await runStep(6, "Homepage, adaptive albums & 404 recovery", async () => {
+		await page.goto(`${origin}/`, { waitUntil: "load" });
+		// Let the hero banner paint (slide image decode) and the typewriter show text
+		// before the final home screenshot, otherwise the band looks empty.
+		await page
+			.waitForFunction(
+				() => {
+					const text = document.getElementById("hero-type-text");
+					const slide = document.querySelector(".hero-slide.active");
+					return (
+						Boolean(text && text.textContent.trim().length > 0) &&
+						Boolean(slide instanceof HTMLImageElement && slide.complete && slide.naturalWidth > 0)
+					);
+				},
+				null,
+				{ timeout: 10_000 },
+			)
+			.catch(() => {});
+		await wait(600);
+		await page.evaluate(() => window.scrollTo(0, 0));
+		await screenshot("10-home-final.png");
+
+		await page.goto(`${origin}/albums/GameGallery_DeathStranding2/`, { waitUntil: "load" });
+		await page.waitForSelector(".photos-grid");
+		expect(
+			"DeathStranding2 相册使用统一网格 .photos-grid.is-uniform",
+			(await page.locator(".photos-grid.is-uniform").count()) === 1,
+		);
+		await page.locator(".photos-grid").scrollIntoViewIfNeeded();
+		await wait(400);
+		await screenshot("11-album-uniform.png");
+
+		await page.goto(`${origin}/albums/SCU-Album/`, { waitUntil: "load" });
+		await page.waitForSelector(".photos-grid");
+		expect(
+			"SCU-Album 相册使用瀑布流 .photos-grid.is-masonry",
+			(await page.locator(".photos-grid.is-masonry").count()) === 1,
+		);
+		await page.locator(".photos-grid").scrollIntoViewIfNeeded();
+		await wait(400);
+		await screenshot("12-album-masonry.png");
+
+		await page.goto(`${origin}/404.html`, { waitUntil: "load" });
+		const recoveryLink = page.locator('a[href="/archive/?focus=search"]');
+		must("404 页面有『在归档中搜索』链接", (await recoveryLink.count()) > 0);
+		await screenshot("15-404-recovery.png");
+		await recoveryLink.click();
+		await page.waitForURL((url) => url.pathname === "/archive/" && url.search === "?focus=search");
+		const landed = new URL(page.url());
+		expect("404 链接跳到 /archive/", landed.pathname === "/archive/", landed.pathname);
+		expect("URL 查询为 ?focus=search", landed.search === "?focus=search", landed.search);
+		await page.waitForFunction(() => document.activeElement?.id === "archive-q", null, {
+			timeout: 15_000,
+		});
+		expect(
+			"归档搜索框自动获得焦点",
+			(await page.evaluate(() => document.activeElement?.id)) === "archive-q",
+		);
+	});
+
+	/* ---------------- Check 7 — new features E2E -------------------------- */
+
+	await runStep(7, "New features: dual hero, 2-col grid, header/mobile, SPA music, wide article/TOC/CC/code/Fancybox/Giscus/albums/Atom", async () => {
+		// 1) Centered full-width Hero (no debug toggle, proper letter spacing) + square avatar + bio cursor stops
+		await page.goto(`${origin}/`, { waitUntil: "load" });
+		await wait(1600);
+		const heroCheck = await page.evaluate(() => {
+			const hero = document.querySelector("[data-hero]");
+			const title = document.querySelector(".hero-title");
+			const sub = document.querySelector(".hero-type");
+			const avatar = document.querySelector(".profile-avatar");
+			const cursor = document.querySelector(".profile-bio-cursor");
+			const bio = (document.getElementById("profile-bio-type")?.textContent || "").trim();
+			const tr = title?.getBoundingClientRect();
+			const sr = sub?.getBoundingClientRect();
+			const ar = avatar?.getBoundingClientRect();
+			return {
+				mode: hero?.getAttribute("data-hero-mode"),
+				hasDebugBtn: Boolean(document.getElementById("hero-mode-debug-toggle")),
+				titleLs: title ? parseFloat(getComputedStyle(title).letterSpacing) || 0 : 0,
+				gapY: tr && sr ? Math.round(sr.top - tr.bottom) : 0,
+				avatarW: ar ? Math.round(ar.width) : 0,
+				avatarH: ar ? Math.round(ar.height) : 0,
+				bio,
+				cursorDone: Boolean(cursor && (cursor.classList.contains("is-done") || getComputedStyle(cursor).display === "none")),
+			};
+		});
+		expect("首页锁定为通栏居中 Hero 且已移除临时调试按钮", heroCheck.mode === "full-center" && !heroCheck.hasDebugBtn, JSON.stringify(heroCheck));
+		expect("居中 Hero 标题字距与间距舒展（letter-spacing >= 0, gap >= 16px）", heroCheck.titleLs >= 0 && heroCheck.gapY >= 16, `ls=${heroCheck.titleLs}, gap=${heroCheck.gapY}px`);
+		expect("侧栏头像为 1:1 方形（与原项目一致）", heroCheck.avatarW > 120 && Math.abs(heroCheck.avatarW - heroCheck.avatarH) <= 2, `${heroCheck.avatarW}x${heroCheck.avatarH}`);
+		expect("侧栏简介打字机打完后隐藏闪烁光标", heroCheck.bio.length >= 10 && heroCheck.cursorDone, `${heroCheck.bio} | done=${heroCheck.cursorDone}`);
+		await screenshot("16-hero-centered-square-avatar.png");
+
+		const pdfCover = page.locator('[data-post-url="/PDF-decrypt/"] .post-cover-img');
+		await pdfCover.scrollIntoViewIfNeeded();
+		const pdfSize = await pdfCover.evaluate(async (img) => {
+			await img.decode();
+			return { width: img.naturalWidth, height: img.naturalHeight };
+		});
+		expect("V-1: 首页 PDF-decrypt 封面保留原始宽幅比例 (> 2.2)",
+			pdfSize.height > 0 && pdfSize.width / pdfSize.height > 2.2, `${pdfSize.width}×${pdfSize.height}`);
+		await wait(300);
+		await screenshot("17-home-pdf-list.png");
+
+		// 2-col grid: sharp images + no-cover title showcase + clickable cover link
+		await page.locator("#post-layout-toggle").click();
+		await wait(400);
+		const gridInfo = await page.evaluate(() => {
+			const imgs = [...document.querySelectorAll(".post-list.is-grid .post-cover img")];
+			const maxNatW = imgs.reduce((m, i) => Math.max(m, i.naturalWidth || 0), 0);
+			const placeholderLink = document.querySelector(".post-list.is-grid a.post-cover-link .post-cover-placeholder, .post-list.is-grid a.post-cover-link");
+			const placeholderText = (document.querySelector(".post-list.is-grid .post-cover-placeholder, .post-list.is-grid .post-cover-title")?.textContent || "").trim();
+			return { imgCount: imgs.length, maxNatW, hasLink: Boolean(placeholderLink), placeholderText };
+		});
+		expect("双列网格封面图清晰度达标（naturalWidth >= 600）", gridInfo.maxNatW >= 600, `${gridInfo.maxNatW}px`);
+		expect("双列网格无封面文章以文章标题作封面展示", gridInfo.placeholderText.includes("更新预告"), gridInfo.placeholderText.slice(0, 40));
+		expect("双列网格无封面封面区域可点击跳转", gridInfo.hasLink);
+		await page.evaluate(() => window.scrollTo(0, 420));
+		await wait(300);
+		await screenshot("18-home-grid-2col.png");
+		await pdfCover.scrollIntoViewIfNeeded();
+		await screenshot("18b-home-pdf-grid.png");
+		// Switch back to list
+		await page.locator("#post-layout-toggle").click();
+		await wait(200);
+
+		// 2) Header icons (GitHub/Bilibili/知乎) + mobile drawer scroll fix
+		const navIconCount = await page.locator("header nav svg").count();
+		expect("顶部导航栏恢复 SVG 图标（含 GitHub/B站/知乎）", navIconCount >= 10, `${navIconCount} 个`);
+
+		const mobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+		const mobilePage = await mobileCtx.newPage();
+		await mobilePage.goto(`${origin}/`, { waitUntil: "load" });
+		await wait(400);
+		await mobilePage.evaluate(() => window.scrollTo(0, 900));
+		await wait(200);
+		await mobilePage.locator("#mobile-menu-toggle").click();
+		await wait(250);
+		const drawerRect = await mobilePage.evaluate(() => {
+			const el = document.querySelector("#mobile-nav-drawer");
+			if (!el) return null;
+			const r = el.getBoundingClientRect();
+			const cs = getComputedStyle(el);
+			return { top: r.top, height: r.height, pos: cs.position };
+		});
+		expect("移动端滚屏 900px 后汉堡抽屉仍固定在顶栏正下方可见", Boolean(drawerRect && drawerRect.pos === "fixed" && drawerRect.top >= 40 && drawerRect.top <= 76 && drawerRect.height > 100), JSON.stringify(drawerRect));
+		await mobileCtx.close();
+
+		// 3) Full Obsidian Music Player + Cross-page SPA persistence + BackToTop
+		const wavBase64 = "UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+		let metingCalls = 0;
+		const musicCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+		await musicCtx.route(/api\.injahow\.cn\/meting/i, (route) => {
+			metingCalls++;
+			route.fulfill({
+				status: 200,
+				headers: { "content-type": "application/json", "access-control-allow-origin": "*" },
+				body: JSON.stringify([
+					{ name: "Villanelle", artist: "Jo Blankenburg", url: `data:audio/wav;base64,${wavBase64}`, pic: `${origin}/assets/desktop-banner/1.webp` },
+					{ name: "Loving Strangers", artist: "Russian Red", url: `data:audio/wav;base64,${wavBase64}`, pic: `${origin}/assets/desktop-banner/2.webp` },
+					{ name: "Lumière", artist: "Lorien Testard", url: `data:audio/wav;base64,${wavBase64}`, pic: `${origin}/assets/desktop-banner/3.webp` },
+				]),
+			});
+		});
+		const mpPage = await musicCtx.newPage();
+		await mpPage.goto(`${origin}/`, { waitUntil: "load" });
+		await wait(700);
+		// Expand full player panel and playlist drawer
+		await mpPage.locator("#mp-mini-expand").click();
+		await wait(300);
+		await mpPage.locator("#mp-queue").click();
+		await wait(300);
+		const mpState = await mpPage.evaluate(() => ({
+			sliders: document.querySelectorAll("#music-player [role='slider']").length,
+			tracks: document.querySelectorAll("#mp-playlist-list li").length,
+			persisted: document.getElementById("music-player")?.dataset.mpInitialized === "1",
+		}));
+		expect("音乐播放器具备进度条与音量滑块", mpState.sliders >= 2, `${mpState.sliders} sliders`);
+		expect("音乐播放器可展开歌单并列出曲目", mpState.tracks >= 3, `${mpState.tracks} 首`);
+		await mpPage.evaluate(() => window.scrollTo(0, 600));
+		await wait(300);
+		await mpPage.screenshot({ path: join(SHOTS, "19-music-player-btt.png") });
+		shots.push("19-music-player-btt.png");
+
+		// Verify BackToTop visible, pure circle with no outer square border, & no overlap with music player
+		const bttCheck = await mpPage.evaluate(() => {
+			const btt = document.getElementById("back-to-top-fab");
+			const btn = document.getElementById("back-to-top-btn");
+			const mp = document.getElementById("music-player");
+			if (!btt || !btn || !mp) return { ok: false, reason: "missing" };
+			const br = btt.getBoundingClientRect();
+			const mr = mp.getBoundingClientRect();
+			const cs = getComputedStyle(btn);
+			const visible = parseFloat(getComputedStyle(btt).opacity) > 0.5 && br.width >= 32;
+			const isCircle = cs.borderRadius === "50%" || parseFloat(cs.borderRadius) >= br.width / 2 - 1;
+			const noOuterBorder = parseFloat(cs.borderTopWidth) === 0;
+			return { ok: visible && isCircle && noOuterBorder, visible, isCircle, noOuterBorder, bttBottom: Math.round(br.bottom), mpTop: Math.round(mr.top) };
+		});
+		expect("滚动后全局悬浮返回顶部按钮可见且为纯圆形无外框线", bttCheck.ok, JSON.stringify(bttCheck));
+
+		// SPA navigate to /archive/ and verify music player instance persists without re-fetching Meting!
+		await mpPage.evaluate(() => {
+			const audio = document.querySelector("#music-player audio");
+			if (audio) audio.dataset.sameInstanceTag = "alive-across-nav";
+		});
+		await mpPage.locator('header nav a[href="/archive/"]').first().click();
+		await mpPage.waitForURL((u) => u.pathname === "/archive/");
+		await wait(500);
+		const afterSpa = await mpPage.evaluate(() => ({
+			sameAudio: document.querySelector("#music-player audio")?.dataset.sameInstanceTag === "alive-across-nav",
+			stillInit: document.getElementById("music-player")?.dataset.mpInitialized === "1",
+		}));
+		expect("SPA 切页后音乐播放器保留同一 <audio> 实例且不中断重载", afterSpa.sameAudio && afterSpa.stillInit, `sameAudio=${afterSpa.sameAudio}, metingCalls=${metingCalls}`);
+		expect("SPA 切页未重复请求 Meting 歌单接口", metingCalls === 1, `${metingCalls} 次`);
+		await musicCtx.close();
+
+		// 4) Article wide prose + panel-only TOC (no float mode) + single large CC watermark + Fancybox + Giscus help
+		await page.goto(`${origin}/STA/`, { waitUntil: "load" });
+		await wait(600);
+		const staStats = await page.evaluate(() => {
+			const prose = document.getElementById("article-prose");
+			const proseW = prose ? prose.getBoundingClientRect().width : 0;
+			const wm = document.querySelector("[data-license-watermark]")?.getAttribute("data-license-watermark") || "";
+			const wmCount = document.querySelectorAll(".license-watermark .license-mark").length;
+			const hasFloatToc = Boolean(document.querySelector(".toc-float, [data-toc-switch='float']"));
+			const hasGiscusHelp = Boolean([...document.querySelectorAll("details summary")].find((s) => /Markdown.*公式/.test(s.textContent || "")));
+			const tocText = document.getElementById("desktop-toc-list")?.textContent || "";
+			const hasNumbering = /\b1\./.test(tocText) && /2-1\./.test(tocText);
+			const hasRing = document.querySelectorAll("circle[pathLength], .toc-progress-ring circle, .progress-ring circle").length > 0;
+			return { proseW, wm, wmCount, hasFloatToc, hasGiscusHelp, hasNumbering, hasRing };
+		});
+		expect("文章正文横向宽度已放宽（>= 900px @1440）", staStats.proseW >= 900, `${Math.round(staStats.proseW)}px`);
+		expect("文章目录已删除悬浮模式", !staStats.hasFloatToc);
+		expect("目录恢复原版层级编号（1. / 2-1.）", staStats.hasNumbering);
+		expect("目录恢复 SVG 阅读进度圆环", staStats.hasRing);
+		expect("版权水印为单个大号 CC 图标（与原版一致）", staStats.wm === "cc" && staStats.wmCount === 1, `wm=${staStats.wm}, count=${staStats.wmCount}`);
+		expect("Giscus 恢复『Markdown 与公式写法』折叠帮助区", staStats.hasGiscusHelp);
+
+		// Test Fancybox opens grouped article gallery (NOT PhotoSwipe)
+		await page.locator("#article-prose img").first().scrollIntoViewIfNeeded();
+		await page.locator("#article-prose img").first().click();
+		await page.waitForSelector(".fancybox__container", { timeout: 6000 });
+		await wait(450);
+		const fbCheck = await page.evaluate(() => ({
+			hasFancybox: Boolean(document.querySelector(".fancybox__container")),
+			hasPswp: Boolean(document.querySelector(".pswp--open")),
+			zIndex: parseInt(getComputedStyle(document.querySelector(".fancybox__container")).zIndex || "0", 10),
+		}));
+		expect("文章图片点击由 Fancybox 成组打开且层级高于顶栏（无 PhotoSwipe 冲突）", fbCheck.hasFancybox && !fbCheck.hasPswp && fbCheck.zIndex >= 1000, JSON.stringify(fbCheck));
+		await screenshot("20-fancybox-article.png");
+		await page.keyboard.press("Escape");
+		await wait(300);
+
+		// Screenshot wide article + single CC watermark + Giscus help expanded
+		await page.locator("#article-comments details summary").first().scrollIntoViewIfNeeded();
+		await page.locator("#article-comments details summary").first().click();
+		await wait(300);
+		await screenshot("21-license-watermark-giscus.png");
+
+		// 5) Code block: distinct bg, JetBrains Mono, line numbers, untagged="code" badge, tagged="py" + Shiki highlight, hover copy
+		await page.goto(`${origin}/posts/25-05-17_cs-_to-xlsx/`, { waitUntil: "load" });
+		await wait(500);
+		const firstCode = page.locator(".expressive-code .frame").first();
+		await firstCode.scrollIntoViewIfNeeded();
+		await wait(250);
+		const codeBefore = await page.evaluate(() => {
+			const bodyBg = getComputedStyle(document.body).backgroundColor;
+			const frame = document.querySelector(".expressive-code .frame");
+			const pre = document.querySelector(".expressive-code pre");
+			const preBg = pre ? getComputedStyle(pre).backgroundColor : "";
+			const gutters = document.querySelectorAll(".expressive-code .gutter").length;
+			const copyBtn = document.querySelector(".expressive-code .copy-btn");
+			const copyOpacityBefore = copyBtn ? parseFloat(getComputedStyle(copyBtn).opacity) : -1;
+			const langAttr = frame?.getAttribute("data-language") || "";
+			const badgeContent = frame ? getComputedStyle(frame, "::after").content : "";
+			return { bodyBg, preBg, gutters, copyOpacityBefore, langAttr, badgeContent };
+		});
+		await firstCode.hover();
+		await wait(250);
+		const copyOpacityHover = await page.evaluate(() => {
+			const copyBtn = document.querySelector(".expressive-code .copy-btn");
+			return copyBtn ? parseFloat(getComputedStyle(copyBtn).opacity) : -1;
+		});
+		expect("代码块背景与正文背景明确区分", codeBefore.preBg !== "" && codeBefore.preBg !== codeBefore.bodyBg, `body=${codeBefore.bodyBg} vs code=${codeBefore.preBg}`);
+		expect("代码块默认显示行号", codeBefore.gutters > 0, `${codeBefore.gutters} 行`);
+		expect("未指明语言的代码块徽章显示为 code", codeBefore.langAttr === "code" && codeBefore.badgeContent.includes("code"), `${codeBefore.langAttr} / ${codeBefore.badgeContent}`);
+		expect("代码块复制按钮默认隐藏、悬停时显示", codeBefore.copyOpacityBefore <= 0.1 && copyOpacityHover >= 0.8, `before=${codeBefore.copyOpacityBefore}, hover=${copyOpacityHover}`);
+		await screenshot("22-codeblock-hover-copy.png");
+
+		// Collapse the code block, move pointer away, and verify:
+		//   1) `code` badge stays compact in the top-right (no ::after collision)
+		//   2) bottom ::before linear gradient + blur fade is rendered
+		const collapseBtn = page.locator(".expressive-code .collapse-toggle-btn").first();
+		await collapseBtn.click();
+		await page.mouse.move(10, 10);
+		await wait(300);
+		const collapsedCheck = await page.evaluate(() => {
+			const wrap = document.querySelector(".expressive-code");
+			const frame = wrap?.querySelector(".frame");
+			const pre = frame?.querySelector("pre");
+			if (!wrap || !frame || !pre) return { ok: false };
+			const after = getComputedStyle(frame, "::after");
+			const before = getComputedStyle(frame, "::before");
+			const badgeW = parseFloat(after.width) || 0;
+			const maskH = parseFloat(before.height) || 0;
+			const preH = pre.getBoundingClientRect().height;
+			const hasBlur = (before.backdropFilter || before.webkitBackdropFilter || "").includes("blur");
+			const hasGrad = (before.backgroundImage || "").includes("linear-gradient");
+			return {
+				collapsed: wrap.classList.contains("collapsed"),
+				preH: Math.round(preH),
+				badgeContent: after.content,
+				badgeOpacity: parseFloat(after.opacity),
+				badgeW: Math.round(badgeW),
+				maskH: Math.round(maskH),
+				hasBlur,
+				hasGrad,
+			};
+		});
+		expect(
+			"代码块收起后 code 徽章保持在右上角（不被拉伸覆盖）",
+			collapsedCheck.collapsed && collapsedCheck.badgeContent.includes("code") && collapsedCheck.badgeOpacity >= 0.9 && collapsedCheck.badgeW > 0 && collapsedCheck.badgeW < 120,
+			JSON.stringify(collapsedCheck),
+		);
+		expect(
+			"代码块收起后底部显示线性渐变模糊渐隐遮罩",
+			collapsedCheck.maskH >= 48 && collapsedCheck.hasGrad && collapsedCheck.hasBlur,
+			JSON.stringify(collapsedCheck),
+		);
+		await screenshot("22c-codeblock-collapsed.png");
+
+		// Favicon alignment check (Decision 23: unified dark SVG only, no light favicon or Mizuki .ico)
+		const faviconCheck = await page.evaluate(() => {
+			const links = [...document.querySelectorAll('link[rel*="icon"]')].map((el) => ({
+				rel: el.getAttribute("rel"),
+				href: el.getAttribute("href"),
+				media: el.getAttribute("media"),
+			}));
+			const hasDark = links.some((l) => l.href === "/favicon/favicon-dark.svg" && !l.media);
+			const hasLight = links.some(
+				(l) => (l.href || "").includes("favicon-light") || (l.media || "").includes("light"),
+			);
+			const hasIco = links.some((l) => (l.href || "").includes(".ico"));
+			return { hasDark, hasLight, hasIco, links };
+		});
+		expect("网站 Favicon 遵循固定暗色（仅 favicon-dark.svg，无亮色与 .ico）", faviconCheck.hasDark && !faviconCheck.hasLight && !faviconCheck.hasIco, JSON.stringify(faviconCheck.links));
+
+		// Check a real language-tagged code block (```py in /print-Edge/) for Shiki syntax highlighting + "py" badge
+		await page.goto(`${origin}/print-Edge/`, { waitUntil: "load" });
+		await wait(450);
+		await page.locator(".expressive-code .frame").first().scrollIntoViewIfNeeded();
+		await wait(250);
+		const pyCode = await page.evaluate(() => {
+			const frame = document.querySelector(".expressive-code .frame");
+			const colors = new Set([...document.querySelectorAll(".expressive-code .ec-line span[style*='--0']")].map((s) => s.getAttribute("style")));
+			return { lang: frame?.getAttribute("data-language") || "", distinctTokenColors: colors.size };
+		});
+		expect("指明语言的代码块显示语言徽章并启用 Shiki 语法高亮", pyCode.lang === "py" && pyCode.distinctTokenColors >= 3, JSON.stringify(pyCode));
+		await screenshot("22b-codeblock-py-highlight.png");
+
+		// 6) About page & Friends page copy/order verification
+		await page.goto(`${origin}/about/`, { waitUntil: "load" });
+		await wait(300);
+		const aboutCopy = await page.evaluate(() => {
+			const txt = document.body.textContent || "";
+			return {
+				hasJetBrains: txt.includes("JetBrains Mono"),
+				hasAiHero: /AI\s*Hero/i.test(txt),
+				hasBuiltWith: txt.includes("Built with"),
+			};
+		});
+		expect("/about/ 已补充 JetBrains Mono 字体说明、更新 AI Hero 重构说明并移除 Built with 字样", aboutCopy.hasJetBrains && aboutCopy.hasAiHero && !aboutCopy.hasBuiltWith, JSON.stringify(aboutCopy));
+
+		await page.goto(`${origin}/friends/`, { waitUntil: "load" });
+		await wait(300);
+		const friendsOrder = await page.evaluate(() => {
+			const seen = new Set();
+			const list = [];
+			for (const a of document.querySelectorAll("#friends-grid .friend-card a[href^='http']")) {
+				const href = a.getAttribute("href") || "";
+				if (!href || seen.has(href)) continue;
+				seen.add(href);
+				list.push(href);
+			}
+			return list;
+		});
+		expect("友链第一为 AI Hero，第二为 Mizuki", friendsOrder.length >= 2 && /aihero\.dev/i.test(friendsOrder[0]) && /mizuki/i.test(friendsOrder[1]), JSON.stringify(friendsOrder.slice(0, 3)));
+		await screenshot("25-friends-aihero-first.png");
+
+		// 6) Balanced album centered last row + independent RSS/Atom pages
+		await page.goto(`${origin}/albums/GameGallery_StellarBlade/`, { waitUntil: "load" });
+		await wait(500);
+		const balCheck = await page.evaluate(() => {
+			const g = document.querySelector(".photo-gallery");
+			const items = [...document.querySelectorAll(".photo-gallery .photo-item")];
+			if (!g || items.length === 0) return { ok: false };
+			const gr = g.getBoundingClientRect();
+			const lr = items[items.length - 1].getBoundingClientRect();
+			const diff = Math.abs((lr.left + lr.right) / 2 - (gr.left + gr.right) / 2);
+			return { ok: g.dataset.layout === "balanced" && diff < 40, layout: g.dataset.layout, centerDiff: Math.round(diff) };
+		});
+		expect("等比例相册恢复原版 balanced 末行居中布局", balCheck.ok, JSON.stringify(balCheck));
+		await page.locator(".photo-gallery .photo-item").last().scrollIntoViewIfNeeded();
+		await wait(300);
+		await screenshot("23-album-balanced-centered.png");
+
+		await page.goto(`${origin}/atom/`, { waitUntil: "load" });
+		await wait(300);
+		const atomInfo = await page.evaluate(() => ({
+			h1: (document.querySelector("h1")?.textContent || "").trim(),
+			hasAtomUrl: (document.body.textContent || "").includes("atom.xml"),
+			previewCount: document.querySelectorAll("main a[href^='/posts/'], main a[href^='/STA/'], .feed-preview-item, .post-preview-item, article").length,
+		}));
+		expect("/atom/ 恢复独立 Atom 订阅页（不再复用 RSS 页）", atomInfo.h1.includes("Atom") && atomInfo.hasAtomUrl, JSON.stringify(atomInfo));
+		await screenshot("24-atom-independent.png");
+	});
+
+	/* ---------------- Check 8 — Giscus 4-scenario verification ------------- */
+
+	await runStep(8, "Giscus states: success, timeout, bad repo/category & GitHub/CSP blocked", async () => {
+		const readGiscus = (targetPage) =>
+			targetPage.evaluate(() => {
+				const section = document.getElementById("article-comments");
+				const host = document.getElementById("giscus-host");
+				const placeholder = section?.querySelector("[data-comments-placeholder]");
+				const status = section?.querySelector("[data-comments-status]");
+				const actions = section?.querySelector("[data-comments-actions]");
+				const draft = section?.querySelector("[data-comments-draft]");
+				const retryBtn = section?.querySelector("[data-comments-retry]");
+				const widget = host?.querySelector("giscus-widget");
+				const iframe = widget?.shadowRoot?.querySelector("iframe") ?? null;
+				const hostRect = host?.getBoundingClientRect();
+				const hostCs = host ? getComputedStyle(host) : null;
+				const placeholderRect = placeholder?.getBoundingClientRect();
+				const placeholderCs = placeholder ? getComputedStyle(placeholder) : null;
+				const iframeCs = iframe ? getComputedStyle(iframe) : null;
+				const rgbMatch = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(placeholderCs?.backgroundColor || "");
+				const isDarkBg = Boolean(
+					rgbMatch &&
+						Number(rgbMatch[1]) < 40 &&
+						Number(rgbMatch[2]) < 40 &&
+						Number(rgbMatch[3]) < 40,
+				);
+				return {
+					state: section?.dataset.commentState || "",
+					readyAttr: section?.dataset.commentReady || "",
+					hostReady: host?.classList.contains("is-ready") ?? false,
+					hostCollapsed: host?.classList.contains("is-collapsed") ?? false,
+					hostHeight: hostRect ? Math.round(hostRect.height) : -1,
+					hostMinHeight: hostCs ? Number.parseFloat(hostCs.minHeight) || 0 : -1,
+					hostVisibility: hostCs?.visibility || "",
+					hostOpacity: hostCs ? Number.parseFloat(hostCs.opacity) : -1,
+					hostInert: Boolean(host?.inert),
+					hasWidget: Boolean(widget),
+					hasIframe: Boolean(iframe),
+					iframeVisibility: iframeCs?.visibility || "",
+					placeholderHidden: placeholder ? placeholder.hidden : true,
+					placeholderHeight: placeholderRect ? Math.round(placeholderRect.height) : 0,
+					placeholderBg: placeholderCs?.backgroundColor || "",
+					placeholderIsDark: isDarkBg,
+					statusText: status?.textContent?.trim() || "",
+					actionsHidden: actions ? actions.hidden : true,
+					draftHidden: draft ? draft.hidden : true,
+					retryText: retryBtn?.textContent?.trim() || "",
+				};
+			});
+
+		const openGiscusScenario = async (routeSetup) => {
+			const ctx = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
+			await routeSetup(ctx);
+			const p = await ctx.newPage();
+			p.setDefaultTimeout(25_000);
+			p.setDefaultNavigationTimeout(60_000);
+			watchPage(p);
+			await p.goto(`${origin}/STA/`, { waitUntil: "load" });
+			await p.locator("#article-comments").scrollIntoViewIfNeeded();
+			return { ctx, p };
+		};
+
+		const shotOn = async (targetPage, name) => {
+			const file = join(SHOTS, name);
+			await targetPage.locator("#article-comments").scrollIntoViewIfNeeded();
+			await targetPage.locator("#article-comments").screenshot({ path: file });
+			shots.push(name);
+			console.log(`  📷 ${name}`);
+		};
+
+		// 1) Success: stays hidden before discussion metadata (even after load + resizeHeight), reveals on dataReady
+		{
+			const { ctx, p } = await openGiscusScenario(async (c) => {
+				await c.route(/^https:\/\/giscus\.app\/.*/i, (route) => {
+					route.fulfill({
+						status: 200,
+						headers: { "content-type": "text/html; charset=utf-8" },
+						body: `<!doctype html><html><head><meta charset="utf-8"><style>
+							html,body{margin:0;padding:16px;background:#0b0b0b;color:#f4f3f1;font-family:sans-serif;}
+							.box{border:1px solid rgba(255,255,255,0.12);border-radius:9px;padding:16px;background:#100f0e;}
+							.title{font-weight:700;margin:0 0 8px;color:#c396f5;}
+							.body{margin:0;color:rgba(244,243,241,0.74);font-size:14px;}
+						</style></head><body>
+							<div class="box"><p class="title">Giscus 评论已就绪</p><p class="body">已收到 discussion metadata（dataReady），暗色评论框正常渲染。</p></div>
+							<script>
+								window.parent.postMessage({ giscus: { resizeHeight: 240 } }, "*");
+								setTimeout(function () {
+									window.parent.postMessage({
+										giscus: {
+											discussion: {
+												id: "D_kwDOVLxCws4ProveIt",
+												url: "https://github.com/Asround/Asround_Blog_Comments/discussions/1"
+											}
+										}
+									}, "*");
+								}, 900);
+							</script>
+						</body></html>`,
+					});
+				});
+			});
+			try {
+				await p.waitForFunction(
+					() => Boolean(document.querySelector("#giscus-host giscus-widget")?.shadowRoot?.querySelector("iframe")),
+					null,
+					{ timeout: 10_000 },
+				);
+				await wait(250);
+				const beforeReady = await readGiscus(p);
+				expect(
+					"Giscus 成功场景：收到 discussion metadata 前 iframe 保持隐藏且高度为 0（即使已触发 load/resizeHeight）",
+					!beforeReady.hostReady &&
+						beforeReady.hostCollapsed &&
+						beforeReady.hostHeight === 0 &&
+						beforeReady.hostMinHeight === 0 &&
+						beforeReady.hostVisibility === "hidden" &&
+						beforeReady.iframeVisibility === "hidden" &&
+						!beforeReady.placeholderHidden &&
+						beforeReady.placeholderIsDark,
+					JSON.stringify(beforeReady),
+				);
+
+				await p.waitForFunction(
+					() => document.getElementById("article-comments")?.dataset.commentState === "ready",
+					null,
+					{ timeout: 10_000 },
+				);
+				await wait(250);
+				const afterReady = await readGiscus(p);
+				expect(
+					"Giscus 成功场景：收到 discussion metadata 后显示评论 iframe 并隐藏占位",
+					afterReady.state === "ready" &&
+						afterReady.hostReady &&
+						!afterReady.hostCollapsed &&
+						afterReady.hostHeight >= 150 &&
+						afterReady.hostVisibility === "visible" &&
+						afterReady.hostOpacity === 1 &&
+						!afterReady.hostInert &&
+						afterReady.placeholderHidden,
+					JSON.stringify(afterReady),
+				);
+				await shotOn(p, "26-giscus-success.png");
+			} finally {
+				await ctx.close();
+			}
+		}
+
+		// 2) Timeout: iframe loads with light-gray body but never emits discussion metadata -> stays hidden before & after 6s timeout
+		{
+			const { ctx, p } = await openGiscusScenario(async (c) => {
+				await c.route(/^https:\/\/giscus\.app\/.*/i, (route) => {
+					route.fulfill({
+						status: 200,
+						headers: { "content-type": "text/html; charset=utf-8" },
+						body: `<!doctype html><html><body style="margin:0;background:#e5e5e5;color:#222;padding:24px;">Unverified light-gray iframe</body></html>`,
+					});
+				});
+			});
+			try {
+				await p.waitForFunction(
+					() => Boolean(document.querySelector("#giscus-host giscus-widget")?.shadowRoot?.querySelector("iframe")),
+					null,
+					{ timeout: 10_000 },
+				);
+				await wait(500);
+				const whileLoading = await readGiscus(p);
+				expect(
+					"Giscus 超时场景：加载期间隐藏浅灰 iframe 且无 140px 空白框",
+					!whileLoading.hostReady &&
+						whileLoading.hostHeight === 0 &&
+						whileLoading.hostVisibility === "hidden" &&
+						whileLoading.iframeVisibility === "hidden" &&
+						whileLoading.placeholderIsDark,
+					JSON.stringify(whileLoading),
+				);
+
+				await p.waitForFunction(
+					() => document.getElementById("article-comments")?.dataset.commentState === "slow",
+					null,
+					{ timeout: 10_000 },
+				);
+				await wait(200);
+				const afterTimeout = await readGiscus(p);
+				expect(
+					"Giscus 超时场景：6s 超时后仍隐藏 iframe，显示暗色占位与重试按钮（无草稿误报、无 140px 空白框）",
+					afterTimeout.state === "slow" &&
+						!afterTimeout.hostReady &&
+						afterTimeout.hostCollapsed &&
+						afterTimeout.hostHeight === 0 &&
+						afterTimeout.hostMinHeight === 0 &&
+						afterTimeout.hostVisibility === "hidden" &&
+						afterTimeout.hostOpacity === 0 &&
+						afterTimeout.hostInert &&
+						afterTimeout.iframeVisibility === "hidden" &&
+						!afterTimeout.placeholderHidden &&
+						afterTimeout.placeholderIsDark &&
+						!afterTimeout.actionsHidden &&
+						afterTimeout.draftHidden &&
+						afterTimeout.statusText.includes("超时"),
+					JSON.stringify(afterTimeout),
+				);
+				await shotOn(p, "27-giscus-timeout.png");
+			} finally {
+				await ctx.close();
+			}
+		}
+
+		// 3) Bad repo/category: giscus emits repo/category error -> removes widget, collapses host, shows dark config placeholder; retry also handles category error
+		{
+			let attemptCount = 0;
+			const { ctx, p } = await openGiscusScenario(async (c) => {
+				await c.route(/^https:\/\/giscus\.app\/.*/i, (route) => {
+					attemptCount++;
+					const errMsg =
+						attemptCount === 1
+							? "giscus is not installed on this repository"
+							: "Unable to find category";
+					route.fulfill({
+						status: 200,
+						headers: { "content-type": "text/html; charset=utf-8" },
+						body: `<!doctype html><html><body style="margin:0;background:#e5e5e5;"><script>
+							window.parent.postMessage({ giscus: { error: ${JSON.stringify(errMsg)} } }, "*");
+						</script></body></html>`,
+					});
+				});
+			});
+			try {
+				await p.waitForFunction(
+					() => document.getElementById("article-comments")?.dataset.commentState === "configuration",
+					null,
+					{ timeout: 10_000 },
+				);
+				await wait(200);
+				const badRepo = await readGiscus(p);
+				expect(
+					"Giscus 配错场景（repo 未安装）：销毁 iframe、高度归 0 并显示暗色配置错误占位",
+					badRepo.state === "configuration" &&
+						!badRepo.hasWidget &&
+						!badRepo.hasIframe &&
+						!badRepo.hostReady &&
+						badRepo.hostCollapsed &&
+						badRepo.hostHeight === 0 &&
+						badRepo.hostMinHeight === 0 &&
+						badRepo.hostVisibility === "hidden" &&
+						!badRepo.placeholderHidden &&
+						badRepo.placeholderIsDark &&
+						!badRepo.actionsHidden &&
+						badRepo.draftHidden &&
+						badRepo.statusText.includes("配置"),
+					JSON.stringify(badRepo),
+				);
+				await shotOn(p, "28-giscus-bad-config.png");
+
+				// Click retry to verify category-not-found error also lands cleanly in configuration failstate
+				await p.locator("[data-comments-retry]").click();
+				await p.waitForFunction(
+					() =>
+						document.getElementById("article-comments")?.dataset.commentState === "configuration" &&
+						!document.querySelector("#giscus-host giscus-widget"),
+					null,
+					{ timeout: 10_000 },
+				);
+				const badCategory = await readGiscus(p);
+				expect(
+					"Giscus 配错场景（category 错误 + 重试）：同样进入暗色配置占位且无残留 iframe",
+					attemptCount >= 2 &&
+						badCategory.state === "configuration" &&
+						!badCategory.hasWidget &&
+						badCategory.hostHeight === 0 &&
+						badCategory.placeholderIsDark,
+					`attempts=${attemptCount}, state=${badCategory.state}, hostHeight=${badCategory.hostHeight}`,
+				);
+			} finally {
+				await ctx.close();
+			}
+		}
+
+		// 4) GitHub / CSP blocked: exact Phase 1-A repro (307 -> github.com with frame-ancestors 'none')
+		{
+			const { ctx, p } = await openGiscusScenario(async (c) => {
+				await c.route(/^https:\/\/giscus\.app\/.*/i, (route) => {
+					route.fulfill({
+						status: 307,
+						headers: {
+							location: "https://github.com/orgs/giscus/discussions/1298",
+						},
+						body: "",
+					});
+				});
+				await c.route(/^https:\/\/github\.com\/orgs\/giscus\/discussions\/1298.*/i, (route) => {
+					route.fulfill({
+						status: 200,
+						headers: {
+							"content-type": "text/html; charset=utf-8",
+							"content-security-policy": "frame-ancestors 'none'",
+							"x-frame-options": "DENY",
+						},
+						body: "<!doctype html><html><body>GitHub Discussions 1298</body></html>",
+					});
+				});
+			});
+			try {
+				await p.waitForFunction(
+					() => Boolean(document.querySelector("#giscus-host giscus-widget")?.shadowRoot?.querySelector("iframe")),
+					null,
+					{ timeout: 10_000 },
+				);
+				await wait(800);
+				const duringCspBlock = await readGiscus(p);
+				expect(
+					"Giscus 307/CSP 拦截场景：拦截发生后不露出浅灰浏览器错误框，host 高度为 0 且不可见",
+					!duringCspBlock.hostReady &&
+						duringCspBlock.hostCollapsed &&
+						duringCspBlock.hostHeight === 0 &&
+						duringCspBlock.hostMinHeight === 0 &&
+						duringCspBlock.hostVisibility === "hidden" &&
+						duringCspBlock.hostOpacity === 0 &&
+						duringCspBlock.iframeVisibility === "hidden" &&
+						duringCspBlock.placeholderIsDark,
+					JSON.stringify(duringCspBlock),
+				);
+
+				await p.waitForFunction(
+					() => document.getElementById("article-comments")?.dataset.commentState === "slow",
+					null,
+					{ timeout: 10_000 },
+				);
+				await wait(200);
+				const afterCspTimeout = await readGiscus(p);
+				expect(
+					"Giscus 307/CSP 拦截场景：超时后仍隐藏被拦 iframe，显示暗色占位与 GitHub 讨论区入口",
+					afterCspTimeout.state === "slow" &&
+						!afterCspTimeout.hostReady &&
+						afterCspTimeout.hostCollapsed &&
+						afterCspTimeout.hostHeight === 0 &&
+						afterCspTimeout.hostVisibility === "hidden" &&
+						afterCspTimeout.hostOpacity === 0 &&
+						afterCspTimeout.hostInert &&
+						afterCspTimeout.iframeVisibility === "hidden" &&
+						!afterCspTimeout.placeholderHidden &&
+						afterCspTimeout.placeholderIsDark &&
+						!afterCspTimeout.actionsHidden &&
+						afterCspTimeout.draftHidden,
+					JSON.stringify(afterCspTimeout),
+				);
+				await shotOn(p, "29-giscus-csp-blocked.png");
+			} finally {
+				await ctx.close();
+			}
+		}
+	});
+
+	/* ---------------- Check 9 — Phase 4-B visual, mobile & runtime fixes --- */
+
+	await runStep(9, "Phase 4-B fixes: outdated notice, TOC dedup, footer, mobile code, GitHub 403, SPA recovery & Latin-1", async () => {
+		// 1) D-54 outdated notice + D-49 TOC numbering deduplication
+		const ZTRANS = "/posts/2026-01-10_z-trans_parameter-derivation-method/";
+		await page.goto(`${origin}${ZTRANS}`, { waitUntil: "load" });
+		await wait(300);
+		const ztransInfo = await page.evaluate(() => {
+			const notice = document.querySelector("[data-outdated-notice]");
+			const noticeVisible = notice ? getComputedStyle(notice).display !== "none" : false;
+			const noticeText = notice?.textContent?.trim() || "";
+			const tocItems = [...document.querySelectorAll("#desktop-toc-list .toc-item a")].map((a) => ({
+				text: a.querySelector(".toc-text")?.textContent?.trim() || "",
+				marker: a.querySelector(".toc-marker")?.textContent?.trim() || "",
+				fullText: a.textContent?.replace(/\s+/g, " ").trim() || "",
+			}));
+			const firstManual = tocItems.find((item) => /^1\.\s*/.test(item.text));
+			const fonts = [...document.fonts]
+				.filter((f) => f.family.includes("TikTokSans-VariableFont_opsz"))
+				.map((f) => ({ family: f.family, unicodeRange: f.unicodeRange, status: f.status }));
+			return { noticeVisible, noticeText, firstManual, tocCount: tocItems.length, fonts };
+		});
+		expect(
+			"D-54: 每篇文章显示过时提醒卡片（无时间阈值）",
+			ztransInfo.noticeVisible && ztransInfo.noticeText.includes("可能已经过时"),
+			ztransInfo.noticeText.slice(0, 80),
+		);
+		expect(
+			"D-49: 标题自带『1. 』序号时 TOC 不再叠加重复自动编号",
+			Boolean(ztransInfo.firstManual) && ztransInfo.firstManual.marker === "" && !/^1\.\s*1\./.test(ztransInfo.firstManual.fullText),
+			JSON.stringify(ztransInfo.firstManual),
+		);
+		expect(
+			"D-47: TikTok Sans unicode-range 扩展覆盖 Latin-1 (U+0000-00FF) 与弯引号 (U+2018-201F)",
+			ztransInfo.fonts.length > 0 &&
+				ztransInfo.fonts.every((f) => /U\+0+-0*FF/i.test(f.unicodeRange) && /2018-201F/i.test(f.unicodeRange)),
+			JSON.stringify(ztransInfo.fonts),
+		);
+		await screenshot("30-toc-dedup-and-outdated.png");
+
+		// 2) D-39 Desktop footer vs MusicPlayer non-overlap + D-50 coverPosition
+		await page.goto(`${origin}/`, { waitUntil: "load" });
+		await wait(300);
+		await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+		await wait(250);
+		const desktopFooterCheck = await page.evaluate(() => {
+			const topPillCount = document.querySelectorAll(".site-footer .top-pill").length;
+			const footerLeft = document.querySelector(".site-footer .footer-left")?.getBoundingClientRect();
+			const mp = document.getElementById("music-player")?.getBoundingClientRect();
+			const overlaps =
+				Boolean(footerLeft && mp && mp.width > 0 && mp.height > 0) &&
+				!(
+					footerLeft.right <= mp.left ||
+					footerLeft.left >= mp.right ||
+					footerLeft.bottom <= mp.top ||
+					footerLeft.top >= mp.bottom
+				);
+			return {
+				topPillCount,
+				overlaps,
+				footerBottom: footerLeft ? Math.round(footerLeft.bottom) : null,
+				mpTop: mp ? Math.round(mp.top) : null,
+			};
+		});
+		expect(
+			"D-39 (桌面端): 已删除页脚重复 .top-pill 且页脚文字不与音乐播放器重叠",
+			desktopFooterCheck.topPillCount === 0 && !desktopFooterCheck.overlaps,
+			JSON.stringify(desktopFooterCheck),
+		);
+
+		// D-50: coverPosition on PDF-decrypt article cover
+		await page.goto(`${origin}/PDF-decrypt/`, { waitUntil: "load" });
+		await wait(200);
+		const coverPos = await page.evaluate(() => {
+			const img = document.querySelector(".article-cover-img");
+			return img ? getComputedStyle(img).objectPosition : null;
+		});
+		expect(
+			"D-50: 带字封面 coverPosition 生效（PDF-decrypt 为 left center / 0% 50%）",
+			coverPos === "0% 50%",
+			String(coverPos),
+		);
+
+		// D-52: fallback search-index.json cleaned of LaTeX commands
+		const searchIndexCheck = await page.evaluate(async () => {
+			const res = await fetch("/search-index.json");
+			const items = await res.json();
+			const mathItem = items.find((item) => String(item.url || "").includes("Normal-distribution"));
+			const hasRawLatex = /\\frac|\$\$/.test(mathItem?.excerpt || "");
+			const directives = JSON.stringify(items).match(/::(?:baidu|github)\b/gi) ?? [];
+			return { ok: res.ok && Boolean(mathItem) && !hasRawLatex, excerpt: (mathItem?.excerpt || "").slice(0, 120), directives };
+		});
+		expect(
+			"D-52: 降级搜索索引摘要已清理明显 LaTeX 命令（无 \\frac / $$）",
+			searchIndexCheck.ok,
+			searchIndexCheck.excerpt,
+		);
+
+		expect("V-4: 搜索索引不包含百度网盘或 GitHub 卡片指令", searchIndexCheck.directives.length === 0,
+			`${searchIndexCheck.directives.length} 处残留`);
+
+		// 3) Mobile 390×844 checks: D-39 footer, D-41 code scroll, D-48 meta line
+		{
+			const mCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+			const mPage = await mCtx.newPage();
+			mPage.setDefaultTimeout(25_000);
+			watchPage(mPage);
+			try {
+				// Mobile footer overlap check
+				await mPage.goto(`${origin}/`, { waitUntil: "load" });
+				await wait(350);
+				await mPage.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+				await wait(250);
+				const mobileFooter = await mPage.evaluate(() => {
+					const footerLeft = document.querySelector(".site-footer .footer-left")?.getBoundingClientRect();
+					const mp = document.getElementById("music-player")?.getBoundingClientRect();
+					const overlaps =
+						Boolean(footerLeft && mp && mp.width > 0 && mp.height > 0) &&
+						!(footerLeft.bottom <= mp.top || footerLeft.top >= mp.bottom);
+					return {
+						overlaps,
+						footerBottom: footerLeft ? Math.round(footerLeft.bottom) : null,
+						mpTop: mp ? Math.round(mp.top) : null,
+					};
+				});
+				expect(
+					"D-39 (390px 移动端): 页脚文字位于固定音乐播放器上方，无重叠",
+					!mobileFooter.overlaps,
+					JSON.stringify(mobileFooter),
+				);
+				const mobileFooterShot = join(SHOTS, "31-mobile-footer-no-overlap.png");
+				await mPage.screenshot({ path: mobileFooterShot });
+				shots.push("31-mobile-footer-no-overlap.png");
+				console.log("  📷 31-mobile-footer-no-overlap.png");
+
+				const mobilePdf = mPage.locator('[data-post-url="/PDF-decrypt/"] .post-cover-link');
+				await mobilePdf.scrollIntoViewIfNeeded();
+				await mobilePdf.locator("img").evaluate((img) => img.decode());
+				await mPage.screenshot({ path: join(SHOTS, "31b-mobile-pdf-list.png") });
+				shots.push("31b-mobile-pdf-list.png");
+				await mobilePdf.click();
+				const articleCover = mPage.locator(".article-cover-img");
+				await articleCover.scrollIntoViewIfNeeded();
+				const fits = await articleCover.evaluate(async (img) => {
+					await img.decode();
+					return getComputedStyle(img).objectFit === "contain" ||
+						Math.abs(img.clientHeight - img.clientWidth * img.naturalHeight / img.naturalWidth) < 1;
+				});
+				expect("V-1: 390px 文章页完整显示宽幅带字封面", fits);
+				// Let the ClientRouter crossfade finish before capturing the article.
+				await wait(450);
+				await mPage.screenshot({ path: join(SHOTS, "31c-mobile-pdf-article.png") });
+				shots.push("31c-mobile-pdf-article.png");
+
+				// Mobile D-48 article meta line (no orphan ·) & D-41 mobile code scroll
+				await mPage.goto(`${origin}/csv_to_xlsx/`, { waitUntil: "load" });
+				await wait(350);
+				const mobileArticle = await mPage.evaluate(() => {
+					const metaLine = document.querySelector(".article-meta-line");
+					const dotSeparators = [...(metaLine?.children ?? [])].filter(
+						(el) => (el.textContent || "").trim() === "·",
+					).length;
+					const metaItems = metaLine?.querySelectorAll(".article-meta-item").length ?? 0;
+					const pre = document.querySelector(".ah-prose .expressive-code .frame > pre");
+					const codeLine = document.querySelector(".ah-prose .expressive-code .ec-line .code");
+					const preCs = pre ? getComputedStyle(pre) : null;
+					const codeCs = codeLine ? getComputedStyle(codeLine) : null;
+					return {
+						dotSeparators,
+						metaItems,
+						preOverflowX: preCs?.overflowX || "",
+						codeWhiteSpace: codeCs?.whiteSpace || "",
+						codeWordBreak: codeCs?.wordBreak || "",
+						preScrollWidth: pre?.scrollWidth ?? 0,
+						preClientWidth: pre?.clientWidth ?? 0,
+					};
+				});
+				expect(
+					"D-48 (390px 移动端): 文章头元信息不含孤立分隔点 ·",
+					mobileArticle.dotSeparators === 0 && mobileArticle.metaItems >= 3,
+					JSON.stringify({ dotSeparators: mobileArticle.dotSeparators, metaItems: mobileArticle.metaItems }),
+				);
+				expect(
+					"D-41 (390px 移动端): 代码块采用横向滚动且不从单词中间硬折断",
+					mobileArticle.preOverflowX === "auto" &&
+						mobileArticle.codeWhiteSpace === "pre" &&
+						mobileArticle.codeWordBreak === "normal" &&
+						mobileArticle.preScrollWidth >= mobileArticle.preClientWidth,
+					JSON.stringify(mobileArticle),
+				);
+				await mPage.locator(".ah-prose .expressive-code").first().scrollIntoViewIfNeeded();
+				await wait(250);
+				const mobileCodeShot = join(SHOTS, "32-mobile-code-scroll.png");
+				await mPage.screenshot({ path: mobileCodeShot });
+				shots.push("32-mobile-code-scroll.png");
+				console.log("  📷 32-mobile-code-scroll.png");
+			} finally {
+				await mCtx.close();
+			}
+		}
+
+		// 4) D-40 GitHub card 403 / error state hides fake 00K / Waiting... data
+		{
+			const ghCtx = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
+			await ghCtx.route(/^https:\/\/api\.github\.com\/repos\/.*/i, (route) => {
+				route.fulfill({
+					status: 403,
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ message: "API rate limit exceeded" }),
+				});
+			});
+			const ghPage = await ghCtx.newPage();
+			ghPage.setDefaultTimeout(25_000);
+			watchPage(ghPage);
+			try {
+				await ghPage.goto(`${origin}/about/`, { waitUntil: "load" });
+				await ghPage.waitForSelector(".card-github.fetch-error", { timeout: 10_000 });
+				await wait(200);
+				const ghInfo = await ghPage.evaluate(() => {
+					const card = document.querySelector(".card-github.fetch-error");
+					const infobar = card?.querySelector(".gc-infobar");
+					const avatar = card?.querySelector(".gc-avatar");
+					const desc = card?.querySelector(".gc-description")?.textContent?.trim() || "";
+					const visibleText = card instanceof HTMLElement ? card.innerText : "";
+					const infobarText = infobar?.textContent?.trim() || "";
+					return {
+						infobarDisplay: infobar ? getComputedStyle(infobar).display : "",
+						avatarDisplay: avatar ? getComputedStyle(avatar).display : "",
+						desc,
+						infobarText,
+						hasFakeValues: /00K|0K|Waiting\.\.\./.test(visibleText) || /00K|0K|Waiting\.\.\./.test(infobarText),
+					};
+				});
+				expect(
+					"D-40: GitHub 卡片 403 失败后隐藏 .gc-infobar / .gc-avatar 且无 00K / Waiting... 假数据",
+					ghInfo.infobarDisplay === "none" && ghInfo.avatarDisplay === "none" && !ghInfo.hasFakeValues,
+					JSON.stringify(ghInfo),
+				);
+				await ghPage.locator(".card-github.fetch-error").first().scrollIntoViewIfNeeded();
+				const ghShot = join(SHOTS, "33-github-card-403.png");
+				await ghPage.locator(".card-github.fetch-error").first().screenshot({ path: ghShot });
+				shots.push("33-github-card-403.png");
+				console.log("  📷 33-github-card-403.png");
+			} finally {
+				await ghCtx.close();
+			}
+		}
+
+		// 5) D-42 image-recovery.ts SPA ClientRouter lifecycle
+		await page.goto(`${origin}/`, { waitUntil: "load" });
+		await wait(250);
+		await page.locator('.post-title-link[href="/STA/"]').first().click();
+		await page.waitForURL((url) => url.pathname === "/STA/");
+		await wait(300);
+		const spaRecovery = await page.evaluate(async () => {
+			const prose = document.querySelector("#post-container .ah-prose");
+			if (!prose) return { ok: false, reason: "no prose" };
+			const img = document.createElement("img");
+			img.src = "/__prove-it/spa-broken.png";
+			img.alt = "SPA broken image";
+			prose.prepend(img);
+			await new Promise((resolve) => {
+				if (img.complete) return resolve();
+				img.addEventListener("error", resolve, { once: true });
+				img.addEventListener("load", resolve, { once: true });
+				setTimeout(resolve, 3000);
+			});
+			// Also dispatch astro:page-load to prove idempotent rescan works on already-failed images
+			document.dispatchEvent(new Event("astro:page-load"));
+			await new Promise((r) => setTimeout(r, 120));
+			const panels = document.querySelectorAll(".image-recovery-panel").length;
+			const hasRetry = Boolean(document.querySelector(".image-recovery-panel button.image-recovery-retry"));
+			return { ok: panels === 1 && hasRetry, panels, hasRetry };
+		});
+		expect(
+			"D-42: ClientRouter SPA 跳转后图片恢复监听与 astro:page-load 幂等重扫正常生效",
+			spaRecovery.ok,
+			JSON.stringify(spaRecovery),
+		);
+	});
+
+	/* ---------------- Check 10 — error guard ------------------------------ */
+
+	await runStep(10, "No page errors / no local console errors", async () => {
+		expect(
+			"全程没有 pageerror 或本地 console error",
+			browserErrors.length === 0,
+			browserErrors.length === 0
+				? "0 个"
+				: browserErrors
+						.slice(0, 5)
+						.map((item) => `[${item.kind}] ${item.text.slice(0, 160)}${item.url ? ` @ ${item.url}` : ""}`)
+						.join(" | "),
+		);
+		if (ignoredErrors.length > 0) {
+			console.log(
+				`  ℹ 已忽略 ${ignoredErrors.length} 条第三方（giscus / 音乐 API / GitHub）错误，本地资源错误不受影响`,
+			);
+		}
+	});
+} finally {
+	if (browser) await browser.close().catch(() => {});
+	if (serverHandle) {
+		serverHandle.server.closeAllConnections?.();
+		await new Promise((done) => serverHandle.server.close(done));
+	}
+	if (existsSync(TEMP_BAD_CSS)) unlinkSync(TEMP_BAD_CSS);
+}
+
+/* ------------------------------------------------------------------------- */
+/* Summary                                                                    */
+/* ------------------------------------------------------------------------- */
+
+const allAssertions = steps.flatMap((step) => step.assertions);
+const passed = allAssertions.filter((item) => item.ok).length;
+const failed = allAssertions.filter((item) => !item.ok);
+const aborted = steps.filter((step) => step.error);
+const ok = failed.length === 0 && aborted.length === 0;
+
+console.log("\n══════════════════════════════════════════════════════════");
+console.log("prove-it — 端到端验证报告");
+console.log("══════════════════════════════════════════════════════════");
+
+for (const step of steps) {
+	const own = step.assertions;
+	const ownPassed = own.filter((item) => item.ok).length;
+	const status = step.error || ownPassed !== own.length ? "FAIL" : "PASS";
+	console.log(
+		`${status === "PASS" ? "✓" : "✗"} Check ${step.id} — ${step.title} → ${ownPassed}/${own.length}`,
+	);
+	if (step.error) console.log(`    ! 中断：${step.error}`);
+	for (const item of own.filter((entry) => !entry.ok)) {
+		console.log(`    ✗ ${item.label}${item.detail ? ` — ${item.detail}` : ""}`);
+	}
+}
+
+console.log("");
+console.log("做了什么：真浏览器（本地 Edge + playwright-core）跑通字体护栏负向测试、正文相对缩放、搜索高亮、");
+console.log("          归档筛选、分享海报、打印、章节复制、目录、图片恢复、相册布局与 404 回退，全程零控制台错误。");
+console.log(`测试：node scripts/prove-it.mjs → 通过 ${passed}，失败 ${failed.length}`);
+console.log(`截图：${SHOTS.replace(ROOT + sep, "").replace(/\\/g, "/")}/ (${shots.length} 张)`);
+console.log(
+	`没验证到的：${
+		browserErrors.length === 0
+			? "无（第三方 giscus / 音乐 API 错误已按白名单忽略：" + (ignoredErrors.length || 0) + " 条，本地资源错误零容忍）"
+			: "控制台有 " + browserErrors.length + " 条错误，见上"
+	}`,
+);
+
+if (ignoredErrors.length > 0) {
+	console.log("\n已忽略的第三方错误：");
+	for (const item of [...new Set(ignoredErrors.map((entry) => `${entry.text.split(/\r?\n/)[0].slice(0, 140)}${entry.url ? ` @ ${entry.url}` : ""}`))].slice(0, 8)) {
+		console.log(`  - ${item}`);
+	}
+}
+
+if (!ok) {
+	console.log("\n结果：FAIL");
+	process.exitCode = 1;
+} else {
+	console.log("\n结果：PASS");
+	process.exitCode = 0;
+}
+
+function escapeHtml(value) {
+	return String(value)
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;");
+}

@@ -1,86 +1,165 @@
-import { onPageView, runOnce } from "../utils/page-view";
+/**
+ * Article print preparation.
+ *
+ * Browsers are unreliable at printing lazy-loaded images and collapsed
+ * disclosure blocks. Before printing we expand every <details>, force images
+ * to load eagerly, and swap in the print-friendly source when the image
+ * pipeline provides one.
+ */
 
-runOnce("article-print", () => {
-	let busy = false;
-	let opened: HTMLDetailsElement[] = [];
-	const sources = new Map<HTMLImageElement, Record<string, string | null>>();
-	let notice: HTMLElement | undefined;
-	const restore = () => {
-		for (const detail of opened) detail.open = false;
-		opened = [];
-		for (const [image, attributes] of sources) for (const [key, value] of Object.entries(attributes)) {
-			if (value === null) image.removeAttribute(key); else image.setAttribute(key, value);
-		}
-		sources.clear();
-	};
-	const prepare = () => {
-		for (const detail of document.querySelectorAll<HTMLDetailsElement>("#post-container .custom-md details:not([open])")) {
-			opened.push(detail);
-			detail.open = true;
-		}
-		for (const image of document.querySelectorAll<HTMLImageElement>("#post-container .custom-md img, #post-cover img")) {
-			if (!sources.has(image)) sources.set(image, Object.fromEntries(["src", "srcset", "sizes", "loading"].map(key => [key, image.getAttribute(key)])));
-			image.loading = "eager";
-			if (image.dataset.printSrc) { image.removeAttribute("srcset"); image.removeAttribute("sizes"); image.src = image.dataset.printSrc; }
-		}
-	};
-	window.addEventListener("beforeprint", prepare);
-	window.addEventListener("afterprint", restore);
-	onPageView(() => { restore(); notice?.remove(); notice = undefined; });
-	const print = async (button?: HTMLButtonElement) => {
-		const article = document.querySelector("#post-container .markdown-content");
-		if (!article || busy) return;
-		busy = true;
-		notice?.remove(); notice = undefined;
-		const label = button && !button.children.length ? button : null;
-		const previousText = label?.textContent;
-		const previousTitle = button?.getAttribute("title");
-		const previousAriaLabel = button?.getAttribute("aria-label");
-		if (button) {
-			button.disabled = true;
-			button.setAttribute("aria-busy", "true");
-			button.setAttribute("aria-label", "准备打印…");
-			button.title = "准备打印…";
-			if (label) label.textContent = "准备打印…";
-		}
-		let timer = 0;
-		try {
-			prepare();
-			const images = [...document.querySelectorAll<HTMLImageElement>("#post-container .custom-md img, #post-cover img")];
-			await Promise.race([
-				Promise.all([document.fonts.ready, ...images.map(image => image.decode())]),
-				new Promise((_, reject) => { timer = window.setTimeout(() => reject(new Error("Print resources timed out")), 20000); }),
-			]);
-			if (article.isConnected) window.print();
-		} catch {
-			if (article.isConnected) {
-				notice = document.createElement("p"); notice.setAttribute("role", "status"); notice.dataset.pagefindIgnore = "";
-				notice.className = "article-print-notice";
-				notice.textContent = "部分图片尚未就绪，请稍后重试打印。";
-				document.body.append(notice);
+import { getClientI18n } from "../utils/client-i18n";
+
+const ARTICLE_SELECTOR = "#post-container .ah-prose";
+const IMAGE_SELECTOR =
+	"#post-container .ah-prose img, #post-container .article-cover-wrap img";
+const PRINT_TIMEOUT = 20_000;
+
+type SavedAttributes = Record<string, string | null>;
+type PrintState = {
+	opened: HTMLDetailsElement[];
+	sources: Map<HTMLImageElement, SavedAttributes>;
+};
+
+const state: PrintState = {
+	opened: [],
+	sources: new Map(),
+};
+
+let busy = false;
+let notice: HTMLElement | undefined;
+
+const getArticleRoot = (): HTMLElement | null =>
+	document.querySelector<HTMLElement>(ARTICLE_SELECTOR);
+
+const findArticleImages = (): HTMLImageElement[] =>
+	Array.from(document.querySelectorAll<HTMLImageElement>(IMAGE_SELECTOR));
+
+function prepare(): void {
+	const root = getArticleRoot();
+	if (!root) return;
+
+	for (const details of root.querySelectorAll<HTMLDetailsElement>("details:not([open])")) {
+		state.opened.push(details);
+		details.open = true;
+	}
+
+	for (const image of findArticleImages()) {
+		if (!state.sources.has(image)) {
+			const attributes: SavedAttributes = {};
+			for (const key of ["src", "srcset", "sizes", "loading"]) {
+				attributes[key] = image.getAttribute(key);
 			}
-		} finally {
-			clearTimeout(timer);
-			restore();
-			busy = false;
-			if (button?.isConnected) {
-				button.disabled = false;
-				button.removeAttribute("aria-busy");
-				for (const [key, value] of [["title", previousTitle], ["aria-label", previousAriaLabel]] as const) {
-					if (value == null) button.removeAttribute(key); else button.setAttribute(key, value);
-				}
-				if (label) label.textContent = previousText || "打印 / PDF";
-			}
+			state.sources.set(image, attributes);
 		}
-	};
-	document.addEventListener("click", event => {
-		const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>("[data-print-article]") : null;
-		if (button) void print(button);
-	});
-	document.addEventListener("keydown", event => {
-		if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "p" && document.querySelector("#post-container .markdown-content")) {
-			event.preventDefault();
-			void print();
+
+		image.loading = "eager";
+		if (image.dataset.printSrc) {
+			image.removeAttribute("srcset");
+			image.removeAttribute("sizes");
+			image.src = image.dataset.printSrc;
 		}
-	});
+	}
+}
+
+function restore(): void {
+	for (const details of state.opened) details.open = false;
+	state.opened = [];
+
+	for (const [image, attributes] of state.sources) {
+		for (const [key, value] of Object.entries(attributes)) {
+			if (value === null) image.removeAttribute(key);
+			else image.setAttribute(key, value);
+		}
+	}
+	state.sources.clear();
+}
+
+function dismissNotice(): void {
+	notice?.remove();
+	notice = undefined;
+}
+
+function showNotice(): void {
+	dismissNotice();
+	const message = document.createElement("p");
+	message.className = "article-print-notice";
+	message.setAttribute("role", "status");
+	message.setAttribute("data-pagefind-ignore", "all");
+	message.textContent = getClientI18n().printImagesNotReady;
+	document.body.append(message);
+	notice = message;
+}
+
+async function waitForPrintResources(): Promise<void> {
+	let timer = 0;
+	const fontsReady = document.fonts?.ready ?? Promise.resolve();
+	const images = findArticleImages().map((image) => image.decode());
+
+	try {
+		await Promise.race([
+			Promise.all([fontsReady, ...images]),
+			new Promise<never>((_, reject) => {
+				timer = window.setTimeout(
+					() => reject(new Error("Print resources timed out")),
+					PRINT_TIMEOUT,
+				);
+			}),
+		]);
+	} finally {
+		window.clearTimeout(timer);
+	}
+}
+
+async function printArticle(button?: HTMLButtonElement): Promise<void> {
+	const article = getArticleRoot();
+	if (!article || busy) return;
+
+	busy = true;
+	dismissNotice();
+
+	const wasDisabled = button?.disabled ?? false;
+	if (button) {
+		button.disabled = true;
+		button.setAttribute("aria-busy", "true");
+	}
+
+	try {
+		prepare();
+		await waitForPrintResources();
+		if (article.isConnected) window.print();
+	} catch {
+		if (article.isConnected) showNotice();
+	} finally {
+		restore();
+		busy = false;
+		if (button?.isConnected) {
+			button.disabled = wasDisabled;
+			button.removeAttribute("aria-busy");
+		}
+	}
+}
+
+window.addEventListener("beforeprint", prepare);
+window.addEventListener("afterprint", restore);
+
+document.addEventListener("click", (event) => {
+	const target = event.target instanceof Element ? event.target : null;
+	const button = target?.closest<HTMLButtonElement>("[data-print-article]");
+	if (!button || !getArticleRoot()) return;
+	event.preventDefault();
+	void printArticle(button);
 });
+
+document.addEventListener("keydown", (event) => {
+	if (
+		(event.ctrlKey || event.metaKey) &&
+		!event.altKey &&
+		event.key.toLowerCase() === "p" &&
+		getArticleRoot()
+	) {
+		event.preventDefault();
+		void printArticle();
+	}
+});
+
+export {};

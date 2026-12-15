@@ -4,9 +4,9 @@ import * as fs from "node:fs";
 import type { APIContext, GetStaticPaths } from "astro";
 import satori from "satori";
 import sharp from "sharp";
-import { removeFileExtension } from "@/utils/url-utils";
+import { removeFileExtension } from "../../utils/posts";
 
-import { profileConfig, siteConfig } from "../../config";
+import { profile, site } from "../../config";
 
 type Weight = 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900;
 type FontStyle = "normal" | "italic";
@@ -20,10 +20,7 @@ interface FontOptions {
 export const prerender = true;
 
 export const getStaticPaths: GetStaticPaths = async () => {
-	if (!siteConfig.generateOgImages) {
-		return [];
-	}
-
+	if (!site.generateOgImages) return [];
 	const allPosts = await getCollection("posts");
 	const publishedPosts = allPosts.filter((post) => !post.data.draft);
 
@@ -39,59 +36,19 @@ export const getStaticPaths: GetStaticPaths = async () => {
 
 let fontCache: { regular: Buffer | null; bold: Buffer | null } | null = null;
 
-async function fetchNotoSansSCFonts() {
+async function fetchFontData() {
 	if (fontCache) {
 		return fontCache;
 	}
 
+	// Use local TTF font file (satori doesn't support WOFF2)
 	try {
-		const cssResp = await fetch(
-			"https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;700&display=swap",
-		);
-		if (!cssResp.ok) throw new Error("Failed to fetch Google Fonts CSS");
-		const cssText = await cssResp.text();
-
-		const getUrlForWeight = (weight: number) => {
-			const blockRe = new RegExp(
-				`@font-face\\s*{[^}]*font-weight:\\s*${weight}[^}]*}`,
-				"g",
-			);
-			const match = cssText.match(blockRe);
-			if (!match || match.length === 0) return null;
-			const urlMatch = match[0].match(/url\((https:[^)]+)\)/);
-			return urlMatch ? urlMatch[1] : null;
-		};
-
-		const regularUrl = getUrlForWeight(400);
-		const boldUrl = getUrlForWeight(700);
-
-		if (!regularUrl || !boldUrl) {
-			console.warn(
-				"Could not find font urls in Google Fonts CSS; falling back to no fonts.",
-			);
-			fontCache = { regular: null, bold: null };
-			return fontCache;
-		}
-
-		const [rResp, bResp] = await Promise.all([
-			fetch(regularUrl),
-			fetch(boldUrl),
-		]);
-		if (!rResp.ok || !bResp.ok) {
-			console.warn(
-				"Failed to download font files from Google; falling back to no fonts.",
-			);
-			fontCache = { regular: null, bold: null };
-			return fontCache;
-		}
-
-		const rBuf = Buffer.from(await rResp.arrayBuffer());
-		const bBuf = Buffer.from(await bResp.arrayBuffer());
-
-		fontCache = { regular: rBuf, bold: bBuf };
+		const fontPath = "./public/assets/font/方正黑体-简体.TTF";
+		const fontBuffer = fs.readFileSync(fontPath);
+		fontCache = { regular: fontBuffer, bold: fontBuffer };
 		return fontCache;
 	} catch (err) {
-		console.warn("Error fetching fonts:", err);
+		console.warn("Error loading local font:", err);
 		fontCache = { regular: null, bold: null };
 		return fontCache;
 	}
@@ -102,27 +59,17 @@ export async function GET({
 }: APIContext<{ post: CollectionEntry<"posts"> }>) {
 	const { post } = props;
 
-	// Try to fetch fonts from Google Fonts (woff2) at runtime.
-	const { regular: fontRegular, bold: fontBold } =
-		await fetchNotoSansSCFonts();
+	// Load font data
+	const { regular: fontRegular, bold: fontBold } = await fetchFontData();
 
-	// Avatar + icon: still read from disk (small assets)
-	const avatarBuffer = fs.readFileSync(`./src/${profileConfig.avatar}`);
-	const avatarBase64 = `data:image/png;base64,${avatarBuffer.toString("base64")}`;
-
-	let iconPath = "./public/favicon/favicon.ico";
-	if (siteConfig.favicon.length > 0) {
-		iconPath = `./public${siteConfig.favicon[0].src}`;
-	}
+	const iconPath = "./public/favicon/favicon-dark.svg";
 	const iconBuffer = fs.readFileSync(iconPath);
-	const iconBase64 = `data:image/png;base64,${iconBuffer.toString("base64")}`;
+	const iconBase64 = `data:image/svg+xml;base64,${iconBuffer.toString("base64")}`;
 
-	const hue = siteConfig.themeColor.hue;
-	const primaryColor = `hsl(${hue}, 90%, 65%)`;
-	const textColor = "hsl(0, 0%, 95%)";
-
-	const subtleTextColor = `hsl(${hue}, 10%, 75%)`;
-	const backgroundColor = `hsl(${hue}, 15%, 12%)`;
+	const primaryColor = "#c396f5";
+	const textColor = "#ffffff";
+	const subtleTextColor = "#a0a0a0";
+	const backgroundColor = "#17171f";
 
 	const pubDate = post.data.published.toLocaleDateString("en-US", {
 		year: "numeric",
@@ -130,7 +77,7 @@ export async function GET({
 		day: "numeric",
 	});
 
-	const description = post.data.description;
+	const description = post.data.description || "";
 
 	const template = {
 		type: "div",
@@ -142,7 +89,7 @@ export async function GET({
 				flexDirection: "column",
 				backgroundColor: backgroundColor,
 				fontFamily:
-					'"Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+					'"方正黑体-简体", sans-serif',
 				padding: "60px",
 			},
 			children: [
@@ -173,7 +120,7 @@ export async function GET({
 										fontWeight: 600,
 										color: subtleTextColor,
 									},
-									children: siteConfig.title,
+									children: site.title,
 								},
 							},
 						],
@@ -234,7 +181,7 @@ export async function GET({
 									],
 								},
 							},
-							description && {
+							description ? {
 								type: "div",
 								props: {
 									style: {
@@ -251,7 +198,7 @@ export async function GET({
 									},
 									children: description,
 								},
-							},
+							} : null,
 						],
 					},
 				},
@@ -275,12 +222,21 @@ export async function GET({
 									},
 									children: [
 										{
-											type: "img",
+											type: "div",
 											props: {
-												src: avatarBase64,
-												width: 60,
-												height: 60,
-												style: { borderRadius: "50%" },
+												style: {
+													width: "60px",
+													height: "60px",
+													borderRadius: "50%",
+													backgroundColor: primaryColor,
+													display: "flex",
+													alignItems: "center",
+													justifyContent: "center",
+													fontSize: "32px",
+													fontWeight: 700,
+													color: textColor,
+												},
+												children: profile.name.charAt(0).toUpperCase(),
 											},
 										},
 										{
@@ -291,7 +247,7 @@ export async function GET({
 													fontWeight: 600,
 													color: textColor,
 												},
-												children: profileConfig.name,
+												children: profile.name,
 											},
 										},
 									],
@@ -317,7 +273,7 @@ export async function GET({
 	const fonts: FontOptions[] = [];
 	if (fontRegular) {
 		fonts.push({
-			name: "Noto Sans SC",
+			name: "方正黑体-简体",
 			data: fontRegular,
 			weight: 400,
 			style: "normal",
@@ -325,14 +281,27 @@ export async function GET({
 	}
 	if (fontBold) {
 		fonts.push({
-			name: "Noto Sans SC",
+			name: "方正黑体-简体",
 			data: fontBold,
 			weight: 700,
 			style: "normal",
 		});
 	}
 
-	const svg = await satori(template, {
+	// Filter out null/false values from children arrays recursively
+	function cleanChildren(obj: any) {
+		if (Array.isArray(obj)) {
+			return obj.filter(item => item !== null && item !== false && item !== undefined);
+		}
+		if (obj && typeof obj === 'object' && obj.props && obj.props.children) {
+			obj.props.children = cleanChildren(obj.props.children);
+		}
+		return obj;
+	}
+	
+	const cleanedTemplate = cleanChildren(template);
+	
+	const svg = await satori(cleanedTemplate, {
 		width: 1200,
 		height: 630,
 		fonts,

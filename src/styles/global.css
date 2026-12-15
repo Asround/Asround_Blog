@@ -1,0 +1,823 @@
+/* =========================================================
+   Site typeface — TikTok Sans (Latin) + 方正黑体 (CJK)
+   These are the ONLY font families permitted site-wide.
+   ========================================================= */
+@font-face {
+	font-family: "TikTokSans-VariableFont_opsz,slnt,wdth,wght";
+	src:
+		url("/assets/font/TikTokSans-VariableFont_opsz,slnt,wdth,wght.woff2") format("woff2"),
+		url("/assets/font/TikTokSans-VariableFont_opsz,slnt,wdth,wght.ttf") format("truetype");
+	font-weight: 300 900;
+	font-style: normal;
+	font-display: swap;
+	unicode-range: U+0000-00FF, U+2018-201F;
+}
+
+/* Alias for canvas consumers that pass the family name without quotes.
+   Same TikTok Sans file and same Latin-1 + smart-quotes range — not another typeface. */
+@font-face {
+	font-family: "TikTokSans-VariableFont_opsz";
+	src:
+		url("/assets/font/TikTokSans-VariableFont_opsz,slnt,wdth,wght.woff2") format("woff2"),
+		url("/assets/font/TikTokSans-VariableFont_opsz,slnt,wdth,wght.ttf") format("truetype");
+	font-weight: 300 900;
+	font-style: normal;
+	font-display: swap;
+	unicode-range: U+0000-00FF, U+2018-201F;
+}
+
+@font-face {
+	font-family: "方正黑体-简体";
+	src:
+		url("/assets/font/方正黑体-简体.woff2") format("woff2"),
+		url("/assets/font/方正黑体-简体.TTF") format("truetype");
+	font-style: normal;
+	font-weight: 400 700;
+	font-display: swap;
+}
+
+/* Free SIL OFL 1.1 monospace typeface dedicated exclusively to code blocks & inline code. */
+@font-face {
+	font-family: "JetBrains Mono";
+	src: url("/assets/font/jetbrains-mono-latin-wght-normal.woff2") format("woff2");
+	font-style: normal;
+	font-weight: 100 800;
+	font-display: swap;
+	unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+	font-family: "JetBrains Mono";
+	src: url("/assets/font/jetbrains-mono-latin-ext-wght-normal.woff2") format("woff2");
+	font-style: normal;
+	font-weight: 100 800;
+	font-display: swap;
+	unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+	font-family: "JetBrains Mono";
+	src: url("/assets/font/jetbrains-mono-latin-wght-italic.woff2") format("woff2");
+	font-style: italic;
+	font-weight: 100 800;
+	font-display: swap;
+	unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+	color-scheme: dark;
+
+	/* Site-wide prose/UI stack: TikTok Sans covers ASCII, 方正黑体 covers CJK. */
+	--font-base: "TikTokSans-VariableFont_opsz,slnt,wdth,wght", "方正黑体-简体", sans-serif;
+	/* Dedicated code stack: JetBrains Mono (SIL OFL 1.1) for Latin/code, 方正黑体 for CJK comments. */
+	--font-code: "JetBrains Mono", "方正黑体-简体", sans-serif;
+	--font-sans: var(--font-base);
+	--font-mono: var(--font-base);
+	--font-serif: var(--font-base);
+	/* Internal alias kept for the existing font-lock and component rules. */
+	--font-tiktok: var(--font-base);
+
+	/* Exact aihero.dev dark tokens */
+	--page-background: #080808;
+	--background: #0b0b0b;
+	--band: #0e0e0d;
+	--card: #100f0e;
+	--popover: #0d0d0c;
+	--muted: #0d0d0c;
+
+	--foreground: #f4f3f1;
+	--fg-body: rgba(244, 243, 241, 0.74);
+	--fg-muted: rgba(244, 243, 241, 0.6);
+	--fg-subtle: rgba(244, 243, 241, 0.52);
+	--fg-label: rgba(244, 243, 241, 0.48);
+	--fg-faint: rgba(244, 243, 241, 0.3);
+
+	/* Asround signature theme color (hue: 305 — oklch(0.75 0.14 305)) */
+	--hue: 305;
+	--primary: #c396f5;
+	--primary-hover: #d4abff;
+	--primary-fg: #120c1a;
+
+	--accent-wash: rgba(195, 150, 245, 0.09);
+	--accent-panel: #1e1628;
+	--accent-line: rgba(195, 150, 245, 0.38);
+
+	--border: rgba(255, 255, 255, 0.08);
+	--line-strong: rgba(255, 255, 255, 0.13);
+	--line-soft: rgba(255, 255, 255, 0.055);
+	--hover: rgba(255, 255, 255, 0.065);
+
+	--mark-yes: #58da98;
+	--mark-no: #fd736d;
+
+	--radius: 9px;
+	--nav-height: 62px;
+	--max-frame: 1456px;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+/* =========================================================
+   ABSOLUTE FONT LOCK
+   Every rendered element and pseudo-element must use the
+   TikTok Sans / 方正黑体 stack. The !important flag also
+   neutralises third-party font declarations so no other
+   typeface can render on the site.
+
+   The one intentional exception is KaTeX: math glyphs (≠, ℝ,
+   tall braces, radicals…) must come from KaTeX's own symbol fonts
+   (KaTeX_Main / KaTeX_Math / KaTeX_AMS / KaTeX_Size*), otherwise
+   LaTeX semantics are destroyed. KaTeX internals are excluded from
+   the lock and still inherit --reading-font-size, so formulas scale
+   with the prose.
+   ========================================================= */
+html,
+body,
+body *:not(.katex):not(.katex *):not(code):not(pre):not(.expressive-code):not(.expressive-code *),
+body *:not(.katex):not(.katex *):not(code):not(pre):not(.expressive-code):not(.expressive-code *)::before,
+body *:not(.katex):not(.katex *):not(code):not(pre):not(.expressive-code):not(.expressive-code *)::after {
+	font-family: var(--font-base) !important;
+}
+
+code,
+pre,
+.expressive-code pre,
+.expressive-code code,
+.expressive-code .ec-line,
+.expressive-code .ec-line *,
+.expressive-code .gutter,
+.expressive-code .gutter * {
+	font-family: var(--font-code) !important;
+}
+
+.expressive-code button,
+.expressive-code button *,
+.expressive-code .header,
+.expressive-code .title {
+	font-family: var(--font-base) !important;
+}
+
+[hidden] {
+	display: none !important;
+}
+
+html {
+	background-color: var(--page-background);
+	color: var(--foreground);
+	font-family: var(--font-sans);
+	/* Allow synthetic bold, but never synthetic italic: an italic request must
+	   not make the browser swap in a serif CJK fallback. */
+	font-synthesis: weight;
+	line-height: 1.5;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	text-rendering: optimizeLegibility;
+	scroll-behavior: smooth;
+}
+
+body {
+	margin: 0;
+	min-height: 100vh;
+	background-color: var(--page-background);
+	color: var(--foreground);
+	overflow-x: hidden;
+}
+
+a {
+	color: inherit;
+	text-decoration: none;
+}
+
+img,
+svg,
+video {
+	display: block;
+	max-width: 100%;
+}
+
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	color: inherit;
+}
+
+::selection {
+	background: rgba(195, 150, 245, 0.28);
+	color: var(--foreground);
+}
+
+:focus-visible {
+	outline: 2px solid var(--accent-line);
+	outline-offset: 2px;
+}
+
+/* Custom subtle dark scrollbar */
+::-webkit-scrollbar {
+	width: 10px;
+	height: 10px;
+}
+::-webkit-scrollbar-track {
+	background: var(--page-background);
+}
+::-webkit-scrollbar-thumb {
+	background: rgba(255, 255, 255, 0.14);
+	border: 2px solid var(--page-background);
+	border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+	background: rgba(255, 255, 255, 0.24);
+}
+
+/* =========================================================
+   Outer Frame & Architectural Sheet (aihero.dev shell)
+   ========================================================= */
+.ah-frame {
+	position: relative;
+	width: 100%;
+	max-width: var(--max-frame);
+	margin: 0 auto;
+	padding: 0 8px;
+}
+
+.ah-sheet {
+	background-color: var(--background);
+	border-left: 1px solid var(--border);
+	border-right: 1px solid var(--border);
+	min-height: calc(100vh - 34px);
+}
+
+.ah-container {
+	padding-left: 20px;
+	padding-right: 20px;
+}
+
+@media (min-width: 640px) {
+	.ah-container {
+		padding-left: 32px;
+		padding-right: 32px;
+	}
+}
+
+@media (min-width: 1024px) {
+	.ah-container {
+		padding-left: 44px;
+		padding-right: 44px;
+	}
+}
+
+.ah-section {
+	border-bottom: 1px solid var(--border);
+}
+
+/* =========================================================
+   Typography & Badges
+   ========================================================= */
+.font-mono {
+	font-family: var(--font-mono);
+	font-variant-numeric: tabular-nums;
+	font-feature-settings: "tnum" 1;
+}
+
+.font-serif {
+	font-family: var(--font-serif);
+}
+
+code,
+kbd,
+samp,
+pre {
+	font-family: var(--font-mono);
+	font-variant-numeric: tabular-nums;
+}
+
+.ah-eyebrow {
+	font-family: var(--font-mono);
+	font-size: 11px;
+	font-weight: 500;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--fg-label);
+	line-height: 1.3;
+}
+
+.ah-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	width: fit-content;
+	font-family: var(--font-mono);
+	font-size: 10px;
+	font-weight: 500;
+	line-height: 1;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	padding: 5px 7px;
+	border-radius: 4px;
+	border: 1px solid var(--border);
+	color: var(--foreground);
+	background: transparent;
+	white-space: nowrap;
+}
+
+.ah-badge-filled {
+	display: inline-flex;
+	align-items: center;
+	width: fit-content;
+	font-family: var(--font-mono);
+	font-size: 10px;
+	font-weight: 500;
+	line-height: 1;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	padding: 5px 8px;
+	border-radius: 4px;
+	background: rgba(255, 255, 255, 0.085);
+	color: var(--foreground);
+	white-space: nowrap;
+}
+
+.ah-badge-gold {
+	display: inline-flex;
+	align-items: center;
+	width: fit-content;
+	font-family: var(--font-mono);
+	font-size: 10px;
+	font-weight: 600;
+	line-height: 1;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	padding: 4px 6px;
+	border-radius: 4px;
+	border: 1px solid var(--accent-line);
+	background: var(--accent-wash);
+	color: var(--primary);
+	white-space: nowrap;
+}
+
+.ah-chip {
+	display: inline-flex;
+	align-items: center;
+	font-family: var(--font-mono);
+	font-size: 12px;
+	line-height: 1.2;
+	padding: 5px 9px;
+	border-radius: 5px;
+	border: 1px solid var(--border);
+	background: rgba(255, 255, 255, 0.025);
+	color: var(--fg-body);
+	transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+.ah-chip:hover {
+	border-color: var(--line-strong);
+	background: var(--hover);
+	color: var(--foreground);
+}
+
+/* =========================================================
+   Buttons (aihero warm gold CTA + crisp ghost buttons)
+   ========================================================= */
+.ah-btn-primary {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	background: var(--primary);
+	color: var(--primary-fg);
+	font-size: 13.5px;
+	font-weight: 700;
+	line-height: 1;
+	padding: 13px 20px;
+	border-radius: 8px;
+	border: 1px solid transparent;
+	cursor: pointer;
+	transition: background-color 0.15s ease, transform 0.12s ease;
+	white-space: nowrap;
+}
+.ah-btn-primary:hover {
+	background: var(--primary-hover);
+}
+
+.ah-btn-primary-sm {
+	padding: 9px 14px;
+	font-size: 13px;
+	border-radius: 8px;
+}
+
+.ah-btn-ghost {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	background: transparent;
+	color: var(--foreground);
+	font-size: 13.5px;
+	font-weight: 600;
+	line-height: 1;
+	padding: 13px 18px;
+	border-radius: 8px;
+	border: 1px solid var(--line-strong);
+	cursor: pointer;
+	transition: background-color 0.15s ease, border-color 0.15s ease;
+	white-space: nowrap;
+}
+.ah-btn-ghost:hover {
+	background: var(--hover);
+	border-color: rgba(255, 255, 255, 0.22);
+}
+
+.ah-btn-ghost-sm {
+	padding: 8px 13px;
+	font-size: 12.5px;
+	font-weight: 500;
+	border-radius: 7px;
+	border-color: var(--border);
+}
+
+/* =========================================================
+   Diagonal Striped Fallback Thumbnail (aihero /posts style)
+   ========================================================= */
+.ah-stripe-thumb {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background-color: #0e0e0d;
+	background-image: repeating-linear-gradient(
+		-45deg,
+		rgba(255, 255, 255, 0.032) 0px,
+		rgba(255, 255, 255, 0.032) 10px,
+		transparent 10px,
+		transparent 20px
+	);
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	overflow: hidden;
+}
+.ah-stripe-thumb span {
+	font-family: var(--font-mono);
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: var(--fg-subtle);
+	padding: 4px 10px;
+}
+
+/* =========================================================
+   Circle Arrow Button (aihero post list right arrow)
+   ========================================================= */
+.ah-circle-arrow {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 42px;
+	height: 42px;
+	border-radius: 999px;
+	border: 1px solid var(--border);
+	color: var(--fg-muted);
+	flex-shrink: 0;
+	transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease,
+		transform 0.15s ease;
+}
+.group:hover .ah-circle-arrow,
+a:hover .ah-circle-arrow {
+	border-color: var(--accent-line);
+	color: var(--primary);
+	background: var(--accent-wash);
+	transform: translateX(2px);
+}
+
+@media print {
+	.no-print {
+		display: none !important;
+	}
+	.ah-sheet {
+		border: none;
+	}
+}
+
+
+/* =========================================================
+   Shared Two-Column Blog Grid (Left SideBar + Right Main)
+   ========================================================= */
+.ah-main-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.ah-grid-sidebar {
+	order: 2;
+	border-top: 1px solid var(--border);
+	background: var(--background);
+}
+
+.ah-grid-content {
+	order: 1;
+	min-width: 0;
+}
+
+@media (min-width: 1024px) {
+	.ah-main-grid {
+		grid-template-columns: 276px minmax(0, 1fr);
+	}
+	.ah-grid-sidebar {
+		order: 1;
+		border-top: 0;
+		border-right: 1px solid var(--border);
+	}
+	.ah-grid-content {
+		order: 2;
+	}
+}
+
+.ah-page-header {
+	padding: 36px 22px 28px;
+	border-bottom: 1px solid var(--border);
+}
+
+@media (min-width: 768px) {
+	.ah-page-header {
+		padding: 42px 36px 32px;
+	}
+}
+
+.ah-page-title {
+	margin: 0;
+	font-size: clamp(1.75rem, 2.8vw, 2.35rem);
+	font-weight: 700;
+	letter-spacing: -0.03em;
+	line-height: 1.16;
+	color: var(--foreground);
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.ah-page-title::before {
+	content: "";
+	width: 4px;
+	height: 1.1em;
+	border-radius: 2px;
+	background: var(--primary);
+	flex-shrink: 0;
+}
+
+.ah-page-subtitle {
+	margin: 10px 0 0;
+	font-size: 0.98rem;
+	line-height: 1.6;
+	color: var(--fg-muted);
+}
+
+/* =========================================================
+   Shared UI — search highlights, print toast, image recovery,
+   heading copy buttons and the skip link.
+   ========================================================= */
+.skip-to-content {
+	position: fixed;
+	top: 12px;
+	left: 12px;
+	z-index: 10000;
+	padding: 10px 14px;
+	border: 1px solid var(--primary);
+	border-radius: 8px;
+	background: var(--card);
+	color: var(--primary);
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1;
+	transform: translateY(-200%);
+	transition: transform 0.15s ease;
+}
+.skip-to-content:focus,
+.skip-to-content:focus-visible {
+	transform: translateY(0);
+	outline: 2px solid var(--primary);
+	outline-offset: 2px;
+}
+
+body mark.search-match,
+body mark.article-search-match {
+	padding: 0 2px;
+	border-radius: 3px;
+	background: rgba(195, 150, 245, 0.28);
+	color: var(--foreground);
+}
+body mark.article-search-current {
+	padding: 0 2px;
+	border-radius: 3px;
+	background: var(--primary);
+	color: var(--primary-fg);
+	outline: 2px solid var(--primary-hover);
+}
+
+body .article-search-navigation {
+	position: fixed;
+	z-index: 70;
+	bottom: 18px;
+	left: 50%;
+	transform: translateX(-50%);
+	display: flex;
+	flex-direction: row;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 9px;
+	width: max-content;
+	max-width: calc(100vw - 32px);
+	padding: 9px 12px;
+	border: 1px solid var(--line-strong);
+	border-radius: 10px;
+	background: #100f0e;
+	color: var(--fg-body);
+	font-size: 12.5px;
+	line-height: 1.4;
+	box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+}
+body .article-search-query {
+	max-width: 150px;
+	overflow: hidden;
+	color: var(--foreground);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+body .article-search-navigation [role="status"] {
+	color: var(--fg-label);
+	font-size: 11px;
+}
+body .article-search-navigation button {
+	padding: 3px 7px;
+	border: 1px solid var(--border);
+	border-radius: 4px;
+	background: transparent;
+	color: var(--primary);
+	font-size: 11.5px;
+	line-height: 1.4;
+	cursor: pointer;
+	transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+body .article-search-navigation button:hover {
+	border-color: var(--accent-line);
+	background: var(--accent-wash);
+}
+body .article-search-navigation button:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+body .article-search-navigation button:focus-visible {
+	outline: 2px solid var(--primary);
+	outline-offset: 1px;
+}
+
+body .article-print-notice {
+	position: fixed;
+	z-index: 70;
+	bottom: 1.5rem;
+	left: 50%;
+	transform: translateX(-50%);
+	width: max-content;
+	max-width: calc(100vw - 2rem);
+	margin: 0;
+	padding: 0.75rem 1rem;
+	border: 1px solid var(--line-strong);
+	border-radius: 10px;
+	background: #100f0e;
+	color: var(--fg-body);
+	font-size: 13px;
+	line-height: 1.5;
+	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+body .image-recovery-frame {
+	display: block;
+	position: relative;
+	max-width: 100%;
+	min-height: 7rem;
+	overflow: hidden;
+	margin-inline: auto;
+	border-radius: 10px;
+}
+body img.image-load-failed {
+	opacity: 0 !important;
+	pointer-events: none;
+}
+body .image-recovery-panel {
+	position: absolute;
+	inset: 0;
+	z-index: 30;
+	display: flex;
+	flex-wrap: wrap;
+	align-content: center;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem 1rem;
+	padding: 0.75rem;
+	border: 1px dashed var(--line-strong);
+	border-radius: inherit;
+	background: #100f0e;
+	color: var(--primary);
+	font-size: 13px;
+	line-height: 1.5;
+}
+body .image-recovery-panel [role="status"] {
+	width: 100%;
+	text-align: center;
+}
+body .image-recovery-panel button {
+	padding: 0.3rem 0.7rem;
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	background: transparent;
+	color: var(--fg-body);
+	font-size: 12px;
+	line-height: 1.4;
+	cursor: pointer;
+}
+body .image-recovery-panel button:disabled {
+	opacity: 0.6;
+	cursor: wait;
+}
+body .image-recovery-panel a {
+	color: var(--primary);
+	font-size: 12px;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+body .image-recovery-panel :is(a, button):focus-visible {
+	outline: 2px solid var(--primary);
+	outline-offset: 3px;
+}
+
+.ah-prose .chapter-copy {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	vertical-align: middle;
+	margin-inline-start: 0.35rem;
+	padding: 0.3rem;
+	border: 0;
+	border-radius: 0.35rem;
+	background: transparent;
+	color: var(--fg-faint);
+	line-height: 1;
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+.ah-prose .chapter-copy svg {
+	display: block;
+	pointer-events: none;
+}
+.ah-prose :is(h1, h2, h3, h4, h5, h6):is(:hover, :focus-within) .chapter-copy,
+.ah-prose .chapter-copy:focus-visible,
+.ah-prose .chapter-copy[data-state] {
+	opacity: 1;
+}
+.ah-prose .chapter-copy:hover {
+	color: var(--primary);
+	background: var(--hover);
+}
+.ah-prose .chapter-copy[data-state="copied"] {
+	color: var(--mark-yes);
+}
+.ah-prose .chapter-copy[data-state]::after {
+	content: "已复制";
+	position: absolute;
+	inset-inline-start: 100%;
+	top: 50%;
+	transform: translateY(-50%);
+	margin-inline-start: 6px;
+	padding: 3px 7px;
+	border: 1px solid var(--border);
+	border-radius: 5px;
+	background: var(--card);
+	color: var(--fg-muted);
+	font-size: 11px;
+	line-height: 1.4;
+	white-space: nowrap;
+	pointer-events: none;
+}
+.ah-prose .chapter-copy[data-state="failed"]::after {
+	content: "复制失败";
+}
+@media (hover: none) {
+	.ah-prose .chapter-copy {
+		opacity: 1;
+	}
+}
+
+@media print {
+	.skip-to-content,
+	.article-search-navigation,
+	.article-print-notice,
+	.image-recovery-panel,
+	.ah-prose .chapter-copy {
+		display: none !important;
+	}
+}

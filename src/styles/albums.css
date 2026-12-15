@@ -1,4 +1,6 @@
-/* 相册模块样式 */
+/* 相册模块样式 —— 布局几何完整沿用原项目 src/styles/albums.css，
+   仅把边框/背景/骨架屏微调为暗黑 Obsidian 配色。
+   核心公式（masonry 列数、balanced 末行居中、grid auto-fit）一律不改。 */
 
 /* 相册卡片动画 */
 .album-card {
@@ -14,12 +16,17 @@
   animation: fadeInUp 0.6s ease-out;
 }
 
+/* <figure> 的 UA 默认 margin 是 `1em 40px`（暗黑项目没有 Tailwind
+   preflight 的重置），不抹平会挤掉 balanced 的列宽、末行也居中不了。 */
 .photo-item {
   transition: all 0.3s ease;
+  margin: 0;
+  min-width: 0;
 }
 
 /* 瀑布流布局优化 */
-.masonry-layout .photo-item {
+.masonry-layout .photo-item,
+.layout-masonry .photo-item {
   page-break-inside: avoid;
   break-inside: avoid;
 }
@@ -31,12 +38,23 @@
   border-radius: 0.5rem;
 }
 
+/* 照片本体：宽度撑满、高度按原始比例（width/height 属性保证不抖动）。 */
 .photo-image {
   display: block;
   transition: transform 0.3s ease;
   width: 100%;
   height: auto;
   object-fit: contain;
+}
+
+.photo-link {
+  display: block;
+  cursor: zoom-in;
+}
+
+.photo-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -3px;
 }
 
 .photo-overlay {
@@ -101,6 +119,88 @@
   overflow-y: auto;
 }
 
+/* ------------------------------------------------------------------ */
+/* 三种布局的几何规则（原项目原样照抄）                                  */
+/* ------------------------------------------------------------------ */
+
+/* grid：按行排列、auto-fit，响应 data-columns=2 | 3 | 4 */
+.grid-layout,
+.layout-grid {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
+}
+
+.grid-layout[data-columns="2"],
+.layout-grid[data-columns="2"] {
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+}
+
+.grid-layout[data-columns="3"],
+.layout-grid[data-columns="3"] {
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+}
+
+.grid-layout[data-columns="4"],
+.layout-grid[data-columns="4"] {
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+
+/* masonry：CSS 多列，3 列 → ≤768px 2 列 → ≤480px 1 列（尊重 data-columns） */
+.masonry-layout,
+.layout-masonry {
+  column-count: 3;
+  column-gap: 1rem;
+}
+
+.masonry-layout[data-columns="2"],
+.layout-masonry[data-columns="2"] {
+  column-count: 2;
+}
+
+.masonry-layout[data-columns="3"],
+.layout-masonry[data-columns="3"] {
+  column-count: 3;
+}
+
+.masonry-layout[data-columns="4"],
+.layout-masonry[data-columns="4"] {
+  column-count: 4;
+}
+
+.masonry-layout .photo-item,
+.layout-masonry .photo-item {
+  break-inside: avoid;
+  margin-bottom: 1rem;
+}
+
+/* 等比例相册保持按行阅读，末行不足一整行时整体居中。 */
+.balanced-layout,
+.layout-balanced {
+  --album-columns: 3;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.balanced-layout[data-columns="2"],
+.layout-balanced[data-columns="2"] {
+  --album-columns: 2;
+}
+
+.balanced-layout[data-columns="4"],
+.layout-balanced[data-columns="4"] {
+  --album-columns: 4;
+}
+
+.balanced-layout .photo-item,
+.layout-balanced .photo-item {
+  flex: 0 0 calc((100% - (var(--album-columns) - 1) * 1rem) / var(--album-columns));
+  transition: none;
+}
+
 /* 响应式设计 */
 @media (max-width: 768px) {
   .albums-grid {
@@ -110,6 +210,16 @@
   .photo-gallery[data-columns="3"],
   .photo-gallery[data-columns="4"] {
     grid-template-columns: repeat(2, 1fr);
+  }
+
+  .balanced-layout[data-columns],
+  .layout-balanced[data-columns] {
+    --album-columns: 2;
+  }
+
+  .masonry-layout[data-columns],
+  .layout-masonry[data-columns] {
+    column-count: 2;
   }
 
   .lightbox-content {
@@ -133,6 +243,15 @@
     grid-template-columns: 1fr !important;
   }
 
+  .balanced-layout[data-columns],
+  .layout-balanced[data-columns] {
+    --album-columns: 1;
+  }
+
+  .masonry-layout[data-columns],
+  .layout-masonry[data-columns] {
+    column-count: 1;
+  }
 }
 
 /* 加载动画 */
@@ -147,14 +266,15 @@
   }
 }
 
-/* 图片懒加载占位符 */
-.photo-image[loading="lazy"] {
-  background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+/* 图片懒加载占位符（暗黑 Obsidian 扫光骨架） */
+.photo-image[loading="lazy"],
+.photo-gallery img[loading="lazy"] {
+  background: linear-gradient(90deg, #141418 25%, #1e1e26 50%, #141418 75%);
   background-size: 200% 100%;
-  animation: loading 1.5s infinite;
+  animation: album-skeleton-loading 1.5s infinite;
 }
 
-@keyframes loading {
+@keyframes album-skeleton-loading {
   0% {
     background-position: 200% 0;
   }
@@ -163,12 +283,21 @@
   }
 }
 
-/* 深色模式适配 */
-@media (prefers-color-scheme: dark) {
-  .photo-image[loading="lazy"] {
-    background: linear-gradient(90deg, #2a2a2a 25%, #1a1a1a 50%, #2a2a2a 75%);
-    background-size: 200% 100%;
-  }
+/* 暗黑配色的照片卡片（只改颜色，不动几何） */
+.photo-item {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #0d0d0c;
+  transition: border-color 0.2s ease;
+}
+
+.photo-item:hover {
+  border-color: var(--accent-line);
+}
+
+.photo-item:hover .photo-image {
+  transform: scale(1.015);
 }
 
 /* 标签筛选动画 */
@@ -207,8 +336,13 @@
 @media print {
   .lightbox,
   .album-filter-tag,
-  button {
+  .photo-gallery .photo-link {
     display: none !important;
+  }
+
+  .masonry-layout[data-columns],
+  .layout-masonry[data-columns] {
+    column-count: 2;
   }
 
   .photo-gallery {

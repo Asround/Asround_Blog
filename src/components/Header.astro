@@ -1,0 +1,890 @@
+---
+import { type NavItem, navLinks, site } from "../config";
+import I18nKey from "../i18n/i18nKey";
+import { i18n } from "../i18n/translation";
+
+interface Props {
+	currentPath?: string;
+	showLayoutToggle?: boolean;
+}
+
+const { currentPath, showLayoutToggle = false } = Astro.props;
+const pathname = currentPath ?? Astro.url.pathname;
+
+function isHrefActive(href?: string): boolean {
+	if (!href || href.includes("?")) return false;
+	if (href === "/") return pathname === "/" || /^\/\d+\/?$/.test(pathname);
+	const clean = href.replace(/\/+$/, "");
+	const cleanPath = pathname.replace(/\/+$/, "");
+	return cleanPath === clean || cleanPath.startsWith(clean + "/");
+}
+
+function isGroupActive(children?: { href: string; external?: boolean }[]): boolean {
+	if (!children) return false;
+	return children.some((c) => !c.external && isHrefActive(c.href));
+}
+
+/* ------------------------------------------------------------------
+   Inline SVG icon set (no icon packages, inherits currentColor).
+   Stroke icons share one 24x24 frame; brand marks are solid fills.
+   ------------------------------------------------------------------ */
+const strokeIcons: Record<string, string> = {
+	home: '<path d="M3 9.6 12 3l9 6.6V20a1.4 1.4 0 0 1-1.4 1.4h-4.5v-6.6h-6.2v6.6H4.4A1.4 1.4 0 0 1 3 20z"/>',
+	archive:
+		'<path d="M3.2 4.4h17.6v3.8H3.2z"/><path d="M4.9 8.2v10.4a1.4 1.4 0 0 0 1.4 1.4h11.4a1.4 1.4 0 0 0 1.4-1.4V8.2"/><path d="M9.8 12.2h4.4"/>',
+	school:
+		'<path d="M22 9.5 12 4.6 2 9.5l10 4.9 10-4.9z"/><path d="M6 11.7v4.6c0 1.6 2.7 2.9 6 2.9s6-1.3 6-2.9v-4.6"/><path d="M22 9.5v5.4"/>',
+	link: '<path d="M10 13.2a4.6 4.6 0 0 0 6.9.5l2.8-2.8a4.6 4.6 0 0 0-6.5-6.5l-1.6 1.6"/><path d="M14 10.8a4.6 4.6 0 0 0-6.9-.5l-2.8 2.8a4.6 4.6 0 0 0 6.5 6.5l1.6-1.6"/>',
+	user: '<path d="M20 20.6a8 8 0 0 0-16 0"/><circle cx="12" cy="7.8" r="3.9"/>',
+	info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.4"/><path d="M12 7.8h.01"/>',
+	notebook:
+		'<rect x="4.6" y="3.2" width="14.8" height="17.6" rx="2.1"/><path d="M8.8 3.2v17.6"/><path d="M12.2 8h4.2M12.2 12h4.2"/>',
+	image:
+		'<rect x="3.2" y="4.4" width="17.6" height="15.2" rx="2.4"/><circle cx="8.6" cy="9.6" r="1.5"/><path d="m20.8 15.8-4.5-4.4-7.6 8.2"/>',
+	devices:
+		'<rect x="4.4" y="4.8" width="15.2" height="10.6" rx="1.7"/><path d="M2 19.2h20"/><path d="M10.2 15.4h3.6"/>',
+	idcard:
+		'<rect x="2.8" y="5" width="18.4" height="14" rx="2.4"/><circle cx="8.6" cy="10.6" r="2.1"/><path d="M5.6 16.4c.6-1.5 1.6-2.2 3-2.2s2.4.7 3 2.2"/><path d="M14.4 9.4h4.2M14.4 13.4h4.2"/>',
+	friends:
+		'<circle cx="9.2" cy="8" r="3.4"/><path d="M2.8 20.4a6.4 6.4 0 0 1 12.8 0"/><path d="M16.2 5a3.4 3.4 0 0 1 0 6"/><path d="M17.6 20.4a6.4 6.4 0 0 0-2.4-5"/>',
+};
+
+const brandIcons: Record<string, string> = {
+	github:
+		'<path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12c0 5.303 3.438 9.8 8.205 11.385c.6.113.82-.258.82-.577c0-.285-.01-1.04-.015-2.04c-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729c1.205.084 1.838 1.236 1.838 1.236c1.07 1.835 2.809 1.305 3.495.998c.108-.776.417-1.305.76-1.605c-2.665-.3-5.466-1.332-5.466-5.93c0-1.31.465-2.38 1.235-3.22c-.135-.303-.54-1.523.105-3.176c0 0 1.005-.322 3.3 1.23c.96-.267 1.98-.399 3-.405c1.02.006 2.04.138 3 .405c2.28-1.552 3.285-1.23 3.285-1.23c.645 1.653.24 2.873.12 3.176c.765.84 1.23 1.91 1.23 3.22c0 4.61-2.805 5.625-5.475 5.92c.42.36.81 1.096.81 2.22c0 1.606-.015 2.896-.015 3.286c0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>',
+	bilibili:
+		'<path fill="currentColor" d="M17.813 4.653h.854q2.266.08 3.773 1.574Q23.946 7.72 24 9.987v7.36q-.054 2.266-1.56 3.773c-1.506 1.507-2.262 1.524-3.773 1.56H5.333q-2.266-.054-3.773-1.56C.053 19.614.036 18.858 0 17.347v-7.36q.054-2.267 1.56-3.76t3.773-1.574h.774l-1.174-1.12a1.23 1.23 0 0 1-.373-.906q0-.534.373-.907l.027-.027q.4-.373.92-.373t.92.373L9.653 4.44q.107.106.187.213h4.267a.8.8 0 0 1 .16-.213l2.853-2.747q.4-.373.92-.373c.347 0 .662.151.929.4s.391.551.391.907q0 .532-.373.906zM5.333 7.24q-1.12.027-1.88.773q-.76.748-.786 1.894v7.52q.026 1.146.786 1.893t1.88.773h13.334q1.12-.026 1.88-.773t.786-1.893v-7.52q-.026-1.147-.786-1.894t-1.88-.773zM8 11.107q.56 0 .933.373q.375.374.4.96v1.173q-.025.586-.4.96q-.373.375-.933.374c-.56-.001-.684-.125-.933-.374q-.375-.373-.4-.96V12.44q0-.56.386-.947q.387-.386.947-.386m8 0q.56 0 .933.373q.375.374.4.96v1.173q-.025.586-.4.96q-.373.375-.933.374c-.56-.001-.684-.125-.933-.374q-.375-.373-.4-.96V12.44q.025-.586.4-.96q.373-.373.933-.373"/>',
+	zhihu:
+		'<path fill="currentColor" d="M5.721 0C2.251 0 0 2.25 0 5.719V18.28C0 21.751 2.252 24 5.721 24h12.56C21.751 24 24 21.75 24 18.281V5.72C24 2.249 21.75 0 18.281 0zm1.964 4.078q-.408 1.096-.68 2.11h4.587c.545-.006.445 1.168.445 1.171H9.384a58 58 0 0 1-.112 3.797h2.712c.388.023.393 1.251.393 1.266H9.183a9.2 9.2 0 0 1-.408 2.102l.757-.604c.452.456 1.512 1.712 1.906 2.177c.473.681.063 2.081.063 2.081l-2.794-3.382c-.653 2.518-1.845 3.607-1.845 3.607c-.523.468-1.58.82-2.64.516c2.218-1.73 3.44-3.917 3.667-6.497H4.491c0-.015.197-1.243.806-1.266h2.71c.024-.32.086-3.254.086-3.797H6.598c-.136.406-.158.447-.268.753c-.594 1.095-1.603 1.122-1.907 1.155c.906-1.821 1.416-3.6 1.591-4.064c.425-1.124 1.671-1.125 1.671-1.125M13.078 6h6.377v11.33h-2.573l-2.184 1.373l-.401-1.373h-1.219zm1.313 1.219v8.86h.623l.263.937l1.455-.938h1.456v-8.86z"/>',
+};
+
+const iconKeyByName: Record<string, string> = {
+	主页: "home",
+	归档: "archive",
+	课程资料: "school",
+	链接: "link",
+	我的: "user",
+	关于: "info",
+	GitHub: "github",
+	Bilibili: "bilibili",
+	知乎: "zhihu",
+	随记: "notebook",
+	日记: "notebook",
+	相册: "image",
+	我的设备: "devices",
+	设备: "devices",
+	关于我: "idcard",
+	友链: "friends",
+};
+
+function navLabel(item: Pick<NavItem, "name" | "i18nKey">): string {
+	return item.i18nKey ? i18n(item.i18nKey) : item.name;
+}
+
+function iconSvg(item: Pick<NavItem, "name" | "icon">): string {
+	const key = item.icon ?? iconKeyByName[item.name] ?? "link";
+	const brand = brandIcons[key];
+	if (brand) {
+		return `<svg class="nav-icon nav-icon-brand" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true" focusable="false">${brand}</svg>`;
+	}
+	const stroke = strokeIcons[key] ?? strokeIcons.link;
+	return `<svg class="nav-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${stroke}</svg>`;
+}
+---
+
+<header class="site-header no-print">
+	<a href="/" class="brand" aria-label={site.title}>
+		<img
+			src={site.logoDark}
+			alt={site.title}
+			width="843"
+			height="189"
+			class="brand-logo"
+			loading="eager"
+		/>
+	</a>
+
+	<nav class="primary-nav" aria-label={i18n(I18nKey.navMainLabel)}>
+		<ul class="nav-list">
+			{
+				navLinks.map((item) =>
+					item.children ? (
+						<li class="nav-dropdown">
+							<button
+								type="button"
+								class:list={[
+									"nav-pill nav-dropdown-trigger",
+									{ active: isGroupActive(item.children) },
+								]}
+								aria-haspopup="true"
+								aria-expanded="false"
+							>
+								<Fragment set:html={iconSvg(item)} />
+								<span>{navLabel(item)}</span>
+								<svg
+									width="12"
+									height="12"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									class="dropdown-caret"
+									aria-hidden="true"
+								>
+									<path d="m6 9 6 6 6-6" />
+								</svg>
+							</button>
+							<ul class="dropdown-menu">
+								{item.children.map((child) => (
+									<li>
+										<a
+											href={child.href}
+											target={child.external ? "_blank" : undefined}
+											rel={child.external ? "noopener noreferrer" : undefined}
+											class:list={[
+												"dropdown-link",
+												{ active: !child.external && isHrefActive(child.href) },
+											]}
+										>
+											<span class="dropdown-main">
+												<Fragment set:html={iconSvg(child)} />
+												<span>{navLabel(child)}</span>
+											</span>
+											{child.external && (
+												<span class="ext-arrow" aria-hidden="true">
+													↗
+												</span>
+											)}
+										</a>
+									</li>
+								))}
+							</ul>
+						</li>
+					) : (
+						<li>
+							<a
+								href={item.href}
+								class:list={["nav-pill", { active: isHrefActive(item.href) }]}
+							>
+								<Fragment set:html={iconSvg(item)} />
+								<span>{navLabel(item)}</span>
+							</a>
+						</li>
+					),
+				)
+			}
+		</ul>
+	</nav>
+
+	<div class="right-tools">
+		<button
+			type="button"
+			class="search-btn"
+			id="search-open-btn"
+			data-open-search
+			aria-label={i18n(I18nKey.siteSearch)}
+		>
+			<svg
+				width="15"
+				height="15"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+			>
+				<circle cx="11" cy="11" r="8" />
+				<path d="m21 21-4.3-4.3" />
+			</svg>
+			<span class="search-label">{i18n(I18nKey.search)}</span>
+		</button>
+
+		{
+			showLayoutToggle && (
+				<button
+					type="button"
+					class="icon-btn layout-toggle-btn"
+					id="post-layout-toggle"
+					title={i18n(I18nKey.navLayoutToggleTitle)}
+					aria-label={i18n(I18nKey.navLayoutToggleAria)}
+					data-label-grid={i18n(I18nKey.switchToGridMode)}
+					data-label-list={i18n(I18nKey.switchToListMode)}
+				>
+					<span id="icon-layout-grid" class="icon-wrap">
+						<svg
+							width="16"
+							height="16"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.9"
+							aria-hidden="true"
+						>
+							<rect x="3" y="3" width="7" height="7" rx="1" />
+							<rect x="14" y="3" width="7" height="7" rx="1" />
+							<rect x="3" y="14" width="7" height="7" rx="1" />
+							<rect x="14" y="14" width="7" height="7" rx="1" />
+						</svg>
+					</span>
+					<span id="icon-layout-list" class="icon-wrap" hidden>
+						<svg
+							width="16"
+							height="16"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.9"
+							aria-hidden="true"
+						>
+							<line x1="4" y1="6" x2="20" y2="6" />
+							<line x1="4" y1="12" x2="20" y2="12" />
+							<line x1="4" y1="18" x2="20" y2="18" />
+						</svg>
+					</span>
+				</button>
+			)
+		}
+
+		<button
+			type="button"
+			class="icon-btn mobile-menu-btn"
+			id="mobile-menu-toggle"
+			aria-label={i18n(I18nKey.navOpenMenu)}
+			data-label-open={i18n(I18nKey.navOpenMenu)}
+			data-label-close={i18n(I18nKey.navCloseMenu)}
+			aria-expanded="false"
+			aria-controls="mobile-nav-drawer"
+		>
+			<svg
+				width="19"
+				height="19"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				aria-hidden="true"
+			>
+				<path d="M4 7h16M4 12h16M4 17h16" />
+			</svg>
+		</button>
+	</div>
+</header>
+
+<div id="mobile-nav-drawer" class="mobile-drawer no-print" hidden>
+	<nav aria-label={i18n(I18nKey.navMobileLabel)} class="mobile-drawer-inner">
+		{
+			navLinks
+				.filter((item) => !item.desktopOnly)
+				.map((item) =>
+					item.children ? (
+						<div class="mobile-group">
+							<div class="mobile-group-label">
+								<Fragment set:html={iconSvg(item)} />
+								<span class="font-mono">{navLabel(item)}</span>
+							</div>
+							<div class="mobile-group-items">
+								{item.children.map((child) => (
+									<a
+										href={child.href}
+										target={child.external ? "_blank" : undefined}
+										rel={child.external ? "noopener noreferrer" : undefined}
+										class:list={[
+											"mobile-nav-item",
+											{ active: !child.external && isHrefActive(child.href) },
+										]}
+									>
+										<span class="mobile-nav-main">
+											<Fragment set:html={iconSvg(child)} />
+											<span>{navLabel(child)}</span>
+										</span>
+										{child.external && (
+											<span class="mobile-ext" aria-hidden="true">
+												↗
+											</span>
+										)}
+									</a>
+								))}
+							</div>
+						</div>
+					) : (
+						<a
+							href={item.href}
+							class:list={["mobile-nav-item", { active: isHrefActive(item.href) }]}
+						>
+							<span class="mobile-nav-main">
+								<Fragment set:html={iconSvg(item)} />
+								<span>{navLabel(item)}</span>
+							</span>
+						</a>
+					),
+				)
+		}
+	</nav>
+</div>
+
+<script>
+	/* ------------------------------------------------------------------
+	   Header interactions. Everything is re-bound against the live DOM on
+	   every `astro:page-load` (ClientRouter swaps the body), while the
+	   document-level listeners are installed exactly once on `window`.
+	   ------------------------------------------------------------------ */
+	type PostLayout = "list" | "grid";
+
+	const LAYOUT_KEY = "postListLayout";
+	const DRAWER_ID = "mobile-nav-drawer";
+	const TOGGLE_ID = "mobile-menu-toggle";
+	const LIST_ID = "post-list-container";
+	const LAYOUT_BTN_ID = "post-layout-toggle";
+
+	function getDrawer(): HTMLElement | null {
+		return document.getElementById(DRAWER_ID);
+	}
+
+	function getMenuButton(): HTMLElement | null {
+		return document.getElementById(TOGGLE_ID);
+	}
+
+	function setDrawer(open: boolean) {
+		const drawer = getDrawer();
+		if (!drawer) return;
+		drawer.toggleAttribute("hidden", !open);
+		drawer.classList.toggle("is-open", open);
+		const btn = getMenuButton();
+		if (btn) {
+			btn.setAttribute("aria-expanded", open ? "true" : "false");
+			btn.setAttribute(
+				"aria-label",
+				open ? (btn.dataset.labelClose || "Close menu") : (btn.dataset.labelOpen || "Open menu"),
+			);
+		}
+	}
+
+	function closeDropdowns(blurFocus = false) {
+		document.querySelectorAll<HTMLElement>(".nav-dropdown.is-open").forEach((li) => {
+			li.classList.remove("is-open");
+			li.querySelector<HTMLElement>(".nav-dropdown-trigger")?.setAttribute(
+				"aria-expanded",
+				"false",
+			);
+		});
+		if (blurFocus) {
+			const active = document.activeElement;
+			if (active instanceof HTMLElement && active.closest(".nav-dropdown")) active.blur();
+		}
+	}
+
+	function readLayout(): PostLayout {
+		try {
+			return localStorage.getItem(LAYOUT_KEY) === "grid" ? "grid" : "list";
+		} catch {
+			return "list";
+		}
+	}
+
+	function applyLayout(layout: PostLayout) {
+		const listContainer = document.getElementById(LIST_ID);
+		if (!listContainer) return;
+		listContainer.classList.toggle("is-list", layout === "list");
+		listContainer.classList.toggle("is-grid", layout === "grid");
+		listContainer.dataset.layout = layout;
+		document
+			.getElementById("icon-layout-grid")
+			?.toggleAttribute("hidden", layout === "grid");
+		document
+			.getElementById("icon-layout-list")
+			?.toggleAttribute("hidden", layout === "list");
+		const layoutBtn = document.getElementById(LAYOUT_BTN_ID);
+		if (layoutBtn) {
+			layoutBtn.setAttribute("aria-pressed", layout === "grid" ? "true" : "false");
+			layoutBtn.setAttribute(
+				"title",
+				layout === "grid"
+					? (layoutBtn.dataset.labelList || "Switch to List Mode")
+					: (layoutBtn.dataset.labelGrid || "Switch to Grid Mode"),
+			);
+		}
+	}
+
+	function toggleLayout() {
+		const listContainer = document.getElementById(LIST_ID);
+		if (!listContainer) return;
+		const current =
+			listContainer.dataset.layout === "grid" || listContainer.dataset.layout === "list"
+				? (listContainer.dataset.layout as PostLayout)
+				: readLayout();
+		const next: PostLayout = current === "grid" ? "list" : "grid";
+		applyLayout(next);
+		try {
+			localStorage.setItem(LAYOUT_KEY, next);
+		} catch {
+			// ignore storage errors
+		}
+	}
+
+	/* Delegated capture listener: one registration, works after every swap. */
+	function onDocumentClick(event: MouseEvent) {
+		const target = event.target;
+		if (!(target instanceof Element)) return;
+
+		// Layout switch lives in the header on home pages. Own it here so the
+		// page script never flips it a second time on the same click.
+		if (target.closest(`#${LAYOUT_BTN_ID}`)) {
+			event.preventDefault();
+			event.stopPropagation();
+			toggleLayout();
+			return;
+		}
+
+		if (target.closest(`#${TOGGLE_ID}`)) {
+			const drawer = getDrawer();
+			const willOpen = !drawer || drawer.hasAttribute("hidden");
+			setDrawer(willOpen);
+			closeDropdowns();
+			return;
+		}
+
+		const dropdownTrigger = target.closest<HTMLElement>(".nav-dropdown-trigger");
+		if (dropdownTrigger) {
+			const li = dropdownTrigger.closest<HTMLElement>(".nav-dropdown");
+			const willOpen = !li?.classList.contains("is-open");
+			if (li && willOpen) {
+				closeDropdowns();
+				li.classList.add("is-open");
+				dropdownTrigger.setAttribute("aria-expanded", "true");
+			} else {
+				// `:focus-within` would keep the panel visible after a click, so drop focus too.
+				closeDropdowns(true);
+				dropdownTrigger.setAttribute("aria-expanded", "false");
+			}
+			return;
+		}
+
+		const drawer = getDrawer();
+		if (drawer && !drawer.hasAttribute("hidden")) {
+			if (target.closest(`#${DRAWER_ID}`)) {
+				// Following a drawer link should leave the drawer closed.
+				if (target.closest("a")) setDrawer(false);
+			} else {
+				setDrawer(false);
+			}
+		}
+
+		if (!target.closest(".nav-dropdown")) closeDropdowns();
+	}
+
+	function onDocumentKeydown(event: KeyboardEvent) {
+		if (event.key !== "Escape") return;
+		closeDropdowns(true);
+		setDrawer(false);
+	}
+
+	interface HeaderWindow extends Window {
+		__ahHeaderListening?: boolean;
+	}
+
+	const w = window as HeaderWindow;
+	if (!w.__ahHeaderListening) {
+		w.__ahHeaderListening = true;
+		document.addEventListener("click", onDocumentClick, true);
+		document.addEventListener("keydown", onDocumentKeydown);
+		// Leaving the mobile breakpoint should not leave a drawer behind.
+		window
+			.matchMedia("(min-width: 880px)")
+			.addEventListener("change", (event) => {
+				if (event.matches) setDrawer(false);
+			});
+	}
+
+	/* Keep the highlighted nav item in sync with the URL after a page swap. */
+	function syncActiveNav() {
+		const pathname = (window.location.pathname || "/").replace(/\/+$/, "") || "/";
+
+		const matches = (href: string | null): boolean => {
+			if (!href || href.includes("?") || /^https?:/i.test(href)) return false;
+			const clean = href.replace(/\/+$/, "");
+			if (clean === "") return pathname === "/" || /^\/\d+$/.test(pathname);
+			return pathname === clean || pathname.startsWith(clean + "/");
+		};
+
+		document.querySelectorAll<HTMLAnchorElement>(".nav-list a.nav-pill[href]").forEach((a) => {
+			a.classList.toggle("active", matches(a.getAttribute("href")));
+		});
+
+		document.querySelectorAll<HTMLElement>(".nav-dropdown").forEach((li) => {
+			let groupActive = false;
+			li.querySelectorAll<HTMLAnchorElement>(".dropdown-link[href]").forEach((a) => {
+				const active = matches(a.getAttribute("href"));
+				a.classList.toggle("active", active);
+				if (active) groupActive = true;
+			});
+			li.querySelector<HTMLElement>(".nav-dropdown-trigger")?.classList.toggle(
+				"active",
+				groupActive,
+			);
+		});
+
+		document.querySelectorAll<HTMLAnchorElement>(".mobile-nav-item[href]").forEach((a) => {
+			a.classList.toggle("active", matches(a.getAttribute("href")));
+		});
+	}
+
+	/* Fresh page (or the first paint): reset transient UI state. */
+	function syncHeader() {
+		closeDropdowns();
+		setDrawer(false);
+		syncActiveNav();
+		if (document.getElementById(LIST_ID)) applyLayout(readLayout());
+	}
+
+	function bootHeader() {
+		// A stale open drawer from the previous page must never survive a swap.
+		syncHeader();
+	}
+
+	if (document.readyState === "loading") {
+		document.addEventListener("DOMContentLoaded", bootHeader, { once: true });
+	} else {
+		bootHeader();
+	}
+	document.addEventListener("astro:page-load", bootHeader);
+</script>
+
+<style>
+	.site-header {
+		position: sticky;
+		top: 0;
+		z-index: 50;
+		height: var(--nav-height);
+		width: 100%;
+		display: flex;
+		align-items: center;
+		gap: 22px;
+		padding: 0 18px;
+		background: rgba(11, 11, 11, 0.9);
+		backdrop-filter: blur(12px);
+		-webkit-backdrop-filter: blur(12px);
+		border-bottom: 1px solid var(--border);
+	}
+
+	@media (min-width: 1024px) {
+		.site-header {
+			padding: 0 36px;
+		}
+	}
+
+	.brand {
+		display: inline-flex;
+		align-items: center;
+		flex-shrink: 0;
+	}
+
+	.brand-logo {
+		height: 28px;
+		width: auto;
+		object-fit: contain;
+	}
+
+	.primary-nav {
+		display: none;
+		align-items: center;
+	}
+
+	@media (min-width: 880px) {
+		.primary-nav {
+			display: flex;
+		}
+	}
+
+	.nav-list {
+		display: flex;
+		align-items: center;
+		gap: 3px;
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	.nav-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 7px 12px;
+		border-radius: 7px;
+		border: 0;
+		background: transparent;
+		font-size: 13.5px;
+		line-height: 1;
+		color: var(--fg-muted);
+		cursor: pointer;
+		transition: background-color 0.16s ease, color 0.16s ease;
+		white-space: nowrap;
+	}
+
+	/* Inline icon set — same 15px footprint everywhere in the header. */
+	.nav-icon {
+		width: 15px;
+		height: 15px;
+		flex-shrink: 0;
+		opacity: 0.8;
+		transition: opacity 0.16s ease;
+	}
+	.nav-icon-brand {
+		width: 14px;
+		height: 14px;
+	}
+	.nav-pill:hover .nav-icon,
+	.nav-pill.active .nav-icon,
+	.dropdown-link:hover .nav-icon,
+	.dropdown-link.active .nav-icon,
+	.mobile-nav-item:hover .nav-icon,
+	.mobile-nav-item.active .nav-icon {
+		opacity: 1;
+	}
+
+	.nav-pill:hover,
+	.nav-dropdown:hover > .nav-pill,
+	.nav-dropdown.is-open > .nav-pill {
+		background: rgba(255, 255, 255, 0.06);
+		color: var(--foreground);
+	}
+
+	.nav-pill.active {
+		background: rgba(255, 255, 255, 0.1);
+		color: var(--foreground);
+		font-weight: 500;
+	}
+
+	.dropdown-caret {
+		opacity: 0.65;
+		transition: transform 0.16s ease;
+	}
+	.nav-dropdown:hover .dropdown-caret,
+	.nav-dropdown.is-open .dropdown-caret {
+		transform: rotate(180deg);
+	}
+
+	.nav-dropdown {
+		position: relative;
+	}
+
+	.dropdown-menu {
+		position: absolute;
+		top: calc(100% + 8px);
+		left: 0;
+		min-width: 164px;
+		list-style: none;
+		margin: 0;
+		padding: 5px;
+		border-radius: 9px;
+		border: 1px solid var(--line-strong);
+		background: #0e0e0d;
+		box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
+		opacity: 0;
+		visibility: hidden;
+		transform: translateY(-4px);
+		transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s;
+	}
+	.nav-dropdown::after {
+		content: "";
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 100%;
+		height: 10px;
+	}
+	.nav-dropdown:hover .dropdown-menu,
+	.nav-dropdown:focus-within .dropdown-menu,
+	.nav-dropdown.is-open .dropdown-menu {
+		opacity: 1;
+		visibility: visible;
+		transform: translateY(0);
+	}
+
+	.dropdown-link {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		padding: 8px 11px;
+		border-radius: 6px;
+		font-size: 13px;
+		color: var(--fg-body);
+		transition: background-color 0.13s ease, color 0.13s ease;
+	}
+	.dropdown-main {
+		display: inline-flex;
+		align-items: center;
+		gap: 9px;
+		min-width: 0;
+	}
+	.dropdown-link:hover,
+	.dropdown-link.active {
+		background: var(--hover);
+		color: var(--primary);
+	}
+	.ext-arrow {
+		font-size: 11px;
+		line-height: 1;
+		color: var(--fg-faint);
+	}
+
+	.right-tools {
+		margin-left: auto;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.search-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		padding: 7px 11px;
+		border-radius: 7px;
+		border: 1px solid var(--border);
+		background: rgba(255, 255, 255, 0.025);
+		color: var(--fg-muted);
+		font-size: 13px;
+		line-height: 1;
+		cursor: pointer;
+		transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+	}
+	.search-btn:hover {
+		border-color: var(--line-strong);
+		background: var(--hover);
+		color: var(--foreground);
+	}
+	.search-label {
+		display: none;
+	}
+	@media (min-width: 640px) {
+		.search-label {
+			display: inline;
+		}
+	}
+
+	.icon-btn {
+		width: 34px;
+		height: 34px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		border-radius: 7px;
+		border: 1px solid var(--border);
+		background: rgba(255, 255, 255, 0.025);
+		color: var(--fg-muted);
+		cursor: pointer;
+		transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+	}
+	.icon-btn:hover {
+		border-color: var(--line-strong);
+		background: var(--hover);
+		color: var(--foreground);
+	}
+
+	.layout-toggle-btn {
+		display: none;
+	}
+	@media (min-width: 768px) {
+		.layout-toggle-btn {
+			display: inline-flex;
+		}
+	}
+
+	@media (min-width: 880px) {
+		.mobile-menu-btn {
+			display: none;
+		}
+	}
+
+	/* Fixed under the sticky header: the drawer is always visible no matter
+	   how far the page has been scrolled. */
+	.mobile-drawer {
+		--header-height: var(--nav-height, 60px);
+		position: fixed;
+		top: var(--header-height, 60px);
+		left: 0;
+		right: 0;
+		max-height: calc(100dvh - var(--header-height, 60px));
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		-webkit-overflow-scrolling: touch;
+		z-index: 60;
+		border-bottom: 1px solid var(--border);
+		background: rgba(11, 11, 11, 0.96);
+		backdrop-filter: blur(16px);
+		-webkit-backdrop-filter: blur(16px);
+		box-shadow: 0 24px 52px rgba(0, 0, 0, 0.58);
+		padding-bottom: env(safe-area-inset-bottom, 0px);
+	}
+	.mobile-drawer[hidden] {
+		display: none;
+	}
+	@media (min-width: 880px) {
+		.mobile-drawer {
+			display: none;
+		}
+	}
+	.mobile-drawer-inner {
+		display: flex;
+		flex-direction: column;
+		padding: 12px 18px 18px;
+		gap: 6px;
+	}
+	.mobile-group {
+		margin-top: 6px;
+		padding-top: 8px;
+		border-top: 1px solid var(--line-soft);
+	}
+	.mobile-group-label {
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		padding: 2px 10px 6px;
+		font-size: 11px;
+		color: var(--fg-label);
+	}
+	.mobile-group-label .nav-icon {
+		width: 13px;
+		height: 13px;
+		opacity: 0.7;
+	}
+	.mobile-group-items {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.mobile-nav-item {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 9px 10px;
+		border-radius: 7px;
+		font-size: 14px;
+		color: var(--fg-body);
+	}
+	.mobile-nav-main {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		min-width: 0;
+	}
+	.mobile-nav-item .nav-icon {
+		width: 16px;
+		height: 16px;
+		opacity: 0.75;
+	}
+	.mobile-ext {
+		font-size: 12px;
+		line-height: 1;
+		color: var(--fg-faint);
+	}
+	.mobile-nav-item:hover,
+	.mobile-nav-item.active {
+		background: var(--hover);
+		color: var(--primary);
+	}
+</style>
