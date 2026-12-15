@@ -8,11 +8,11 @@ import remarkDirective from "remark-directive";
 import { parse as parseHTML } from "node-html-parser";
 
 export const projectRoot = fileURLToPath(new URL("../", import.meta.url));
-// 从 Astro 自身的依赖解析 Markdown/YAML，沿用项目安装的解析器，不增加依赖。
+// Import Astro Markdown parser directly so clean installs need no pnpm hoist assumptions.
 const astroRequire = createRequire(import.meta.resolve("astro/package.json"));
-const markdownRequire = createRequire(astroRequire.resolve("@astrojs/markdown-remark"));
+const markdownRequire = createRequire(import.meta.resolve("@astrojs/markdown-remark"));
 const { parseFrontmatter } = await import("@astrojs/markdown-remark");
-const loadYAML = (text) => parseFrontmatter(`---\n${text}\n---`).frontmatter;
+export const loadYAML = (text) => parseFrontmatter(`---\n${text}\n---`).frontmatter;
 const { unified } = await import(pathToFileURL(markdownRequire.resolve("unified")).href);
 const { default: remarkParse } = await import(pathToFileURL(markdownRequire.resolve("remark-parse")).href);
 const { slug } = await import(pathToFileURL(astroRequire.resolve("github-slugger")).href);

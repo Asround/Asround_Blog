@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import path from "node:path";
-import { auditContent, createFileInspector, projectRoot } from "./check-content.mjs";
+import { auditContent, createFileInspector, projectRoot, loadYAML } from "./check-content.mjs";
 
 function document(body = "", metadata = "", name = "example") {
 	return { file: `src/content/posts/${name}/index.md`, source:
@@ -30,6 +30,12 @@ test("与 Astro 共用元数据规则，拒绝类型错误和重复的 YAML 字�
 	}
 	assert.ok(codes(await run([{ file: "bad.md", source: "# no frontmatter" }])).includes("frontmatter"));
 	assert.ok(codes(await run([document("", "title: ' '")])).includes("yaml"));
+});
+
+test("Astro frontmatter parser keeps YAML 1.2 scalar strings and decimal leading-zero values", async () => {
+ const data = loadYAML("title: On\npriority: 012");
+ assert.equal(data.title, "On");
+ assert.equal(data.priority, 12);
 });
 
 test("日历日期不能被 YAML 静默进位，合法闰年可以通过", async () => {

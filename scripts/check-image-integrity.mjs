@@ -77,6 +77,7 @@ export async function checkRenderedImages({ base, built, snapshot }) {
 				if (built) html = await readFile(path.join(root, decodeURIComponent(route), "index.html"), "utf8");
 				else { const response = await fetch(new URL(route, base), { signal: AbortSignal.timeout(30000) }); assert.ok(response.ok, `Article HTTP ${response.status}: ${route}`); html = await response.text(); }
 				const document = parse(html);
+				assert.ok(document.querySelector("#article-prose"), `Published article missing #article-prose: ${route}`);
 				const body = document.querySelectorAll("#article-prose img");
 				const cover = document.querySelector("#article-content .article-cover-wrap img");
 				const images = cover ? [cover, ...body] : body;

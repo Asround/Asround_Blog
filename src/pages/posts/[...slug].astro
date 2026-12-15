@@ -2,7 +2,6 @@
 import ArticleView from "../../components/ArticleView.astro";
 import {
 	getSortedPosts,
-	hasCustomPermalink,
 	getPostUrl,
 	type PostEntry,
 	removeFileExtension,
@@ -24,15 +23,14 @@ export async function getStaticPaths() {
 
 	for (const entry of posts) {
 		const defaultSlug = removeFileExtension(entry.id);
-		const isCustom = hasCustomPermalink(entry);
-		addPath(defaultSlug, entry, isCustom || getPostUrl(entry) !== `/posts/${defaultSlug}/`);
+		addPath(defaultSlug, entry, `/posts/${defaultSlug}/` !== getPostUrl(entry));
 
 		if (entry.data.alias?.trim()) {
 			const cleanAlias = entry.data.alias
 				.trim()
 				.replace(/^\/+|\/+$/g, "")
 				.replace(/^posts\//, "");
-			addPath(cleanAlias, entry, isCustom);
+			addPath(cleanAlias, entry, `/posts/${cleanAlias}/` !== getPostUrl(entry));
 		}
 	}
 

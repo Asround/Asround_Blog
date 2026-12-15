@@ -228,7 +228,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 							<span class="topbar-meta font-mono">
 								{entry.data.category
 									? categoryLabel(entry.data.category)
-									: "ARTICLE"}
+									: i18n(I18nKey.article)}
 							</span>
 						</div>
 
@@ -445,7 +445,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 									data-pagefind-ignore="all"
 								>
 									<div class="series-box-head">
-										<span class="ah-badge-gold">SERIES</span>
+										<span class="ah-badge-gold">{i18n(I18nKey.series)}</span>
 										<h2 class="series-box-title">
 											{i18nFormat(I18nKey.seriesReadingTitle, { title: postSeries.title })}
 										</h2>

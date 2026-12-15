@@ -276,13 +276,13 @@ async function fetchMetingPlaylistText() {
 						"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
 				},
 			});
-			clearTimeout(timeoutId);
 
 			if (!response.ok) {
 				throw new Error(`HTTP ${response.status}: ${response.statusText}`);
 			}
 
 			const playlist = await response.json();
+			clearTimeout(timeoutId);
 
 			if (!Array.isArray(playlist)) {
 				throw new Error("API response is not an array");
@@ -688,7 +688,8 @@ async function compressFonts() {
 
 					const bytes = fs.readFileSync(fontSrc);
 					if (isVariableFont(bytes)) console.log("Preserving all variable-font glyphs and axes");
-					const fontmin = webFontJob(fontSrc, bytes, text).dest(distFontDir);
+					const tempDir = fs.mkdtempSync(path.join(distFontDir, ".font-tmp-"));
+					const fontmin = webFontJob(fontSrc, bytes, text).dest(tempDir);
 
 					await new Promise((resolve, reject) => {
 						fontmin.run((err, files) => {
@@ -701,9 +702,12 @@ async function compressFonts() {
 					});
 
 					// 检查压缩结果
+					const tempFile = path.join(tempDir, `${baseName}.woff2`);
 					const compressedFile = path.join(distFontDir, `${baseName}.woff2`);
 
-					if (fs.existsSync(compressedFile)) {
+					if (fs.existsSync(tempFile) && fs.statSync(tempFile).size > 0) {
+						fs.copyFileSync(tempFile, compressedFile);
+						fs.rmSync(tempDir, { recursive: true, force: true });
 						const compressedSize = fs.statSync(compressedFile).size;
 						totalCompressedSize += compressedSize;
 						const reduction = (
@@ -747,6 +751,11 @@ async function compressFonts() {
 			}
 
 			process.exit(1);
+		}
+
+		const cjkWoff2 = path.join(distFontDir, "方正黑体-简体.woff2");
+		if (fs.existsSync(path.join(__dirname, "../public/assets/font/方正黑体-简体.TTF"))) {
+			if (!fs.existsSync(cjkWoff2) || fs.statSync(cjkWoff2).size === 0 || fs.statSync(cjkWoff2).size >= 600 * 1024) throw new Error("Expected compressed 方正黑体-简体.woff2 under 600 KB");
 		}
 
 		if (processedCount > 0) {

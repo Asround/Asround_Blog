@@ -51,6 +51,7 @@ export const site = {
 // 兼容原仓库 i18n 与工具函数的导入名
 export const siteConfig = site;
 
+// Kept disabled: custom permalink metadata is honored per article; global format is not generated.
 export const permalinkConfig = {
 	enable: false,
 	format: "%postname%",
