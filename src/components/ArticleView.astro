@@ -16,6 +16,7 @@ import {
 	removeFileExtension,
 	resolvePostCover,
 } from "../utils/posts";
+import Encryptor from "./Encryptor.astro";
 import GiscusComments from "./GiscusComments.astro";
 import SharePosterModal from "./SharePosterModal.astro";
 
@@ -101,6 +102,7 @@ for (const heading of headings) {
 }
 
 const commentTerm = getCommentTerm(canonicalPath, entry.data.commentId);
+const isEncrypted = Boolean(entry.data.encrypted && entry.data.password);
 const showComments = entry.data.comment !== false && !entry.data.draft && !entry.data.encrypted;
 const postLicenseName = entry.data.licenseName || license.name;
 const postLicenseUrl = entry.data.licenseUrl || license.url;
@@ -401,7 +403,15 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 						}
 
 						<div class="ah-prose" id="article-prose" data-fancybox-article="prose">
-							<Content />
+							{
+								isEncrypted ? (
+									<Encryptor password={entry.data.password!}>
+										<Content />
+									</Encryptor>
+								) : (
+									<Content />
+								)
+							}
 						</div>
 
 						<!-- Curated Reading Series Card -->
@@ -448,7 +458,7 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 						<!-- Article Footer Action Bar -->
 						<div
 							id="share-component"
-							class="share-component no-print"
+							class:list={["share-component no-print", { "encrypted-hidden": isEncrypted }]}
 							data-pagefind-ignore="all"
 						>
 							<button
@@ -487,7 +497,11 @@ const licenseWatermarkSvg = (mark: LicenseMark): string => {
 						</div>
 
 						<!-- License & Share Bar -->
-						<div class="license-box" data-pagefind-ignore="all">
+						<div
+							id="license-component"
+							class:list={["license-box", { "encrypted-hidden": isEncrypted }]}
+							data-pagefind-ignore="all"
+						>
 							<div
 								class="license-watermark"
 								data-license-watermark={licenseKey}

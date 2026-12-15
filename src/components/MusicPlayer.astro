@@ -8,10 +8,12 @@ import { musicPlayer } from "../config";
 			id="music-player"
 			class="music-player no-print mode-mini repeat-all"
 			transition:persist="music-player"
+			data-mode={musicPlayer.mode ?? "meting"}
 			data-api={musicPlayer.metingApi}
 			data-server={musicPlayer.server}
 			data-type={musicPlayer.type}
 			data-id={musicPlayer.id}
+			data-local-playlist={JSON.stringify(musicPlayer.localPlaylist ?? [])}
 			data-pagefind-ignore="all"
 		>
 			{/* Error / status toast (dark, red hairline) */}
@@ -778,6 +780,7 @@ import { musicPlayer } from "../config";
 
 		const togglePlay = (): void => {
 			if (!state.playlist.length) {
+				if (sourceMode === "local" && localTracks.length === 0) return;
 				if (!state.requested) void fetchPlaylist();
 				return;
 			}
@@ -853,16 +856,19 @@ import { musicPlayer } from "../config";
 		audio.addEventListener("ended", onEnded);
 		audio.addEventListener("error", onError);
 
-		/* ---------------- meting fetch ---------------- */
+		/* ---------------- local & meting playlist ---------------- */
 
-		const normalize = (data: unknown): Track[] => {
+		const normalize = (data: unknown, allowRelative = false): Track[] => {
 			if (!Array.isArray(data)) return [];
 			const tracks: Track[] = [];
 			for (const item of data) {
 				if (!item || typeof item !== "object") continue;
 				const song = item as Record<string, unknown>;
-				const url = typeof song.url === "string" ? song.url : "";
-				if (!/^(https?:|data:)/i.test(url)) continue;
+				const url = typeof song.url === "string" ? song.url.trim() : "";
+				const validUrl = allowRelative
+					? /^(https?:|data:|\/)/i.test(url)
+					: /^(https?:|data:)/i.test(url);
+				if (!validUrl) continue;
 				let duration = Number(song.duration ?? 0);
 				if (!Number.isFinite(duration) || duration < 0) duration = 0;
 				if (duration > 10000) duration = Math.floor(duration / 1000);
@@ -874,7 +880,43 @@ import { musicPlayer } from "../config";
 			return tracks;
 		};
 
+		const sourceMode = root.dataset.mode === "local" ? "local" : "meting";
+		let localTracks: Track[] = [];
+		try {
+			localTracks = normalize(JSON.parse(root.dataset.localPlaylist ?? "[]"), true);
+		} catch {
+			localTracks = [];
+		}
+
+		const applyLocalPlaylist = (fromFallback = false): void => {
+			setLoading(false);
+			if (localTracks.length > 0) {
+				state.playlist = localTracks;
+				state.failures = 0;
+				renderPlaylist();
+				loadTrack(0, false);
+				if (fromFallback) {
+					showToast("在线音乐接口不可用，已切换至本地歌单");
+				}
+				return;
+			}
+			state.playlist = [];
+			state.requested = sourceMode === "local";
+			renderPlaylistEmpty("暂无本地曲目");
+			miniTitle.textContent = "暂无本地曲目";
+			miniArtist.textContent = "本地播放模式";
+			titleEl.textContent = "暂无本地曲目";
+			artistEl.textContent = "本地播放模式";
+			setCover(miniImg, FALLBACK_COVER);
+			setCover(panelImg, FALLBACK_COVER);
+		};
+
 		const fetchPlaylist = async (): Promise<void> => {
+			if (sourceMode === "local" || localTracks.length > 0) {
+				state.requested = true;
+				applyLocalPlaylist(false);
+				return;
+			}
 			if (state.requested) return;
 			state.requested = true;
 			setLoading(true);
@@ -901,6 +943,10 @@ import { musicPlayer } from "../config";
 				setLoading(false);
 				loadTrack(0, false);
 			} catch {
+				if (localTracks.length > 0) {
+					applyLocalPlaylist(true);
+					return;
+				}
 				state.requested = false;
 				setLoading(false);
 				renderPlaylistEmpty("歌单加载失败，点击封面重试");

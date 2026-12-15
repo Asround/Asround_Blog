@@ -11,9 +11,10 @@ async function getConfig() {
 	const configPath = path.join(__dirname, "../src/config.ts");
 	const configContent = fs.readFileSync(configPath, "utf-8");
 
-	// 提取语言设置
+	// 提取语言设置（兼容 zh-CN 与 zh_CN）
 	const langMatch = configContent.match(/const SITE_LANG = ["'](.+?)["']/);
-	const lang = langMatch ? langMatch[1] : "zh_CN";
+	const rawLang = langMatch ? langMatch[1] : "zh_CN";
+	const lang = rawLang.replace(/-/g, "_");
 
 	// 提取字体配置
 	const fontConfigMatch = configContent.match(/font:\s*\{([\s\S]*?)\n\t\},/);
@@ -192,10 +193,18 @@ async function fetchMetingPlaylistText() {
 		const configPath = path.join(__dirname, "../src/config.ts");
 		const configContent = fs.readFileSync(configPath, "utf-8");
 
-		// 检查音乐播放器是否启用
-		const enableMatch = configContent.match(
-			/musicPlayerConfig:\s*MusicPlayerConfig\s*=\s*\{[\s\S]*?enable:\s*(true|false)/,
+		// 检查音乐播放器是否启用（兼容 musicPlayer 与 musicPlayerConfig）
+		const musicConfigMatch = configContent.match(
+			/(?:musicPlayer|musicPlayerConfig)(?::\s*MusicPlayerConfig)?\s*=\s*\{([\s\S]*?)\};/,
 		);
+		if (!musicConfigMatch) {
+			console.log(
+				"ℹ Music player config not found, skipping Meting API text collection",
+			);
+			return new Set();
+		}
+		const configStr = musicConfigMatch[1];
+		const enableMatch = configStr.match(/enable:\s*(true|false)/);
 		if (!enableMatch || enableMatch[1] === "false") {
 			console.log(
 				"ℹ Music player disabled, skipping Meting API text collection",
@@ -203,45 +212,36 @@ async function fetchMetingPlaylistText() {
 			return new Set();
 		}
 
-		// 提取音乐播放器配置（使用默认值，因为配置可能不完整）
-		// 在实际的音乐播放器组件中，如果配置中没有指定模式，默认使用 "meting"
-		const musicConfigMatch = configContent.match(
-			/musicPlayerConfig:\s*MusicPlayerConfig\s*=\s*\{([\s\S]*?)\}/,
-		);
 		let mode = "meting"; // 默认模式
 		let meting_api =
 			"https://api.injahow.cn/meting/?server=:server&type=:type&id=:id&auth=:auth&r=:r";
-		let meting_id = "14164869977";
+		let meting_id = "17742058095";
 		let meting_server = "netease";
 		let meting_type = "playlist";
 
-		if (musicConfigMatch) {
-			const configStr = musicConfigMatch[1];
+		const modeMatch = configStr.match(/mode:\s*["']([^"']+)["']/);
+		if (modeMatch) {
+			mode = modeMatch[1];
+		}
 
-			const modeMatch = configStr.match(/mode:\s*["']([^"']+)["']/);
-			if (modeMatch) {
-				mode = modeMatch[1];
-			}
+		const apiMatch = configStr.match(/(?:metingApi|meting_api):\s*["']([^"']+)["']/);
+		if (apiMatch) {
+			meting_api = apiMatch[1];
+		}
 
-			const apiMatch = configStr.match(/meting_api:\s*["']([^"']+)["']/);
-			if (apiMatch) {
-				meting_api = apiMatch[1];
-			}
+		const idMatch = configStr.match(/id:\s*["']([^"']+)["']/);
+		if (idMatch) {
+			meting_id = idMatch[1];
+		}
 
-			const idMatch = configStr.match(/id:\s*["']([^"']+)["']/);
-			if (idMatch) {
-				meting_id = idMatch[1];
-			}
+		const serverMatch = configStr.match(/server:\s*["']([^"']+)["']/);
+		if (serverMatch) {
+			meting_server = serverMatch[1];
+		}
 
-			const serverMatch = configStr.match(/server:\s*["']([^"']+)["']/);
-			if (serverMatch) {
-				meting_server = serverMatch[1];
-			}
-
-			const typeMatch = configStr.match(/type:\s*["']([^"']+)["']/);
-			if (typeMatch) {
-				meting_type = typeMatch[1];
-			}
+		const typeMatch = configStr.match(/type:\s*["']([^"']+)["']/);
+		if (typeMatch) {
+			meting_type = typeMatch[1];
 		}
 
 		if (mode !== "meting") {
@@ -339,346 +339,6 @@ async function fetchMetingPlaylistText() {
 	}
 }
 
-// 获取 Bilibili 番剧数据中的文字
-async function fetchBilibiliAnimeText() {
-	try {
-		// 读取配置文件获取番剧配置
-		const configPath = path.join(__dirname, "../src/config.ts");
-		const configContent = fs.readFileSync(configPath, "utf-8");
-
-		// 检查番剧页面是否启用
-		const featurePagesMatch = configContent.match(
-			/featurePages:\s*\{([\s\S]*?)\}/,
-		);
-		if (featurePagesMatch) {
-			const featureConfig = featurePagesMatch[1];
-			const animeMatch = featureConfig.match(/anime:\s*(true|false)/);
-			if (!animeMatch || animeMatch[1] === "false") {
-				console.log(
-					"ℹ Anime page disabled, skipping Bilibili text collection",
-				);
-				return new Set();
-			}
-		}
-
-		// 提取番剧配置
-		const animeModeMatch = configContent.match(
-			/anime:\s*\{[\s\S]*?mode:\s*["']([^"']+)["']/,
-		);
-		const mode = animeModeMatch ? animeModeMatch[1] : "bangumi";
-
-		if (mode !== "bilibili") {
-			console.log(
-				`ℹ Anime mode is not "bilibili", skipping Bilibili text collection`,
-			);
-			return new Set();
-		}
-
-		// 读取 bilibili-data.json 文件
-		const dataFilePath = path.join(__dirname, "../src/data/bilibili-data.json");
-		if (!fs.existsSync(dataFilePath)) {
-			console.log(
-				"ℹ Bilibili data file not found, skipping Bilibili text collection",
-			);
-			return new Set();
-		}
-
-		console.log("ℹ Reading anime data from Bilibili data file...");
-
-		const textSet = new Set();
-		const fileContent = fs.readFileSync(dataFilePath, "utf-8");
-		const animeList = JSON.parse(fileContent);
-
-		if (!Array.isArray(animeList)) {
-			console.log("⚠ Bilibili data is not an array, skipping text collection");
-			return new Set();
-		}
-
-		let processedCount = 0;
-
-		// 处理每个动画条目
-		for (const item of animeList) {
-			// 提取标题
-			const title = item.title || "";
-			for (const char of title) {
-				textSet.add(char);
-			}
-
-			// 提取描述/评价
-			const description = item.description || item.evaluate || "";
-			for (const char of description) {
-				textSet.add(char);
-			}
-
-			// 提取工作室/地区
-			const studio = item.studio || "";
-			for (const char of studio) {
-				textSet.add(char);
-			}
-
-			// 提取年份
-			const year = item.year || "";
-			for (const char of year) {
-				textSet.add(char);
-			}
-
-			// 提取类型/标签/风格
-			if (item.genre && Array.isArray(item.genre)) {
-				item.genre.forEach((genre) => {
-					if (typeof genre === "string") {
-						for (const char of genre) {
-							textSet.add(char);
-						}
-					}
-				});
-			}
-
-			// 提取副标题（如果有）
-			const subtitle = item.subtitle || "";
-			if (subtitle) {
-				for (const char of subtitle) {
-					textSet.add(char);
-				}
-			}
-
-			processedCount++;
-		}
-
-		if (processedCount > 0) {
-			console.log(
-				`✓ Successfully processed ${processedCount} anime items from Bilibili data`,
-			);
-		} else {
-			console.log("⚠ No anime data found in Bilibili data file");
-		}
-
-		return textSet;
-	} catch (error) {
-		console.log(
-			`⚠ Error processing Bilibili data: ${error.message}, skipping Bilibili text collection`,
-		);
-		return new Set();
-	}
-}
-
-// 获取 Bangumi API 番剧数据中的文字
-async function fetchBangumiAnimeText() {
-	try {
-		// 读取配置文件获取番剧配置
-		const configPath = path.join(__dirname, "../src/config.ts");
-		const configContent = fs.readFileSync(configPath, "utf-8");
-
-		// 检查番剧页面是否启用
-		const featurePagesMatch = configContent.match(
-			/featurePages:\s*\{([\s\S]*?)\}/,
-		);
-		if (featurePagesMatch) {
-			const featureConfig = featurePagesMatch[1];
-			const animeMatch = featureConfig.match(/anime:\s*(true|false)/);
-			if (!animeMatch || animeMatch[1] === "false") {
-				console.log(
-					"ℹ Anime page disabled, skipping Bangumi API text collection",
-				);
-				return new Set();
-			}
-		}
-
-		// 提取番剧配置
-		const bangumiUserIdMatch = configContent.match(
-			/bangumi:\s*\{[\s\S]*?userId:\s*["']([^"']+)["']/,
-		);
-		const animeModeMatch = configContent.match(
-			/anime:\s*\{[\s\S]*?mode:\s*["']([^"']+)["']/,
-		);
-
-		const userId = bangumiUserIdMatch ? bangumiUserIdMatch[1] : null;
-		const mode = animeModeMatch ? animeModeMatch[1] : "bangumi";
-
-		if (mode !== "bangumi" || !userId) {
-			console.log(
-				`ℹ Anime mode is not "bangumi" or no userId configured, skipping Bangumi API text collection`,
-			);
-			return new Set();
-		}
-
-		console.log("ℹ Fetching anime data from Bangumi API...");
-		console.log(`  User ID: ${userId}`);
-
-		const textSet = new Set();
-		const BANGUMI_API_BASE = "https://api.bgm.tv";
-
-		// Bangumi 收藏类型：1=想看，2=看过，3=在看，4=搁置，5=抛弃
-		const collectionTypes = [1, 2, 3, 4, 5];
-
-		// 获取单个收藏列表
-		async function fetchCollection(userId, subjectType, type) {
-			try {
-				let allData = [];
-				let offset = 0;
-				const limit = 50;
-				let hasMore = true;
-
-				while (hasMore) {
-					const controller = new AbortController();
-					const timeoutId = setTimeout(() => controller.abort(), 10000);
-
-					const response = await fetch(
-						`${BANGUMI_API_BASE}/v0/users/${userId}/collections?subject_type=${subjectType}&type=${type}&limit=${limit}&offset=${offset}`,
-						{
-							signal: controller.signal,
-							headers: {
-								"User-Agent":
-									"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-							},
-						},
-					);
-					clearTimeout(timeoutId);
-
-					if (!response.ok) {
-						throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-					}
-
-					const data = await response.json();
-
-					if (data.data && data.data.length > 0) {
-						allData = [...allData, ...data.data];
-					}
-
-					if (!data.data || data.data.length < limit) {
-						hasMore = false;
-					} else {
-						offset += limit;
-					}
-
-					// 防止请求过于频繁
-					await new Promise((resolve) => setTimeout(resolve, 200));
-				}
-
-				return allData;
-			} catch (error) {
-				console.log(
-					`⚠ Failed to fetch collection type ${type}: ${error.message}`,
-				);
-				return [];
-			}
-		}
-
-		// 获取相关人员信息（制作公司等）
-		async function fetchSubjectPersons(subjectId) {
-			try {
-				const controller = new AbortController();
-				const timeoutId = setTimeout(() => controller.abort(), 5000);
-
-				const response = await fetch(
-					`${BANGUMI_API_BASE}/v0/subjects/${subjectId}/persons`,
-					{
-						signal: controller.signal,
-						headers: {
-							"User-Agent":
-								"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-						},
-					},
-				);
-				clearTimeout(timeoutId);
-
-				if (!response.ok) {
-					return [];
-				}
-
-				const data = await response.json();
-				return Array.isArray(data) ? data : [];
-			} catch (_error) {
-				return [];
-			}
-		}
-
-		let totalItems = 0;
-
-		// 遍历所有收藏类型
-		for (const type of collectionTypes) {
-			const collections = await fetchCollection(userId, 2, type); // 2=动画
-
-			if (collections.length === 0) {
-				continue;
-			}
-
-			console.log(
-				`✓ Fetched ${collections.length} items from collection type ${type}`,
-			);
-			totalItems += collections.length;
-
-			// 处理每个动画条目
-			for (const item of collections) {
-				const subject = item.subject || {};
-
-				// 提取标题
-				const titleCn = subject.name_cn || "";
-				const title = subject.name || "";
-
-				for (const char of titleCn) {
-					textSet.add(char);
-				}
-				for (const char of title) {
-					textSet.add(char);
-				}
-
-				// 提取简介
-				const summary = subject.short_summary || "";
-				for (const char of summary) {
-					textSet.add(char);
-				}
-
-				// 提取标签
-				if (subject.tags && Array.isArray(subject.tags)) {
-					subject.tags.forEach((tag) => {
-						if (tag.name) {
-							for (const char of tag.name) {
-								textSet.add(char);
-							}
-						}
-					});
-				}
-
-				// 获取制作公司信息（限制并发请求）
-				if (item.subject_id && Math.random() < 0.3) {
-					// 只获取30%的详细信息，避免请求过多
-					const persons = await fetchSubjectPersons(item.subject_id);
-
-					persons.forEach((person) => {
-						if (person.name) {
-							for (const char of person.name) {
-								textSet.add(char);
-							}
-						}
-						if (person.relation) {
-							for (const char of person.relation) {
-								textSet.add(char);
-							}
-						}
-					});
-
-					// 请求间隔
-					await new Promise((resolve) => setTimeout(resolve, 100));
-				}
-			}
-		}
-
-		if (totalItems > 0) {
-			console.log(
-				`✓ Successfully processed ${totalItems} anime items from Bangumi API`,
-			);
-		} else {
-			console.log("⚠ No anime data found from Bangumi API");
-		}
-
-		return textSet;
-	} catch (error) {
-		console.log(
-			`⚠ Error processing Bangumi API config: ${error.message}, skipping anime text collection`,
-		);
-		return new Set();
-	}
-}
 
 // 收集所有使用的文字（用于 CJK 字体）
 async function collectText() {
@@ -856,18 +516,8 @@ async function collectText() {
 		}
 	}
 
-	// 4. 读取 content 目录（根据环境变量决定路径）
-	let contentDir;
-	if (process.env.ENABLE_CONTENT_SYNC === "true" && process.env.CONTENT_DIR) {
-		// 使用环境变量指定的目录（以项目根目录为基准）
-		contentDir = path.join(__dirname, "..", process.env.CONTENT_DIR);
-		console.log(
-			`ℹ Using external content directory: ${process.env.CONTENT_DIR}`,
-		);
-	} else {
-		// 使用默认的 src/content 目录
-		contentDir = path.join(__dirname, "../src/content");
-	}
+	// 4. 读取 content 目录
+	const contentDir = path.join(__dirname, "../src/content");
 
 	// 检查目录是否存在
 	if (!fs.existsSync(contentDir)) {
@@ -883,6 +533,28 @@ async function collectText() {
 				const text = extractText(content, ext);
 				for (const char of text) {
 					// 只保留中文、日文、韩文等 CJK 字符和常用标点
+					if (
+						char.match(
+							/[\u4e00-\u9fff\u3040-\u309f\u30a0-\u30ff\uac00-\ud7af\u3000-\u303f\uff00-\uffef]/,
+						)
+					) {
+						textSet.add(char);
+					}
+				}
+			}
+		});
+	}
+
+	// 4b. 扫描页面、组件和布局中的 CJK 字符，避免 UI 文案缺字
+	for (const uiDirName of ["components", "layouts", "pages"]) {
+		const uiDir = path.join(__dirname, "../src", uiDirName);
+		if (!fs.existsSync(uiDir)) continue;
+		const uiFiles = readFilesRecursively(uiDir);
+		uiFiles.forEach((file) => {
+			const ext = path.extname(file);
+			if ([".astro", ".ts", ".js"].includes(ext)) {
+				const content = fs.readFileSync(file, "utf-8");
+				for (const char of content) {
 					if (
 						char.match(
 							/[\u4e00-\u9fff\u3040-\u309f\u30a0-\u30ff\uac00-\ud7af\u3000-\u303f\uff00-\uffef]/,
@@ -918,34 +590,6 @@ async function collectText() {
 	if (metingTextSet.size > 0) {
 		console.log(
 			`✓ Added ${metingTextSet.size} unique characters from music playlist`,
-		);
-	}
-
-	// 6. 从 Bangumi API 获取番剧数据中的文字
-	const bangumiTextSet = await fetchBangumiAnimeText();
-
-	// 将 Bangumi API 的文字添加到主文字集合中
-	for (const char of bangumiTextSet) {
-		textSet.add(char);
-	}
-
-	if (bangumiTextSet.size > 0) {
-		console.log(
-			`✓ Added ${bangumiTextSet.size} unique characters from Bangumi anime data`,
-		);
-	}
-
-	// 7. 从 Bilibili 数据文件获取番剧数据中的文字
-	const bilibiliTextSet = await fetchBilibiliAnimeText();
-
-	// 将 Bilibili 数据的文字添加到主文字集合中
-	for (const char of bilibiliTextSet) {
-		textSet.add(char);
-	}
-
-	if (bilibiliTextSet.size > 0) {
-		console.log(
-			`✓ Added ${bilibiliTextSet.size} unique characters from Bilibili anime data`,
 		);
 	}
 
@@ -1013,8 +657,9 @@ async function compressFonts() {
 
 			for (const fontFile of fontConfig.files) {
 				const fontSrc = path.join(__dirname, "../public/assets/font", fontFile);
-				const ext = path.extname(fontFile).toLowerCase();
-				const baseName = path.basename(fontFile, ext);
+				const rawExt = path.extname(fontFile);
+				const ext = rawExt.toLowerCase();
+				const baseName = path.basename(fontFile, rawExt);
 
 				if (!fs.existsSync(fontSrc)) {
 					const errorMsg = `❌ Config error [${fontConfig.type}]: Font file does not exist   In config: "${fontFile}"\n   Expected path: public/assets/font/${fontFile}\n   \n   Please check:\n   1. Is the filename correct (case sensitive)?\n   2. Is the file in public/assets/font/?\n   3. Is ${fontConfig.type}.localFonts in src/config.ts correct?`;

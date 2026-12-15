@@ -6,10 +6,11 @@
 	"scripts": {
 		"dev": "astro dev",
 		"start": "astro dev",
-		"build": "astro build && pagefind --site dist",
+		"build": "astro build && pagefind --site dist && node scripts/compress-fonts.js",
 		"preview": "astro preview",
 		"check": "astro check",
 		"check:fonts": "node scripts/check-fonts.mjs",
+		"check:seo": "node scripts/check-seo.mjs",
 		"test:prove": "node scripts/prove-it.mjs",
 		"test": "node scripts/check-fonts.mjs && node scripts/prove-it.mjs && node scripts/check-seo.mjs",
 		"astro": "astro",
@@ -26,6 +27,7 @@
 		"@fancyapps/ui": "6.1.10",
 		"astro": "7.4.2",
 		"astro-expressive-code": "^0.44.3",
+		"crypto-js": "^4.2.0",
 		"giscus": "1.6.0",
 		"hastscript": "^9.0.1",
 		"katex": "^0.19.1",
@@ -54,6 +56,7 @@
 		"@types/mdast": "^4.0.4",
 		"@types/qrcode": "1.5.6",
 		"@types/sanitize-html": "^2.16.2",
+		"fontmin": "^1.1.1",
 		"playwright-core": "1.64.1"
 	},
 	"packageManager": "pnpm@10.22.0",
