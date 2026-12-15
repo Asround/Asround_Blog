@@ -1,228 +1,172 @@
 ---
-import { siteConfig } from "../../../config";
-import I18nKey from "../../../i18n/i18nKey";
-import { i18n } from "../../../i18n/translation";
-import MainGridLayout from "../../../layouts/MainGridLayout.astro";
-// import type { GetStaticPaths } from "astro";
-import type { AlbumGroup, Photo } from "../../../types/album";
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import SideBar from "../../../components/SideBar.astro";
 import { scanAlbums } from "../../../utils/album-scanner";
 import { hasMixedPhotoRatios } from "../../../utils/album-layout";
+import type { AlbumGroup, Photo } from "../../../utils/album-types";
+import "../../../styles/albums.css";
 
-// 检查相册页面是否启用
-if (!siteConfig.featurePages.albums) {
-	return Astro.redirect("/404/");
-}
-
-export const getStaticPaths = async () => {
-	const albumsData = await scanAlbums();
-	return albumsData.map((album) => ({
+export async function getStaticPaths() {
+	const albums = await scanAlbums();
+	return albums.map((album) => ({
 		params: { id: album.id },
 		props: { album },
 	}));
-};
-
-interface Props {
-	album: AlbumGroup;
 }
 
-const { album } = Astro.props;
+const { album } = Astro.props as { album: AlbumGroup };
+const columns = album.columns || 3;
 
-if (!album) {
-	return Astro.redirect("/404/");
-}
+/* 原项目布局分支：masonry 配置下按比例是否混合决定瀑布流 / 等比例居中；其余走 grid。 */
+const photoLayout =
+	album.layout === "masonry"
+		? hasMixedPhotoRatios(album.photos)
+			? "masonry"
+			: "balanced"
+		: "grid";
 
-const photoLayout = album.layout === "masonry"
-	? (hasMixedPhotoRatios(album.photos) ? "masonry" : "balanced")
-	: "grid";
+/* 兼容旧版测试锚点：.photos-grid.is-masonry / .photos-grid.is-uniform */
+const compatClass = photoLayout === "masonry" ? "is-masonry" : "is-uniform";
 ---
 
-<MainGridLayout title={album.title} description={album.description || album.title}>
-  <div class="flex w-full rounded-[var(--radius-large)] overflow-hidden relative min-h-32">
-    <div class="card-base z-10 px-9 py-6 relative w-full">
-      
-      <!-- 返回按钮 -->
-      <div class="mb-6">
-        <a 
-          href="/albums/" 
-          class="inline-flex items-center gap-2 text-neutral-600 dark:text-neutral-400 hover:text-[var(--primary)] transition-colors"
-        >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
-          </svg>
-          {i18n(I18nKey.albumsBackToList)}
-        </a>
-      </div>
+<BaseLayout
+	title={album.title}
+	description={album.description || album.title}
+	canonicalPath={`/albums/${album.id}/`}
+>
+	<div class="ah-main-grid">
+		<div class="ah-grid-sidebar">
+			<SideBar />
+		</div>
 
-      <!-- 相册标题信息 -->
-      <header class="mb-8">
-        <h1 class="text-3xl font-bold text-neutral-900 dark:text-neutral-100 mb-3">
-          {album.title}
-        </h1>
-        
-        {album.description && (
-          <p class="text-neutral-600 dark:text-neutral-400 mb-4">
-            {album.description}
-          </p>
-        )}
-        
-        <!-- 相册元数据 -->
-        <div class="flex flex-wrap items-center gap-4 text-sm text-neutral-500 dark:text-neutral-500">
-          <span>{album.photos.length} {album.photos.length > 1 ? i18n(I18nKey.albumsPhotosCount) : i18n(I18nKey.albumsPhotoCount)}</span>
-          <time>{new Date(album.date).toLocaleDateString('zh-CN')}</time>
-          {album.location && (
-            <span class="flex items-center gap-1">
-              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                <path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"></path>
-              </svg>
-              {album.location}
-            </span>
-          )}
-        </div>
-        
-        <!-- 标签 -->
-        {album.tags && album.tags.length > 0 && (
-          <div class="flex flex-wrap gap-2 mt-4">
-            {album.tags.map((tag: string) => (
-              <span class="btn-regular h-8 text-sm px-3 rounded-lg">
-                {tag}
-              </span>
-            ))}
-          </div>
-        )}
-      </header>
+		<div class="ah-grid-content">
+			<header class="ah-page-header">
+				<a href="/albums/" class="back-link font-mono">
+					← 返回相册
+				</a>
 
-      <!-- 照片网格 -->
-      <div 
-        class={`photo-gallery ${photoLayout}-layout`}
-        data-layout={photoLayout}
-        data-columns={album.columns || 3}
-      >
-        {album.photos.map((photo: Photo, _index: number) => (
-          <figure class="photo-item group relative overflow-hidden rounded-lg">
-            <a 
-              href={photo.src}
-              data-no-swup
-              data-src={photo.src}
-              data-fancybox={`album-${album.id}`}
-              class="photo-link block"
-            >
-              <img 
-                src={photo.src}
-                alt={photo.alt}
-                width={photo.width}
-                height={photo.height}
-                class="photo-image cursor-pointer"
-                loading="lazy"
-                decoding="async"
-                onload="this.removeAttribute('loading')"
-              />
-            </a>
-          </figure>
-        ))}
-      </div>
-    </div>
-  </div>
+				<h1 class="ah-page-title">{album.title}</h1>
 
-</MainGridLayout>
+				{album.description && <p class="ah-page-subtitle">{album.description}</p>}
+
+				<div class="album-meta font-mono">
+					<span>{album.photos.length} 张照片</span>
+					<time datetime={album.date}>
+						{new Date(album.date).toLocaleDateString("zh-CN")}
+					</time>
+					{album.location && (
+						<span class="album-location">
+							<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+								<path
+									fill-rule="evenodd"
+									d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z"
+									clip-rule="evenodd"
+								/>
+							</svg>
+							{album.location}
+						</span>
+					)}
+				</div>
+
+				{album.tags && album.tags.length > 0 && (
+					<div class="album-tags">
+						{album.tags.map((tag) => (
+							<span class="ah-badge">{tag}</span>
+						))}
+					</div>
+				)}
+			</header>
+
+			<section class="photos-section">
+				<div
+					class:list={[
+						"photo-gallery",
+						`${photoLayout}-layout`,
+						`layout-${photoLayout}`,
+						"photos-grid",
+						compatClass,
+					]}
+					data-layout={photoLayout}
+					data-columns={columns}
+				>
+					{
+						album.photos.map((photo: Photo, index: number) => (
+							<figure class="photo-item">
+								<a
+									href={photo.src}
+									data-no-swup
+									data-src={photo.src}
+									data-fancybox={`album-${album.id}`}
+									class="photo-link"
+								>
+									<img
+										src={photo.src}
+										alt={photo.alt || photo.title || `${album.title} #${index + 1}`}
+										width={photo.width}
+										height={photo.height}
+										class="photo-image"
+										loading="lazy"
+										decoding="async"
+										onload="this.removeAttribute('loading')"
+									/>
+								</a>
+							</figure>
+						))
+					}
+				</div>
+			</section>
+		</div>
+	</div>
+</BaseLayout>
 
 <style>
-  .grid-layout {
-    display: grid;
-    gap: 1rem;
-    align-items: start;
-  }
-  
-  .grid-layout[data-columns="2"] {
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  }
-  
-  .grid-layout[data-columns="3"] {
-    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-  }
-  
-  .grid-layout[data-columns="4"] {
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  }
-  
-  .masonry-layout {
-    column-count: 3;
-    column-gap: 1rem;
-  }
+	.back-link {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		margin-bottom: 16px;
+		font-size: 11.5px;
+		letter-spacing: 0.06em;
+		color: var(--fg-muted);
+		transition: color 0.15s ease;
+	}
+	.back-link:hover {
+		color: var(--primary);
+	}
 
-  .masonry-layout[data-columns="2"] {
-    column-count: 2;
-  }
+	.album-meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 14px;
+		margin-top: 16px;
+		font-size: 10.5px;
+		letter-spacing: 0.06em;
+		color: var(--fg-label);
+	}
+	.album-location {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+	}
+	.album-location svg {
+		width: 12px;
+		height: 12px;
+	}
 
-  .masonry-layout[data-columns="3"] {
-    column-count: 3;
-  }
+	.album-tags {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin-top: 14px;
+	}
 
-  .masonry-layout[data-columns="4"] {
-    column-count: 4;
-  }
-
-  .masonry-layout .photo-item {
-    break-inside: avoid;
-    margin-bottom: 1rem;
-  }
-
-  /* 等比例相册保持按行阅读，末行不足一整行时整体居中。 */
-  .balanced-layout {
-    --album-columns: 3;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    align-items: flex-start;
-    gap: 1rem;
-  }
-
-  .balanced-layout[data-columns="2"] {
-    --album-columns: 2;
-  }
-
-  .balanced-layout[data-columns="4"] {
-    --album-columns: 4;
-  }
-
-  .balanced-layout .photo-item {
-    flex: 0 0 calc((100% - (var(--album-columns) - 1) * 1rem) / var(--album-columns));
-    transition: none;
-  }
-
-  .photo-item {
-    margin-top: 0;
-    min-width: 0;
-  }
-
-  .photo-link:focus-visible {
-    outline: 2px solid var(--primary);
-    outline-offset: -3px;
-  }
-
-  @media (max-width: 768px) {
-    .balanced-layout[data-columns] {
-      --album-columns: 2;
-    }
-
-    .masonry-layout[data-columns] {
-      column-count: 2;
-    }
-  }
-
-  @media (max-width: 480px) {
-    .balanced-layout[data-columns] {
-      --album-columns: 1;
-    }
-
-    .masonry-layout[data-columns] {
-      column-count: 1;
-    }
-  }
-
-  @media print {
-    .masonry-layout[data-columns] {
-      column-count: 2;
-    }
-  }
-  
+	.photos-section {
+		padding: 30px 22px 64px;
+	}
+	@media (min-width: 768px) {
+		.photos-section {
+			padding: 36px 36px 76px;
+		}
+	}
 </style>

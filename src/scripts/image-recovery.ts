@@ -1,100 +1,171 @@
-import { onPageView, runOnce } from "../utils/page-view";
+/**
+ * Inline image failure recovery.
+ *
+ * A failed image is wrapped in a small frame and covered by a retry panel.
+ * Retrying simply reassigns the current `src` (which keeps any signed query
+ * string and `srcset` intact) and gives the network ten seconds to recover.
+ */
 
-type Recovery = { panel: HTMLElement; frame?: HTMLElement; media?: Element; timer?: number };
-const selector = "#post-container .markdown-content img, [data-image-recovery] img";
+const IMAGE_SELECTOR =
+	"#post-container .ah-prose img, [data-image-recovery] img";
 
-runOnce("image-recovery", () => {
-	let states = new WeakMap<HTMLImageElement, Recovery>();
-	const timers = new Set<number>();
-	function stop(state: Recovery) {
-		if (state.timer) { clearTimeout(state.timer); timers.delete(state.timer); state.timer = undefined; }
+type RecoveryState = {
+	panel: HTMLElement;
+	frame?: HTMLElement;
+	media?: Element;
+	timer?: number;
+};
+
+let states = new WeakMap<HTMLImageElement, RecoveryState>();
+const timers = new Set<number>();
+
+function stopTimer(state: RecoveryState): void {
+	if (state.timer) {
+		window.clearTimeout(state.timer);
+		timers.delete(state.timer);
+		state.timer = undefined;
 	}
-	function recovered(image: HTMLImageElement) {
-		const state = states.get(image);
-		if (!state || !image.naturalWidth) return;
-		stop(state);
+}
+
+function isRecoverable(image: HTMLImageElement): boolean {
+	return image.matches(IMAGE_SELECTOR) && Boolean(image.getAttribute("src"));
+}
+
+function recovered(image: HTMLImageElement): void {
+	const state = states.get(image);
+	if (!state || !image.naturalWidth) return;
+
+	stopTimer(state);
+	image.classList.remove("image-load-failed");
+	state.panel.remove();
+	if (state.frame && state.media) state.frame.replaceWith(state.media);
+	states.delete(image);
+}
+
+function failed(image: HTMLImageElement): void {
+	if (!isRecoverable(image)) return;
+
+	const existing = states.get(image);
+	if (existing) {
+		stopTimer(existing);
+		const retry = existing.panel.querySelector<HTMLButtonElement>("button");
+		const status = existing.panel.querySelector<HTMLElement>("[role=status]");
+		if (retry) retry.disabled = false;
+		if (status) status.textContent = "图片加载失败";
+		return;
+	}
+
+	const panel = document.createElement("span");
+	panel.className = "image-recovery-panel";
+	panel.setAttribute("data-pagefind-ignore", "all");
+
+	const message = document.createElement("span");
+	message.setAttribute("role", "status");
+	message.textContent = "图片加载失败";
+
+	const retry = document.createElement("button");
+	retry.type = "button";
+	retry.className = "image-recovery-retry";
+	retry.textContent = "重试";
+
+	panel.append(message, retry);
+
+	let original: URL | undefined;
+	try {
+		original = new URL(
+			image.dataset.originalSrc || image.currentSrc || image.src,
+			location.href,
+		);
+	} catch {
+		// Invalid image URLs can still be retried from their current src.
+	}
+
+	if (original && ["http:", "https:"].includes(original.protocol)) {
+		const link = document.createElement("a");
+		link.href = original.href;
+		link.target = "_blank";
+		link.rel = "noopener noreferrer";
+		link.textContent = "查看原图";
+		panel.append(link);
+	}
+
+	const state: RecoveryState = { panel };
+	const wrapper = image.closest<HTMLElement>("[data-image-recovery]");
+	if (wrapper) {
+		wrapper.append(panel);
+	} else {
+		const media = image.closest("a") ?? image;
+		const rect = image.getBoundingClientRect();
+		const width = rect.width || 360;
+		const height = rect.height || 160;
+		const frame = document.createElement("span");
+		frame.className = "image-recovery-frame";
+		frame.style.width = `${width}px`;
+		frame.style.aspectRatio = `${width} / ${height}`;
+		media.before(frame);
+		frame.append(media, panel);
+		state.frame = frame;
+		state.media = media;
+	}
+
+	image.classList.add("image-load-failed");
+	states.set(image, state);
+
+	retry.addEventListener("click", (event) => {
+		event.preventDefault();
+		event.stopPropagation();
+		if (retry.disabled) return;
+
+		retry.disabled = true;
+		message.textContent = "正在重试…";
+		image.loading = "eager";
+		// Reassigning the same source preserves signed URLs and srcset.
+		image.src = image.src;
+
+		state.timer = window.setTimeout(() => {
+			stopTimer(state);
+			retry.disabled = false;
+			message.textContent = "加载超时，可再次重试或查看原图";
+		}, 10_000);
+		timers.add(state.timer);
+	});
+}
+
+document.addEventListener(
+	"error",
+	(event) => {
+		if (event.target instanceof HTMLImageElement) failed(event.target);
+	},
+	true,
+);
+
+document.addEventListener(
+	"load",
+	(event) => {
+		if (event.target instanceof HTMLImageElement) recovered(event.target);
+	},
+	true,
+);
+
+function init(): void {
+	for (const timer of timers) window.clearTimeout(timer);
+	timers.clear();
+
+	// Restore any stale recovery markup before rescanning.
+	for (const panel of document.querySelectorAll(".image-recovery-panel")) panel.remove();
+	for (const frame of document.querySelectorAll(".image-recovery-frame")) {
+		frame.replaceWith(...Array.from(frame.childNodes));
+	}
+	for (const image of document.querySelectorAll<HTMLImageElement>(IMAGE_SELECTOR)) {
 		image.classList.remove("image-load-failed");
-		state.panel.remove();
-		if (state.frame && state.media) state.frame.replaceWith(state.media);
-		states.delete(image);
 	}
-	function failed(image: HTMLImageElement) {
-		if (!image.matches(selector) || !image.getAttribute("src")) return;
-		const existing = states.get(image);
-		if (existing) {
-			stop(existing);
-			existing.panel.querySelector("button")!.disabled = false;
-			existing.panel.querySelector("[role=status]")!.textContent = "图片加载失败";
-			return;
-		}
-		const panel = document.createElement("span");
-		panel.className = "image-recovery-panel";
-		panel.dataset.pagefindIgnore = "";
-		const message = document.createElement("span");
-		message.setAttribute("role", "status");
-		message.textContent = "图片加载失败";
-		const retry = document.createElement("button");
-		retry.type = "button";
-		retry.textContent = "重试";
-		retry.className = "btn-regular";
-		panel.append(message, retry);
-		let original: URL | undefined;
-		try { original = new URL(image.dataset.originalSrc || image.currentSrc || image.src, location.href); } catch { /* Invalid image URLs still offer retry. */ }
-		if (original && ["http:", "https:"].includes(original.protocol)) {
-			const link = document.createElement("a");
-			link.href = original.href;
-			link.target = "_blank";
-			link.rel = "noopener noreferrer";
-			link.dataset.noSwup = "";
-			link.textContent = "查看原图";
-			panel.append(link);
-		}
-		const state: Recovery = { panel };
-		const wrapper = image.closest("[data-image-recovery]");
-		if (wrapper) wrapper.append(panel);
-		else {
-			const media = image.closest("a") || image;
-			const rect = image.getBoundingClientRect();
-			const frame = document.createElement("span");
-			frame.className = "image-recovery-frame";
-			frame.style.width = `${rect.width || 360}px`;
-			frame.style.aspectRatio = `${rect.width || 360} / ${rect.height || 160}`;
-			media.before(frame);
-			frame.append(media, panel);
-			state.frame = frame;
-			state.media = media;
-		}
-		image.classList.add("image-load-failed");
-		states.set(image, state);
-		retry.addEventListener("click", event => {
-			event.preventDefault();
-			event.stopPropagation();
-			if (retry.disabled) return;
-			retry.disabled = true;
-			message.textContent = "正在重试…";
-			image.loading = "eager";
-			// Reassign the same source: signed external URLs and srcset stay intact.
-			image.src = image.src;
-			state.timer = window.setTimeout(() => {
-				stop(state);
-				retry.disabled = false;
-				message.textContent = "加载超时，可再次重试或查看原图";
-			}, 10000);
-			timers.add(state.timer);
-		});
+
+	states = new WeakMap();
+	for (const image of document.querySelectorAll<HTMLImageElement>(IMAGE_SELECTOR)) {
+		if (image.complete && !image.naturalWidth) failed(image);
 	}
-	document.addEventListener("error", event => { if (event.target instanceof HTMLImageElement) failed(event.target); }, true);
-	document.addEventListener("load", event => { if (event.target instanceof HTMLImageElement) recovered(event.target); }, true);
-	function init() {
-		for (const timer of timers) clearTimeout(timer);
-		timers.clear();
-		// Cached Swup pages may retain recovery markup; restore it before rescanning.
-		for (const panel of document.querySelectorAll(".image-recovery-panel")) panel.remove();
-		for (const frame of document.querySelectorAll(".image-recovery-frame")) frame.replaceWith(...frame.childNodes);
-		for (const image of document.querySelectorAll<HTMLImageElement>(selector)) image.classList.remove("image-load-failed");
-		states = new WeakMap();
-		for (const image of document.querySelectorAll<HTMLImageElement>(selector)) if (image.complete && !image.naturalWidth) failed(image);
-	}
-	init();
-	onPageView(init);
-});
+}
+
+init();
+
+export {};

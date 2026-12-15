@@ -29,10 +29,11 @@ Hey, 我是 Asround, 本科学习微电子相关的内容, 对数字方面的知
 
 ### 字体说明
 
-中文采用 "[方正黑体](https://ziyouziti.com/mianfeiziti-86.html)", 英文采用 "[TikTokSans](https://ziyouziti.com/mianfeiziti-466.html)".
+中文采用 "[方正黑体](https://ziyouziti.com/mianfeiziti-86.html)", 英文采用 "[TikTokSans](https://ziyouziti.com/mianfeiziti-466.html)", 代码块与行内代码单独采用 "[JetBrains Mono](https://www.jetbrains.com/lp/mono/)".
 
 - 方正黑体为方正四大免费商用字体, 不需要方正方面进行授权即可直接免费商用;
-- TikTok Sans 是 TikTok 发布的一款免费开源西文字体, 遵循 OFL 协议, 个人、公司、甲方、乙方全场景 0 授权费.
+- TikTok Sans 是 TikTok 发布的一款免费开源西文字体, 遵循 OFL 协议, 个人、公司、甲方、乙方全场景 0 授权费;
+- JetBrains Mono 是 JetBrains 发布的免费开源等宽编程字体, 遵循 SIL OFL 1.1 协议, 个人与商用均免费, 专用于代码块与行内代码展示.
 
 ### 源码仓库
 
@@ -42,10 +43,6 @@ Hey, 我是 Asround, 本科学习微电子相关的内容, 对数字方面的知
 
 ### 模版说明
 
-本网站基于 **Astro** 框架搭建, 使用 [Mizuki](https://github.com/matsuzaka-yuki/mizuki) 主题.
+本网站基于 **Astro** 框架搭建, 早期使用 [Mizuki](https://github.com/matsuzaka-yuki/mizuki) 主题构建, 后续参考 [AI Hero](https://www.aihero.dev/) 的暗黑极简风格进行了整体重置与重构.
 
 ::github{repo="matsuzaka-yuki/Mizuki"}
-
----
-
-*Built with ❤️ using Astro and inspired by modern web design principles.*

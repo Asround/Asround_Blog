@@ -1,67 +1,105 @@
 ---
-
 import { getEntry, render } from "astro:content";
-import Markdown from "@components/misc/Markdown.astro";
-import I18nKey from "../i18n/i18nKey";
-import { i18n } from "../i18n/translation";
-import MainGridLayout from "../layouts/MainGridLayout.astro";
-import { frontendConfig, siteConfig } from "../config";
-import { getCategoryUrl, url } from "../utils/url-utils";
-import { Icon } from "astro-icon/components";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import SideBar from "../components/SideBar.astro";
 
-const aboutPost = await getEntry("spec", "about");
+const aboutEntry = await getEntry("spec", "about");
 
-if (!aboutPost) {
+if (!aboutEntry) {
 	throw new Error("About page content not found");
 }
 
-const { Content } = await render(aboutPost);
-const title = i18n(I18nKey.about);
+const { Content } = await render(aboutEntry);
 ---
-<MainGridLayout title={title}>
-	<!-- 引入右侧边栏布局管理器 -->
-  <script>
-    import('../scripts/right-sidebar-layout.js');
-  </script>
-    <div class="flex w-full rounded-[var(--radius-large)] overflow-hidden relative min-h-32">
-        <div class="card-base z-10 px-9 py-6 relative w-full">
-            <!-- 页面标题 -->
-            <div class="flex flex-col items-start justify-center mb-8 lg:flex-row lg:justify-between lg:gap-6 lg:pb-5 lg:border-b lg:border-[var(--line-divider)]">
-              <div>
-                <h1 class="text-4xl font-bold text-black/90 dark:text-white/90 mb-2 relative
-                          before:w-1 before:h-8 before:rounded-md before:bg-[var(--primary)]
-                          before:absolute before:top-1/2 before:-translate-y-1/2 before:-left-4">
-                    {title}
-                </h1>
-                {frontendConfig.resourceEntry.enable && <p class="hidden lg:block text-sm text-50 mt-3">微电子学习笔记、课程资料、工具教程和生活记录。</p>}
-              </div>
-              {frontendConfig.resourceEntry.enable && (
-                <nav aria-label="关于页快捷入口" class="hidden lg:flex flex-wrap items-center gap-2 mt-1 shrink-0">
-                    <a class="about-quick-link" href={url('/archive/')}><Icon name="material-symbols:article-outline" />文章归档<span aria-hidden="true">↗</span></a>
-                    <a class="about-quick-link" href={getCategoryUrl(frontendConfig.resourceEntry.category)}><Icon name="material-symbols:school-outline" />{frontendConfig.resourceEntry.label}<span aria-hidden="true">↗</span></a>
-                    {siteConfig.featurePages.diary && <a class="about-quick-link" href={url('/diary/')}><Icon name="material-symbols:book-outline" />生活日记<span aria-hidden="true">↗</span></a>}
-                </nav>
-              )}
-            </div>
-            <!-- 从MD文件读取的内容 -->
-            <Markdown class="mt-2">
-                <Content />
-            </Markdown>
-        </div>
-    </div>
-</MainGridLayout>
+
+<BaseLayout title="关于我" description="关于 Asround 与本站说明" canonicalPath="/about/">
+	<div class="ah-main-grid">
+		<div class="ah-grid-sidebar">
+			<SideBar />
+		</div>
+
+		<div class="ah-grid-content">
+			<header class="ah-page-header">
+				<div class="about-header-row">
+					<div>
+						<h1 class="ah-page-title">关于我</h1>
+						<p class="ah-page-subtitle">
+							微电子学习笔记、课程资料、工具教程和生活记录。
+						</p>
+					</div>
+
+					<nav class="about-quick-links" aria-label="关于页快捷入口">
+						<a class="ah-btn-ghost ah-btn-ghost-sm about-quick-link" href="/archive/">
+							文章归档<span aria-hidden="true">↗</span>
+						</a>
+						<a
+							class="ah-btn-ghost ah-btn-ghost-sm about-quick-link"
+							href="/archive/?category=Learning%20Resource%20Sharing"
+						>
+							课程资料<span aria-hidden="true">↗</span>
+						</a>
+						<a class="ah-btn-ghost ah-btn-ghost-sm about-quick-link" href="/diary/">
+							生活日记<span aria-hidden="true">↗</span>
+						</a>
+					</nav>
+				</div>
+			</header>
+
+			<div class="about-body">
+				<div class="ah-prose about-prose">
+					<Content />
+				</div>
+			</div>
+		</div>
+	</div>
+</BaseLayout>
 
 <style>
-.about-quick-link {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 9px 12px; border-radius: 9px;
-    border: 1px solid var(--line-divider);
-    background: var(--btn-regular-bg); color: var(--btn-content);
-    font-size: 13px; font-weight: 600;
-    transition: background-color 150ms ease, border-color 150ms ease;
-}
-.about-quick-link:hover { background: var(--btn-regular-bg-hover); border-color: var(--primary); }
-.about-quick-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
-.about-quick-link :global(svg) { width: 16px; height: 16px; }
-.about-quick-link span { opacity: 0.65; }
+	.about-header-row {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 20px;
+	}
+	@media (min-width: 900px) {
+		.about-header-row {
+			flex-direction: row;
+			align-items: center;
+			justify-content: space-between;
+			gap: 32px;
+		}
+	}
+
+	.about-quick-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		flex-shrink: 0;
+	}
+	.about-quick-link {
+		gap: 6px;
+	}
+	.about-quick-link span {
+		opacity: 0.6;
+		transition: opacity 0.15s ease;
+	}
+	.about-quick-link:hover {
+		border-color: var(--accent-line);
+	}
+	.about-quick-link:hover span {
+		opacity: 1;
+	}
+
+	.about-body {
+		padding: 40px 22px 64px;
+	}
+	@media (min-width: 768px) {
+		.about-body {
+			padding: 44px 36px 72px;
+		}
+	}
+
+	.about-prose {
+		max-width: 880px;
+	}
 </style>

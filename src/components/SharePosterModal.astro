@@ -1,0 +1,924 @@
+---
+interface Props {
+	title: string;
+	author: string;
+	description?: string;
+	pubDate: string;
+	coverUrl?: string | null;
+	avatarUrl?: string | null;
+	canonicalUrl: string;
+}
+
+const {
+	title,
+	author,
+	description = "",
+	pubDate,
+	coverUrl = null,
+	avatarUrl = null,
+	canonicalUrl,
+} = Astro.props;
+---
+
+<div class="article-share-poster" data-share-poster-root data-pagefind-ignore="all">
+	<button
+		type="button"
+		class="ah-btn-ghost ah-btn-ghost-sm share-trigger-btn"
+		data-share-article
+		aria-label="分享文章"
+		aria-haspopup="dialog"
+		aria-controls="article-share-dialog"
+		title="分享文章海报"
+	>
+		<svg
+			width="14"
+			height="14"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="1.9"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+			aria-hidden="true"
+		>
+			<circle cx="18" cy="5" r="3"></circle>
+			<circle cx="6" cy="12" r="3"></circle>
+			<circle cx="18" cy="19" r="3"></circle>
+			<path d="m8.6 13.5 6.8 4"></path>
+			<path d="m15.4 6.5-6.8 4"></path>
+		</svg>
+		<span>分享海报</span>
+	</button>
+
+	<dialog
+		id="article-share-dialog"
+		class="share-dialog no-print"
+		aria-labelledby="share-dialog-title"
+		data-pagefind-ignore="all"
+		data-title={title}
+		data-author={author}
+		data-description={description}
+		data-pub-date={pubDate}
+		data-cover-url={coverUrl ?? ""}
+		data-avatar-url={avatarUrl ?? ""}
+		data-canonical-url={canonicalUrl}
+	>
+		<div class="share-poster-card">
+			<header class="share-poster-head">
+				<div>
+					<p class="share-poster-eyebrow">SHARE</p>
+					<h2 id="share-dialog-title" class="share-poster-title">分享文章</h2>
+				</div>
+				<button
+					type="button"
+					class="share-poster-close"
+					data-share-close
+					aria-label="关闭分享窗口"
+				>
+					✕
+				</button>
+			</header>
+
+			<div class="share-poster-preview" data-share-preview>
+				<div class="share-poster-loading" data-share-loading role="status">
+					<span class="share-poster-spinner" aria-hidden="true"></span>
+					<span>正在生成海报…</span>
+				</div>
+				<img
+					id="share-poster-img"
+					class="share-poster-image"
+					alt="文章分享海报"
+					hidden
+				/>
+				<div class="share-poster-error" data-share-error role="status" hidden>
+					<p class="share-poster-error-text" data-share-error-text>
+						分享图片生成失败，可以重试或直接复制文章链接。
+					</p>
+					<button type="button" class="share-poster-retry" data-share-retry>
+						重新生成
+					</button>
+				</div>
+			</div>
+
+			<p class="share-poster-message" data-share-message role="status" hidden></p>
+
+			<div class="share-poster-actions">
+				<button type="button" class="share-poster-action" data-share-copy>
+					<svg
+						width="15"
+						height="15"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.9"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<rect x="9" y="9" width="13" height="13" rx="2"></rect>
+						<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+					</svg>
+					<span data-share-copy-label>复制链接</span>
+				</button>
+				<button
+					type="button"
+					class="share-poster-action is-primary"
+					data-share-download
+					disabled
+				>
+					<svg
+						width="15"
+						height="15"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.9"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<path d="M12 3v12"></path>
+						<path d="m7 10 5 5 5-5"></path>
+						<path d="M5 21h14"></path>
+					</svg>
+					<span>保存海报</span>
+				</button>
+			</div>
+		</div>
+	</dialog>
+</div>
+
+<script>
+	import QRCode from "qrcode";
+	import { copyText } from "../utils/clipboard";
+	import { limitCanvasLines, wrapCanvasText as getLines } from "../utils/poster-text";
+
+	const FONT_FAMILY = 'TikTokSans-VariableFont_opsz,slnt,wdth,wght, 方正黑体-简体, sans-serif';
+	const ACCENT = "#c396f5";
+	const SCALE = 2;
+	const WIDTH = 425 * SCALE;
+	const PADDING = 34 * SCALE;
+	const CONTENT_WIDTH = WIDTH - PADDING * 2;
+
+	/*
+	 * 全站启用 <ClientRouter />：首次加载之后 DOMContentLoaded 不会再触发，SPA
+	 * 切页只有 astro:page-load。所有绑定收敛到 initSharePoster()，并用
+	 * data-share-bound 标记保证同一份 DOM 不会重复绑定（点一次只弹一次）。
+	 */
+	function initSharePoster(): void {
+		const root = document.querySelector<HTMLElement>("[data-share-poster-root]");
+		const trigger = root?.querySelector<HTMLButtonElement>("[data-share-article]");
+		const dialog = root?.querySelector<HTMLDialogElement>("#article-share-dialog");
+
+		if (!root || !trigger || !dialog) return;
+		if (root.dataset.shareBound === "1") return;
+		root.dataset.shareBound = "1";
+
+		const shareDialog: HTMLDialogElement = dialog;
+		const shareTrigger: HTMLButtonElement = trigger;
+		const preview = dialog.querySelector<HTMLElement>("[data-share-preview]");
+		const loading = dialog.querySelector<HTMLElement>("[data-share-loading]");
+		const posterImg = dialog.querySelector<HTMLImageElement>("#share-poster-img");
+		const errorBox = dialog.querySelector<HTMLElement>("[data-share-error]");
+		const errorText = dialog.querySelector<HTMLElement>("[data-share-error-text]");
+		const retryButton = dialog.querySelector<HTMLButtonElement>("[data-share-retry]");
+		const messageEl = dialog.querySelector<HTMLElement>("[data-share-message]");
+		const copyButton = dialog.querySelector<HTMLButtonElement>("[data-share-copy]");
+		const copyLabel = dialog.querySelector<HTMLElement>("[data-share-copy-label]");
+		const downloadButton = dialog.querySelector<HTMLButtonElement>("[data-share-download]");
+		const closeButton = dialog.querySelector<HTMLButtonElement>("[data-share-close]");
+
+		const config = {
+			title: dialog.dataset.title ?? "",
+			author: dialog.dataset.author ?? "",
+			description: dialog.dataset.description ?? "",
+			pubDate: dialog.dataset.pubDate ?? "",
+			coverUrl: dialog.dataset.coverUrl || null,
+			avatarUrl: dialog.dataset.avatarUrl || null,
+			canonicalUrl: dialog.dataset.canonicalUrl ?? window.location.href,
+		};
+
+		let posterDataUrl: string | null = null;
+		let generating = false;
+		let copyTimer = 0;
+		let lastTrigger: HTMLElement | null = null;
+
+		const slug = (() => {
+			try {
+				const url = new URL(config.canonicalUrl);
+				const part = url.pathname.split("/").filter(Boolean).pop();
+				return part ? decodeURIComponent(part) : "article";
+			} catch {
+				return "article";
+			}
+		})();
+
+		function loadImage(src: string | null): Promise<HTMLImageElement | null> {
+			if (!src) return Promise.resolve(null);
+			return new Promise((resolve) => {
+				const image = new Image();
+				image.crossOrigin = "anonymous";
+				const timer = window.setTimeout(() => finish(null), 8000);
+				const finish = (result: HTMLImageElement | null) => {
+					window.clearTimeout(timer);
+					image.onload = null;
+					image.onerror = null;
+					resolve(result);
+				};
+				image.onload = () => finish(image);
+				image.onerror = () => finish(null);
+				image.src = src;
+			});
+		}
+
+		function roundedRect(
+			ctx: CanvasRenderingContext2D,
+			x: number,
+			y: number,
+			width: number,
+			height: number,
+			radius: number,
+		): void {
+			ctx.beginPath();
+			ctx.moveTo(x + radius, y);
+			ctx.lineTo(x + width - radius, y);
+			ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+			ctx.lineTo(x + width, y + height - radius);
+			ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+			ctx.lineTo(x + radius, y + height);
+			ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+			ctx.lineTo(x, y + radius);
+			ctx.quadraticCurveTo(x, y, x + radius, y);
+			ctx.closePath();
+		}
+
+		function drawCover(
+			ctx: CanvasRenderingContext2D,
+			image: HTMLImageElement,
+			x: number,
+			y: number,
+			width: number,
+			height: number,
+			radius: number,
+		): void {
+			const imageRatio = image.width / image.height;
+			const targetRatio = width / height;
+			let sx = 0;
+			let sy = 0;
+			let sourceWidth = image.width;
+			let sourceHeight = image.height;
+
+			if (imageRatio > targetRatio) {
+				sourceWidth = sourceHeight * targetRatio;
+				sx = (image.width - sourceWidth) / 2;
+			} else {
+				sourceHeight = sourceWidth / targetRatio;
+				sy = (image.height - sourceHeight) / 2;
+			}
+
+			ctx.save();
+			roundedRect(ctx, x, y, width, height, radius);
+			ctx.clip();
+			ctx.drawImage(
+				image,
+				sx,
+				sy,
+				sourceWidth,
+				sourceHeight,
+				x,
+				y,
+				width,
+				height,
+			);
+			ctx.restore();
+		}
+
+		type DateParts = { day: string; month: string; year: string };
+
+		function parseDate(value: string): DateParts | null {
+			const date = new Date(value);
+			if (Number.isNaN(date.getTime())) return null;
+			return {
+				day: String(date.getDate()).padStart(2, "0"),
+				month: String(date.getMonth() + 1).padStart(2, "0"),
+				year: String(date.getFullYear()),
+			};
+		}
+
+		function setMessage(text: string): void {
+			if (!messageEl) return;
+			messageEl.textContent = text;
+			messageEl.hidden = !text;
+		}
+
+		function setLoading(visible: boolean): void {
+			if (loading) loading.hidden = !visible;
+		}
+
+		function renderPoster(dataUrl: string): void {
+			if (!preview || !posterImg) return;
+			posterImg.src = dataUrl;
+			posterImg.hidden = false;
+			if (errorBox) errorBox.hidden = true;
+			setLoading(false);
+		}
+
+		function renderRetry(): void {
+			if (!preview) return;
+			setLoading(false);
+			if (posterImg) posterImg.hidden = true;
+			if (errorBox) errorBox.hidden = false;
+		}
+
+		async function generatePoster(): Promise<void> {
+			if (generating) return;
+
+			generating = true;
+			posterDataUrl = null;
+			if (downloadButton) downloadButton.disabled = true;
+			setMessage("");
+			if (posterImg) posterImg.hidden = true;
+			if (errorBox) errorBox.hidden = true;
+			setLoading(true);
+
+			try {
+				if (document.fonts?.ready) await document.fonts.ready;
+
+				const qrCodeUrl = await QRCode.toDataURL(config.canonicalUrl, {
+					margin: 1,
+					width: 100 * SCALE,
+					color: { dark: "#000000", light: "#ffffff" },
+				});
+
+				const [qrImage, coverImage, avatarImage] = await Promise.all([
+					loadImage(qrCodeUrl),
+					loadImage(config.coverUrl),
+					loadImage(config.avatarUrl),
+				]);
+
+				const canvas = document.createElement("canvas");
+				const ctx = canvas.getContext("2d");
+				if (!ctx) throw new Error("Canvas context not available");
+
+				const accentHeight = 5 * SCALE;
+				const coverHeight = coverImage ? 200 * SCALE : 0;
+				const coverGap = coverImage ? 22 * SCALE : 0;
+				const dateFontSize = 12 * SCALE;
+				const dateHeight = 18 * SCALE;
+				const dateGap = 8 * SCALE;
+				const titleFontSize = 26 * SCALE;
+				const titleLineHeight = 34 * SCALE;
+				const descFontSize = 15 * SCALE;
+				const descLineHeight = 25 * SCALE;
+				const descGap = 12 * SCALE;
+				const dividerGap = 22 * SCALE;
+				const footerGap = 22 * SCALE;
+				const avatarSize = 52 * SCALE;
+				const qrOuterSize = 96 * SCALE;
+				const qrPadding = 8 * SCALE;
+				const qrCaptionGap = 7 * SCALE;
+				const qrCaptionSize = 11 * SCALE;
+				const footerHeight = Math.max(
+					avatarSize,
+					qrOuterSize + qrCaptionGap + qrCaptionSize,
+				);
+
+				ctx.font = `700 ${titleFontSize}px ${FONT_FAMILY}`;
+				const titleLines = limitCanvasLines(
+					ctx,
+					getLines(ctx, config.title, CONTENT_WIDTH),
+					CONTENT_WIDTH,
+					12,
+				);
+
+				let descriptionLines: string[] = [];
+				if (config.description) {
+					ctx.font = `${descFontSize}px ${FONT_FAMILY}`;
+					descriptionLines = limitCanvasLines(
+						ctx,
+						getLines(ctx, config.description, CONTENT_WIDTH),
+						CONTENT_WIDTH,
+						6,
+					);
+				}
+
+				const titleHeight = titleLines.length * titleLineHeight;
+				const descriptionHeight = descriptionLines.length * descLineHeight;
+				const canvasHeight =
+					accentHeight +
+					PADDING +
+					coverHeight +
+					coverGap +
+					dateHeight +
+					dateGap +
+					titleHeight +
+					(descriptionLines.length ? descGap + descriptionHeight : 0) +
+					dividerGap +
+					1 +
+					footerGap +
+					footerHeight +
+					PADDING;
+
+				canvas.width = WIDTH;
+				canvas.height = Math.ceil(canvasHeight);
+
+				ctx.fillStyle = "#100f0e";
+				ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+				ctx.strokeStyle = "#26242b";
+				ctx.lineWidth = 1.5 * SCALE;
+				ctx.strokeRect(
+					0.75 * SCALE,
+					0.75 * SCALE,
+					WIDTH - 1.5 * SCALE,
+					canvas.height - 1.5 * SCALE,
+				);
+
+				ctx.fillStyle = ACCENT;
+				ctx.fillRect(0, 0, WIDTH, accentHeight);
+
+				let cursorY = accentHeight + PADDING;
+
+				if (coverImage) {
+					drawCover(
+						ctx,
+						coverImage,
+						PADDING,
+						cursorY,
+						CONTENT_WIDTH,
+						coverHeight,
+						14 * SCALE,
+					);
+					cursorY += coverHeight + coverGap;
+				}
+
+				const date = parseDate(config.pubDate);
+				if (date) {
+					ctx.textAlign = "left";
+					ctx.textBaseline = "top";
+					ctx.fillStyle = ACCENT;
+					ctx.font = `600 ${dateFontSize}px ${FONT_FAMILY}`;
+					ctx.fillText(
+						`${date.year}.${date.month}.${date.day}`,
+						PADDING,
+						cursorY,
+					);
+				}
+				cursorY += dateHeight + dateGap;
+
+				ctx.textAlign = "left";
+				ctx.textBaseline = "top";
+				ctx.fillStyle = "#f4f3f1";
+				ctx.font = `700 ${titleFontSize}px ${FONT_FAMILY}`;
+				for (const line of titleLines) {
+					ctx.fillText(line, PADDING, cursorY);
+					cursorY += titleLineHeight;
+				}
+
+				if (descriptionLines.length) {
+					cursorY += descGap;
+					ctx.fillStyle = "rgba(244, 243, 241, 0.68)";
+					ctx.font = `${descFontSize}px ${FONT_FAMILY}`;
+					for (const line of descriptionLines) {
+						ctx.fillText(line, PADDING, cursorY);
+						cursorY += descLineHeight;
+					}
+				}
+
+				cursorY += dividerGap;
+				ctx.beginPath();
+				ctx.strokeStyle = "#26242b";
+				ctx.lineWidth = 1 * SCALE;
+				ctx.moveTo(PADDING, cursorY);
+				ctx.lineTo(WIDTH - PADDING, cursorY);
+				ctx.stroke();
+				cursorY += 1 + footerGap;
+
+				const footerTop = cursorY;
+				const qrX = WIDTH - PADDING - qrOuterSize;
+
+				ctx.fillStyle = "#ffffff";
+				roundedRect(
+					ctx,
+					qrX,
+					footerTop,
+					qrOuterSize,
+					qrOuterSize,
+					10 * SCALE,
+				);
+				ctx.fill();
+
+				if (qrImage) {
+					const innerSize = qrOuterSize - qrPadding * 2;
+					ctx.drawImage(
+						qrImage,
+						qrX + qrPadding,
+						footerTop + qrPadding,
+						innerSize,
+						innerSize,
+					);
+				}
+
+				ctx.textAlign = "center";
+				ctx.textBaseline = "top";
+				ctx.fillStyle = "rgba(244, 243, 241, 0.52)";
+				ctx.font = `${qrCaptionSize}px ${FONT_FAMILY}`;
+				ctx.fillText(
+					"扫码阅读",
+					qrX + qrOuterSize / 2,
+					footerTop + qrOuterSize + qrCaptionGap,
+				);
+
+				const avatarY = footerTop + (qrOuterSize - avatarSize) / 2;
+				if (avatarImage) {
+					ctx.save();
+					ctx.beginPath();
+					ctx.arc(
+						PADDING + avatarSize / 2,
+						avatarY + avatarSize / 2,
+						avatarSize / 2,
+						0,
+						Math.PI * 2,
+					);
+					ctx.closePath();
+					ctx.clip();
+					ctx.drawImage(avatarImage, PADDING, avatarY, avatarSize, avatarSize);
+					ctx.restore();
+
+					ctx.beginPath();
+					ctx.arc(
+						PADDING + avatarSize / 2,
+						avatarY + avatarSize / 2,
+						avatarSize / 2,
+						0,
+						Math.PI * 2,
+					);
+					ctx.strokeStyle = "#26242b";
+					ctx.lineWidth = 2 * SCALE;
+					ctx.stroke();
+				}
+
+				const avatarOffset = avatarImage ? avatarSize + 18 * SCALE : 0;
+				const textX = PADDING + avatarOffset;
+				const authorWidth = qrX - textX - 20 * SCALE;
+
+				ctx.textAlign = "left";
+				ctx.textBaseline = "top";
+				ctx.fillStyle = "rgba(244, 243, 241, 0.52)";
+				ctx.font = `500 ${12 * SCALE}px ${FONT_FAMILY}`;
+				ctx.fillText("作者", textX, footerTop + 8 * SCALE);
+
+				ctx.fillStyle = "#f4f3f1";
+				ctx.font = `700 ${20 * SCALE}px ${FONT_FAMILY}`;
+				const authorLines = limitCanvasLines(
+					ctx,
+					getLines(ctx, config.author, authorWidth),
+					authorWidth,
+					2,
+				);
+				for (const [index, line] of authorLines.entries()) {
+					ctx.fillText(
+						line,
+						textX,
+						footerTop + (32 + index * 25) * SCALE,
+					);
+				}
+
+				posterDataUrl = canvas.toDataURL("image/png");
+				renderPoster(posterDataUrl);
+				if (downloadButton) downloadButton.disabled = false;
+			} catch (error) {
+				console.error("Failed to generate share poster:", error);
+				if (errorText) {
+					errorText.textContent = "分享图片生成失败，可以重试或直接复制文章链接。";
+				}
+				setMessage("");
+				renderRetry();
+			} finally {
+				generating = false;
+			}
+		}
+
+		function downloadPoster(): void {
+			if (!posterDataUrl) return;
+			const link = document.createElement("a");
+			link.href = posterDataUrl;
+			link.download = `poster-${slug}.png`;
+			link.click();
+		}
+
+		function closeDialog(): void {
+			if (shareDialog.open) shareDialog.close();
+			const focusTarget = lastTrigger?.isConnected ? lastTrigger : shareTrigger;
+			focusTarget.focus({ preventScroll: true });
+		}
+
+		function openDialog(opener: HTMLElement): void {
+			lastTrigger = opener;
+			if (!shareDialog.open) {
+				if (typeof shareDialog.showModal === "function") shareDialog.showModal();
+				else shareDialog.setAttribute("open", "");
+			}
+			if (!posterDataUrl && !generating) void generatePoster();
+		}
+
+		shareTrigger.addEventListener("click", () => openDialog(shareTrigger));
+
+		/* 侧栏的「分享海报」按钮直接绑定在元素上：不用 document 级委托，
+		   避免 SPA 切页后旧实例的监听同时响应，既不弹两次，也不会去操作
+		   已经脱离文档的 <dialog>（showModal 会抛异常）。 */
+		for (const externalTrigger of document.querySelectorAll<HTMLButtonElement>(
+			"[data-share-article-trigger]",
+		)) {
+			if (externalTrigger.dataset.shareBound === "1") continue;
+			externalTrigger.dataset.shareBound = "1";
+			externalTrigger.addEventListener("click", (event) => {
+				event.preventDefault();
+				openDialog(externalTrigger);
+			});
+		}
+		closeButton?.addEventListener("click", closeDialog);
+		retryButton?.addEventListener("click", () => void generatePoster());
+
+		shareDialog.addEventListener("cancel", (event) => {
+			event.preventDefault();
+			closeDialog();
+		});
+
+		shareDialog.addEventListener("click", (event) => {
+			if (event.target !== shareDialog) return;
+			const box = shareDialog.getBoundingClientRect();
+			const inside =
+				event.clientX >= box.left &&
+				event.clientX <= box.right &&
+				event.clientY >= box.top &&
+				event.clientY <= box.bottom;
+			if (!inside) closeDialog();
+		});
+
+		copyButton?.addEventListener("click", async () => {
+			const previous = copyLabel?.textContent || "复制链接";
+			try {
+				await copyText(config.canonicalUrl);
+				if (copyLabel) copyLabel.textContent = "已复制 ✓";
+				copyButton.dataset.state = "copied";
+				setMessage("");
+			} catch {
+				setMessage(`复制失败，请手动复制：${config.canonicalUrl}`);
+			}
+			window.clearTimeout(copyTimer);
+			copyTimer = window.setTimeout(() => {
+				if (copyLabel) copyLabel.textContent = previous;
+				delete copyButton?.dataset.state;
+			}, 2000);
+		});
+
+		downloadButton?.addEventListener("click", downloadPoster);
+
+		shareTrigger.dataset.shareReady = "";
+		document.dispatchEvent(new CustomEvent("article-share:ready"));
+	}
+
+	if (document.readyState === "loading") {
+		document.addEventListener("DOMContentLoaded", initSharePoster, { once: true });
+	} else {
+		initSharePoster();
+	}
+	document.addEventListener("astro:page-load", initSharePoster);
+</script>
+
+<style is:global>
+	.article-share-poster {
+		display: inline-flex;
+	}
+
+	.share-dialog {
+		width: min(24rem, calc(100vw - 2rem));
+		max-height: calc(100vh - 2rem);
+		margin: auto;
+		padding: 0;
+		border: 1px solid var(--line-strong);
+		border-radius: 14px;
+		background: var(--card);
+		color: var(--foreground);
+		overflow: auto;
+		box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+	}
+
+	.share-dialog::backdrop {
+		background: rgba(0, 0, 0, 0.68);
+		backdrop-filter: blur(4px);
+	}
+
+	.share-poster-card {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.share-poster-head {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 16px;
+		padding: 16px 18px 12px;
+		border-bottom: 1px solid var(--line-soft);
+	}
+
+	.share-poster-eyebrow {
+		margin: 0 0 4px;
+		font-size: 10px;
+		letter-spacing: 0.16em;
+		color: var(--fg-faint);
+	}
+
+	.share-poster-title {
+		margin: 0;
+		font-size: 15px;
+		font-weight: 650;
+		color: var(--foreground);
+	}
+
+	.share-poster-close {
+		width: 28px;
+		height: 28px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+		border: 1px solid var(--border);
+		border-radius: 7px;
+		background: transparent;
+		color: var(--fg-muted);
+		font-size: 18px;
+		line-height: 1;
+		cursor: pointer;
+		transition:
+			background-color 0.15s ease,
+			color 0.15s ease;
+	}
+
+	.share-poster-close:hover {
+		background: var(--hover);
+		color: var(--foreground);
+	}
+
+	.share-poster-preview {
+		min-height: 220px;
+		max-height: 58vh;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 18px;
+		background: rgba(255, 255, 255, 0.02);
+		overflow: auto;
+	}
+
+	.share-poster-loading {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 10px;
+		font-size: 12.5px;
+		color: var(--fg-muted);
+	}
+
+	.share-poster-loading[hidden] {
+		display: none;
+	}
+
+	.share-poster-spinner {
+		width: 24px;
+		height: 24px;
+		border: 2px solid var(--line-strong);
+		border-top-color: var(--primary);
+		border-radius: 999px;
+		animation: share-poster-spin 0.8s linear infinite;
+	}
+
+	@keyframes share-poster-spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
+	.share-poster-image {
+		display: block;
+		width: auto;
+		max-width: 100%;
+		height: auto;
+		max-height: 54vh;
+		border-radius: 8px;
+		box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
+	}
+
+	.share-poster-image[hidden],
+	.share-poster-error[hidden] {
+		display: none;
+	}
+
+	.share-poster-error {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 10px;
+		text-align: center;
+		font-size: 12.5px;
+		line-height: 1.55;
+		color: var(--fg-muted);
+	}
+
+	.share-poster-error-text {
+		margin: 0;
+		max-width: 24rem;
+	}
+
+	.share-poster-retry {
+		padding: 8px 14px;
+		border: 1px solid var(--line-strong);
+		border-radius: 7px;
+		background: transparent;
+		color: var(--foreground);
+		font-size: 12.5px;
+		cursor: pointer;
+	}
+
+	.share-poster-message {
+		margin: 0;
+		padding: 0 18px 12px;
+		font-size: 12px;
+		line-height: 1.55;
+		color: var(--fg-muted);
+		word-break: break-all;
+	}
+
+	.share-poster-message[hidden] {
+		display: none;
+	}
+
+	.share-poster-actions {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 10px;
+		padding: 14px 18px 18px;
+		border-top: 1px solid var(--line-soft);
+	}
+
+	.share-poster-action {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 7px;
+		padding: 10px 12px;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: transparent;
+		color: var(--fg-body);
+		font-size: 12.5px;
+		line-height: 1;
+		cursor: pointer;
+		transition:
+			border-color 0.15s ease,
+			background-color 0.15s ease,
+			color 0.15s ease;
+	}
+
+	.share-poster-action:hover:not(:disabled) {
+		border-color: var(--line-strong);
+		background: var(--hover);
+		color: var(--foreground);
+	}
+
+	.share-poster-action.is-primary {
+		border-color: #c396f5;
+		background: #c396f5;
+		color: #120c1a;
+		font-weight: 600;
+	}
+
+	.share-poster-action.is-primary:hover:not(:disabled) {
+		background: #d4abff;
+		border-color: #d4abff;
+		color: #120c1a;
+	}
+
+	.share-poster-action:disabled {
+		opacity: 0.45;
+		cursor: not-allowed;
+	}
+
+	.share-poster-action[data-state="copied"] {
+		border-color: var(--accent-line);
+		color: var(--primary);
+	}
+
+	.share-dialog :is(button, a):focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: 2px;
+	}
+
+	@media (max-width: 380px) {
+		.share-poster-actions {
+			grid-template-columns: 1fr;
+		}
+	}
+</style>

@@ -1,0 +1,229 @@
+---
+import "katex/dist/katex.min.css";
+import "photoswipe/style.css";
+import "../styles/global.css";
+import "../styles/prose.css";
+import "../styles/print.css";
+
+import { ClientRouter } from "astro:transitions";
+
+import BackToTop from "../components/BackToTop.astro";
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import MusicPlayer from "../components/MusicPlayer.astro";
+import SearchModal from "../components/SearchModal.astro";
+import { site } from "../config";
+
+interface Props {
+	title?: string;
+	description?: string;
+	canonicalPath?: string;
+	ogType?: "website" | "article";
+	ogImage?: string;
+	pagefindIgnore?: boolean;
+	showLayoutToggle?: boolean;
+}
+
+const {
+	title,
+	description = site.description,
+	canonicalPath,
+	ogType = "website",
+	ogImage,
+	pagefindIgnore = false,
+	showLayoutToggle = false,
+} = Astro.props;
+
+const fullTitle = title ? `${title} - ${site.title}` : `${site.title} - ${site.subtitle}`;
+const canonicalURL = new URL(canonicalPath ?? Astro.url.pathname, site.url).href;
+---
+
+<!doctype html>
+<html lang={site.lang} class="dark">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>{fullTitle}</title>
+		<meta name="description" content={description} />
+		<link rel="canonical" href={canonicalURL} />
+		<meta name="theme-color" content="#080808" />
+
+		<!-- The only two webfonts used by the site (see scripts/check-fonts.mjs) -->
+		<link
+			rel="preload"
+			href="/assets/font/TikTokSans-VariableFont_opsz,slnt,wdth,wght.woff2"
+			as="font"
+			type="font/woff2"
+			crossorigin
+		/>
+
+		<link rel="icon" href="/favicon/favicon-dark.svg" sizes="32x32" media="(prefers-color-scheme: dark)" />
+		<link rel="icon" href="/favicon/favicon-light.svg" sizes="32x32" media="(prefers-color-scheme: light)" />
+
+		<link
+			rel="alternate"
+			type="application/rss+xml"
+			title={`${site.title} RSS Feed`}
+			href={new URL("/rss.xml", site.url).href}
+		/>
+		<link
+			rel="alternate"
+			type="application/atom+xml"
+			title={`${site.title} Atom Feed`}
+			href={new URL("/atom.xml", site.url).href}
+		/>
+
+		<meta property="og:title" content={fullTitle} />
+		<meta property="og:description" content={description} />
+		<meta property="og:url" content={canonicalURL} />
+		<meta property="og:site_name" content={site.title} />
+		<meta property="og:type" content={ogType} />
+		{ogImage && <meta property="og:image" content={ogImage} />}
+		<meta name="twitter:card" content="summary_large_image" />
+		<meta name="twitter:title" content={fullTitle} />
+		<meta name="twitter:description" content={description} />
+		{ogImage && <meta name="twitter:image" content={ogImage} />}
+
+		<!-- SPA navigation: keeps the persisted music player alive across pages -->
+		<ClientRouter fallback="swap" />
+		
+		<!-- Additional head content from page -->
+		<slot name="head" />
+	</head>
+	<body>
+		<a href="#main-content" class="skip-to-content no-print">跳到正文</a>
+		<div class="ah-frame">
+			<div class="ah-sheet">
+				<Header
+					currentPath={canonicalPath ?? Astro.url.pathname}
+					showLayoutToggle={showLayoutToggle}
+				/>
+				<main
+					id="main-content"
+					tabindex="-1"
+					data-pagefind-body={pagefindIgnore ? undefined : true}
+					data-pagefind-ignore={pagefindIgnore ? "all" : undefined}
+				>
+					<slot />
+				</main>
+				<Footer />
+			</div>
+		</div>
+		<SearchModal />
+		<MusicPlayer />
+		<BackToTop />
+
+		<script>
+			import PhotoSwipeLightbox from "photoswipe/lightbox";
+			import "../scripts/fancybox-init";
+			import "../scripts/mermaid-init";
+			import "../scripts/search-highlights";
+			import "../scripts/article-print";
+			import "../scripts/article-links";
+			import "../scripts/image-recovery";
+
+			const pageFlags = window as unknown as Record<string, boolean | undefined>;
+
+			/* ---------- Copy button for Baidu Netdisk extraction codes ---------- */
+			// Delegated on <html>, so it keeps working after every ClientRouter swap
+			// without stacking duplicate listeners.
+			if (!document.documentElement.dataset.ahCopyBound) {
+				document.documentElement.dataset.ahCopyBound = "1";
+				document.addEventListener("click", async (event) => {
+					const target = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>(
+						"[data-baidu-code]",
+					);
+					if (!target) return;
+					const code = target.getAttribute("data-baidu-code") || "";
+					if (!code) return;
+					try {
+						await navigator.clipboard.writeText(code);
+						const prev = target.textContent;
+						target.textContent = "已复制 ✓";
+						setTimeout(() => {
+							target.textContent = prev || "复制";
+						}, 1600);
+					} catch {
+						// ignore
+					}
+				});
+			}
+
+			/* ---------- Lightbox for article prose images & galleries ---------- */
+			const initLightbox = () => {
+				const proseImgs = document.querySelectorAll<HTMLImageElement>(".ah-prose img");
+				proseImgs.forEach((img) => {
+					if (img.closest("a")) return;
+					if (img.dataset.pswpBound === "1") return;
+					img.dataset.pswpBound = "1";
+					img.addEventListener("click", () => {
+						const src = img.getAttribute("data-original-src") || img.currentSrc || img.src;
+						const w = img.naturalWidth || 1600;
+						const h = img.naturalHeight || 1000;
+						const lb = new PhotoSwipeLightbox({
+							dataSource: [{ src, width: w, height: h, alt: img.alt || "" }],
+							pswpModule: () => import("photoswipe"),
+							bgOpacity: 0.9,
+						});
+						lb.init();
+						lb.loadAndOpen(0);
+					});
+				});
+
+				const gallery = document.querySelector<HTMLElement>("[data-pswp-gallery]");
+				if (gallery && gallery.dataset.pswpBound !== "1") {
+					gallery.dataset.pswpBound = "1";
+					const galleryLb = new PhotoSwipeLightbox({
+						gallery: "[data-pswp-gallery]",
+						children: "a[data-pswp-width]",
+						pswpModule: () => import("photoswipe"),
+						bgOpacity: 0.92,
+					});
+					galleryLb.init();
+				}
+			};
+
+			const lightboxKey = "__ahLightboxPageLoadBound";
+			if (!pageFlags[lightboxKey]) {
+				pageFlags[lightboxKey] = true;
+				document.addEventListener("astro:page-load", () => initLightbox());
+			}
+
+			if (document.readyState === "loading") {
+				document.addEventListener("DOMContentLoaded", initLightbox);
+			} else {
+				initLightbox();
+			}
+		</script>
+	</body>
+</html>
+
+<style is:global>
+	/* ClientRouter: crisp 120ms cross-fade instead of an abrupt cut. */
+	@keyframes ah-vt-fade-out {
+		to {
+			opacity: 0;
+		}
+	}
+
+	@keyframes ah-vt-fade-in {
+		from {
+			opacity: 0;
+		}
+	}
+
+	::view-transition-old(root) {
+		animation: ah-vt-fade-out 120ms ease-out both;
+	}
+
+	::view-transition-new(root) {
+		animation: ah-vt-fade-in 120ms ease-out both;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		::view-transition-old(root),
+		::view-transition-new(root) {
+			animation: none;
+		}
+	}
+</style>

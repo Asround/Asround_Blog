@@ -1,48 +1,84 @@
+/**
+ * Per-section permalinks for article headings.
+ *
+ * Each heading receives a small copy button. Clicking its existing anchor
+ * updates the URL hash through history.replaceState so reading the article
+ * does not fill the browser history with section entries.
+ */
+
 import { chapterUrl, updateChapterUrl } from "../utils/article-links";
 import { copyText } from "../utils/clipboard";
-import { onPageView, runOnce } from "../utils/page-view";
 
-runOnce("article-links", () => {
-	const timers = new Set<number>();
-	const init = () => {
-		for (const timer of timers) clearTimeout(timer);
-		timers.clear();
-		for (const heading of document.querySelectorAll<HTMLElement>("#post-container .markdown-content :is(h1,h2,h3,h4,h5,h6)[id]")) {
-			heading.querySelector(".anchor")?.setAttribute("data-no-swup", "");
-			if (heading.querySelector(".chapter-copy")) continue;
-			const button = document.createElement("button");
-			button.type = "button";
-			button.className = "chapter-copy";
+const PROSE_SELECTOR = "#post-container .ah-prose";
+const HEADING_SELECTOR = `${PROSE_SELECTOR} :is(h1,h2,h3,h4,h5,h6)[id]`;
+const COPY_ICON =
+	'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11 4"/><path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07L13 19"/></svg>';
+
+const timers = new Set<number>();
+
+function init(): void {
+	for (const heading of document.querySelectorAll<HTMLElement>(HEADING_SELECTOR)) {
+		heading.querySelector(".anchor")?.setAttribute("data-pagefind-ignore", "all");
+		if (heading.querySelector(".chapter-copy")) continue;
+
+		const button = document.createElement("button");
+		button.type = "button";
+		button.className = "chapter-copy";
+		button.setAttribute("aria-label", "复制本节链接");
+		button.setAttribute("title", "复制本节链接");
+		button.setAttribute("data-pagefind-ignore", "all");
+		button.innerHTML = COPY_ICON;
+		heading.append(button);
+	}
+}
+
+document.addEventListener("click", async (event) => {
+	if (
+		event.button !== 0 ||
+		event.metaKey ||
+		event.ctrlKey ||
+		event.shiftKey ||
+		event.altKey
+	) {
+		return;
+	}
+
+	const target = event.target instanceof Element ? event.target : null;
+	const button = target?.closest<HTMLButtonElement>(`${PROSE_SELECTOR} .chapter-copy`);
+	const anchor = target?.closest<HTMLAnchorElement>(`${PROSE_SELECTOR} .anchor`);
+	const heading = (button ?? anchor)?.closest<HTMLElement>("[id]");
+	if (!heading?.id) return;
+
+	event.preventDefault();
+
+	if (button) {
+		event.stopPropagation();
+		try {
+			await copyText(chapterUrl(heading.id));
+			button.dataset.state = "copied";
+		} catch {
+			button.dataset.state = "failed";
+		}
+		if (!button.isConnected) return;
+
+		button.setAttribute(
+			"aria-label",
+			button.dataset.state === "copied"
+				? "已复制本节链接"
+				: "复制失败，请手动复制地址",
+		);
+
+		const timer = window.setTimeout(() => {
+			delete button.dataset.state;
 			button.setAttribute("aria-label", "复制本节链接");
-			button.title = "复制本节链接";
-			button.dataset.pagefindIgnore = "";
-			button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg>';
-			heading.append(button);
-		}
-	};
-	document.addEventListener("click", async event => {
-		const target = event.target instanceof Element ? event.target : null;
-		const button = target?.closest<HTMLButtonElement>(".chapter-copy");
-		const anchor = target?.closest<HTMLAnchorElement>("#post-container .markdown-content .anchor");
-		const heading = (button || anchor)?.closest<HTMLElement>("[id]");
-		if (!heading || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-		event.preventDefault();
-		if (button) {
-			try { await copyText(chapterUrl(heading.id)); button.dataset.state = "copied"; }
-			catch { button.dataset.state = "failed"; }
-			if (!button.isConnected) return;
-			button.setAttribute("aria-label", button.dataset.state === "copied" ? "已复制本节链接" : "复制失败，请手动复制地址");
-			const timer = window.setTimeout(() => {
-				delete button.dataset.state;
-				button.setAttribute("aria-label", "复制本节链接");
-				timers.delete(timer);
-			}, 2000);
-			timers.add(timer);
-		} else {
-			updateChapterUrl(heading.id);
-			window.scrollTo({ top: heading.getBoundingClientRect().top + scrollY - 80, behavior: "instant" });
-		}
-	});
-	init();
-	onPageView(init);
+			timers.delete(timer);
+		}, 2000);
+		timers.add(timer);
+		return;
+	}
+
+	updateChapterUrl(heading.id);
+	heading.scrollIntoView({ behavior: "smooth", block: "start" });
 });
+
+init();

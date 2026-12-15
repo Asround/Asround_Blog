@@ -1,39 +1,1123 @@
 ---
-import ArchivePanel from "@components/ArchivePanel.svelte";
-import I18nKey from "@i18n/i18nKey";
-import { i18n } from "@i18n/translation";
-import MainGridLayout from "@layouts/MainGridLayout.astro";
-import { getSortedPostsList } from "@utils/content-utils";
+import SideBar from "../components/SideBar.astro";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { categoryLabel } from "../config";
+import { formatDateCN } from "../utils/date-utils";
+import {
+	getCategoriesWithPosts,
+	getChronologicalPosts,
+	getPostUrl,
+	getTagsWithCount,
+} from "../utils/posts";
 
-const sortedPostsList = await getSortedPostsList();
+const [chronoPosts, categories, tags] = await Promise.all([
+	getChronologicalPosts(),
+	getCategoriesWithPosts(),
+	getTagsWithCount(),
+]);
 
-// 1. 修复类型兼容性：将 category 的 null 转换为 undefined
-const posts = sortedPostsList.map((post) => ({
-    ...post,
-    data: {
-        ...post.data,
-        category: post.data.category === null ? undefined : post.data.category,
-    },
-}));
+const total = chronoPosts.length;
+const uncategorizedCategory = categories.find((category) => category.key === "Uncategorized");
+const namedCategories = categories.filter((category) => category.key !== "Uncategorized");
 
-// 2. 提取所有标签 (去重)
-const tags = [...new Set(posts.flatMap(post => post.data.tags))];
+function cleanSearchText(body: string): string {
+	return body
+		.replace(/```[\s\S]*?```/g, " ")
+		.replace(/~~~[\s\S]*?~~~/g, " ")
+		.replace(/`[^`]*`/g, " ")
+		.replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+		.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+		.replace(/<[^>]+>/g, " ")
+		.replace(/&(?:nbsp|amp|lt|gt|quot|#39);/gi, " ")
+		.replace(/[#>*_`~|-]/g, " ")
+		.replace(/\s+/g, " ")
+		.trim();
+}
 
-// 3. 提取所有分类 (去重且过滤掉 undefined)
-const categories = [...new Set(posts.map(post => post.data.category).filter((c): c is string => typeof c === "string"))];
+const rows = chronoPosts.map((post) => {
+	const category = post.data.category?.trim() || "Uncategorized";
+	return {
+		post,
+		url: getPostUrl(post),
+		title: post.data.title,
+		description: post.data.description || "",
+		tags: post.data.tags ?? [],
+		category,
+		categoryLabel: categoryLabel(post.data.category),
+		dateLabel: formatDateCN(post.data.published).slice(5),
+		datetime: post.data.published.toISOString(),
+		year: post.data.published.getUTCFullYear(),
+		searchText: cleanSearchText(post.body ?? "").slice(0, 3000),
+	};
+});
+
+const byYear = new Map<number, typeof rows>();
+for (const row of rows) {
+	const group = byYear.get(row.year) ?? [];
+	group.push(row);
+	byYear.set(row.year, group);
+}
+
+const yearGroups = [...byYear.entries()]
+	.sort((a, b) => b[0] - a[0])
+	.map(([year, posts]) => ({ year, posts }));
 ---
 
-<MainGridLayout title={i18n(I18nKey.archive)}>
-    <!-- 引入右侧边栏布局管理器 -->
-    <script>
-        import('../scripts/right-sidebar-layout.js');
-    </script>
+<BaseLayout
+	title="归档"
+	description="文章归档"
+	canonicalPath="/archive/"
+	pagefindIgnore={true}
+>
+	<div class="ah-main-grid">
+		<div class="ah-grid-sidebar">
+			<SideBar />
+		</div>
 
-    <!-- 文章列表静态输出，浏览器加载后接管筛选。 -->
-    <ArchivePanel
-            sortedPosts={posts}
-            tags={tags}
-            categories={categories}
-            client:load
-    ></ArchivePanel>
-</MainGridLayout>
+		<div class="ah-grid-content">
+			<header class="ah-page-header">
+				<h1 class="ah-page-title">归档</h1>
+			</header>
+
+			<div class="ah-archive-filters">
+				<div class="ah-filter-top">
+					<label class="ah-search-field" for="archive-q">
+						<svg
+							width="15"
+							height="15"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<circle cx="11" cy="11" r="8"></circle>
+							<path d="m21 21-4.3-4.3"></path>
+						</svg>
+						<input
+							id="archive-q"
+							type="search"
+							placeholder="搜索标题、摘要、标签或正文..."
+							autocomplete="off"
+							aria-label="搜索标题、摘要、标签或正文"
+						/>
+					</label>
+
+					<label class="ah-case-toggle" for="archive-case">
+						<input id="archive-case" type="checkbox" />
+						<span>匹配大小写</span>
+					</label>
+				</div>
+
+				<div class="ah-filter-row">
+					<span class="ah-filter-caption font-mono">分类</span>
+					<div class="ah-pill-row" role="group" aria-label="按分类筛选">
+						<button
+							type="button"
+							class="ah-filter-pill category-pill is-active"
+							data-category=""
+							aria-pressed="true"
+						>
+							全部 ({total})
+						</button>
+						{
+							namedCategories.map((category) => (
+								<button
+									type="button"
+									class="ah-filter-pill category-pill"
+									data-category={category.key}
+									data-label={category.label}
+									aria-pressed="false"
+								>
+									{category.label} ({category.count})
+								</button>
+							))
+						}
+						{
+							uncategorizedCategory && (
+								<button
+									type="button"
+									class="ah-filter-pill category-pill"
+									data-uncategorized="true"
+									data-label="未分类"
+									aria-pressed="false"
+								>
+									未分类 ({uncategorizedCategory.count})
+								</button>
+							)
+						}
+					</div>
+				</div>
+
+				<div class="ah-tag-block">
+					<button
+						type="button"
+						class="ah-tag-toggle font-mono"
+						id="archive-tag-toggle"
+						aria-expanded="false"
+						aria-controls="archive-tag-panel"
+					>
+						<span class="tag-mark">#</span>
+						<span>标签筛选</span>
+						<svg
+							class="tag-chevron"
+							width="12"
+							height="12"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="m6 9 6 6 6-6"></path>
+						</svg>
+					</button>
+
+					<div class="ah-tag-panel" id="archive-tag-panel" hidden>
+						{
+							tags.map((tag) => (
+								<button
+									type="button"
+									class="ah-tag-pill tag-pill font-mono"
+									data-tag={tag.name}
+									aria-pressed="false"
+								>
+									<span>#{tag.name}</span>
+									<span class="tag-pill-count">{tag.count}</span>
+								</button>
+							))
+						}
+					</div>
+				</div>
+
+				<div class="ah-active-bar" id="archive-active-bar" hidden>
+					<div class="ah-active-chips" id="archive-active-chips"></div>
+					<button type="button" class="ah-clear-btn font-mono" id="archive-clear">
+						清除筛选
+					</button>
+				</div>
+			</div>
+
+			<div class="ah-archive-groups" id="archive-groups">
+				{
+					yearGroups.map((group) => (
+						<section class="year-group" data-year-group={String(group.year)}>
+							<div class="year-head">
+								<span class="year-num font-mono">{group.year}</span>
+								<span class="year-track" aria-hidden="true">
+									<span class="year-dot"></span>
+								</span>
+								<span class="year-count font-mono" data-year-count>
+									{group.posts.length} 篇文章
+								</span>
+							</div>
+
+							{group.posts.map((row) => (
+								<article
+									class="archive-item"
+									data-url={row.url}
+									data-title={row.title}
+									data-desc={row.description}
+									data-category={row.category}
+									data-tags={row.tags.join("|")}
+									data-search={row.searchText}
+									data-year={String(row.year)}
+								>
+									<time class="item-date font-mono" datetime={row.datetime}>
+										{row.dateLabel}
+									</time>
+									<span class="item-track" aria-hidden="true">
+										<span class="item-dot"></span>
+									</span>
+									<div class="item-main">
+										<div class="item-heading">
+											<a href={row.url} class="item-title">
+												{row.title}
+											</a>
+											<span class="item-category font-mono">
+												{row.categoryLabel}
+											</span>
+										</div>
+										<div class="item-excerpt" hidden></div>
+										{row.tags.length > 0 && (
+											<div class="item-tags font-mono">
+												{row.tags.map((tag) => (
+													<button
+														type="button"
+														class="item-tag tag-pill font-mono"
+														data-tag={tag}
+														aria-pressed="false"
+													>
+														#{tag}
+													</button>
+												))}
+											</div>
+										)}
+									</div>
+								</article>
+							))}
+						</section>
+					))
+				}
+			</div>
+
+			<div class="ah-archive-empty" id="archive-empty" hidden>
+				<p>没有找到匹配的文章</p>
+				<button
+					type="button"
+					class="ah-btn-ghost ah-btn-ghost-sm"
+					id="archive-empty-reset"
+				>
+					重置筛选
+				</button>
+			</div>
+		</div>
+	</div>
+</BaseLayout>
+
+<script>
+	import {
+		escapeSearchHtml,
+		highlightSearchText,
+		matchesSearchText,
+		matchingSearchExcerpt,
+		searchResultUrl,
+	} from "../utils/search-utils";
+
+	/*
+	 * 全站启用 <ClientRouter />：首次加载后 DOMContentLoaded 不会再触发，SPA 切页
+	 * 只有 astro:page-load。因此把整套筛选逻辑收进 initArchive()，并用
+	 * #archive-groups 上的 bound 标记保证同一份 DOM 只初始化一次。
+	 */
+	function initArchive(): void {
+		const qInput = document.getElementById("archive-q") as HTMLInputElement | null;
+		const caseInput = document.getElementById("archive-case") as HTMLInputElement | null;
+		const groupsRoot = document.getElementById("archive-groups");
+		if (!groupsRoot || groupsRoot.dataset.archiveBound === "1") return;
+		groupsRoot.dataset.archiveBound = "1";
+		const emptyEl = document.getElementById("archive-empty");
+		const emptyResetBtn = document.getElementById("archive-empty-reset");
+		const activeBar = document.getElementById("archive-active-bar");
+		const activeChips = document.getElementById("archive-active-chips");
+		const clearBtn = document.getElementById("archive-clear");
+		const tagToggle = document.getElementById("archive-tag-toggle") as HTMLButtonElement | null;
+		const tagPanel = document.getElementById("archive-tag-panel");
+		const categoryPills = Array.from(
+			document.querySelectorAll<HTMLButtonElement>(".category-pill"),
+		);
+		const tagPills = Array.from(document.querySelectorAll<HTMLButtonElement>(".tag-pill"));
+
+		let selectedCategory = "";
+		let selectedTags: string[] = [];
+		let uncategorized = false;
+		let keyword = "";
+		let matchCase = false;
+		let initialFocusHandled = false;
+
+		function renderSearchHighlight(row: HTMLElement): void {
+			const link = row.querySelector<HTMLAnchorElement>(".item-title");
+			const titleEl = row.querySelector<HTMLElement>(".item-title");
+			const excerptEl = row.querySelector<HTMLElement>(".item-excerpt");
+			const title = row.dataset.title || "";
+			const description = row.dataset.desc || "";
+			const searchText = row.dataset.search || "";
+			const url = row.dataset.url || link?.getAttribute("href") || "";
+			const query = keyword.trim();
+
+			if (link) {
+				link.href = query ? searchResultUrl(url, query, matchCase) : url;
+			}
+
+			if (titleEl) {
+				titleEl.innerHTML = query
+					? highlightSearchText(title, query, matchCase)
+					: escapeSearchHtml(title);
+			}
+
+			for (const tagEl of row.querySelectorAll<HTMLButtonElement>(".item-tag")) {
+				const tag = tagEl.dataset.tag || "";
+				tagEl.innerHTML =
+					query && matchesSearchText(tag, query, matchCase)
+						? `#${highlightSearchText(tag, query, matchCase)}`
+						: `#${escapeSearchHtml(tag)}`;
+			}
+
+			if (!excerptEl) return;
+			if (!query) {
+				if (description) {
+					excerptEl.innerHTML = escapeSearchHtml(description);
+					excerptEl.hidden = false;
+				} else {
+					excerptEl.hidden = true;
+					excerptEl.textContent = "";
+				}
+				return;
+			}
+
+			const excerpt =
+				matchingSearchExcerpt(description, query, matchCase) ||
+				matchingSearchExcerpt(searchText, query, matchCase) ||
+				description;
+			if (excerpt) {
+				excerptEl.innerHTML = highlightSearchText(excerpt, query, matchCase);
+				excerptEl.hidden = false;
+			} else {
+				excerptEl.hidden = true;
+				excerptEl.textContent = "";
+			}
+		}
+
+		function updateTagVisibility(): void {
+			if (!groupsRoot) return;
+			const rows = Array.from(
+				groupsRoot.querySelectorAll<HTMLElement>(".archive-item"),
+			);
+			const hasCategoryFilter = Boolean(selectedCategory) || uncategorized;
+
+			for (const pill of tagPills) {
+				const tag = pill.dataset.tag || "";
+				if (!hasCategoryFilter) {
+					pill.hidden = false;
+					continue;
+				}
+				const available = rows.some((row) => {
+					const category = row.dataset.category || "";
+					const inCategory = uncategorized
+						? category === "Uncategorized"
+						: category === selectedCategory;
+					return (
+						inCategory &&
+						(row.dataset.tags || "").split("|").includes(tag)
+					);
+				});
+				// Keep selected tags visible even when they do not belong to the category,
+				// so they can always be found and removed.
+				pill.hidden = !available && !selectedTags.includes(tag);
+			}
+		}
+
+		function updateButtonStates(): void {
+			for (const pill of categoryPills) {
+				const isUncategorized = pill.dataset.uncategorized === "true";
+				const isAll = !pill.dataset.category && !isUncategorized;
+				const active = isUncategorized
+					? uncategorized
+					: !uncategorized && (isAll ? selectedCategory === "" : selectedCategory === pill.dataset.category);
+				pill.classList.toggle("is-active", active);
+				pill.setAttribute("aria-pressed", String(active));
+			}
+
+			for (const pill of tagPills) {
+				const active = selectedTags.includes(pill.dataset.tag || "");
+				pill.classList.toggle("is-active", active);
+				pill.setAttribute("aria-pressed", String(active));
+			}
+		}
+
+		function updateActiveBar(visible: number, totalRows: number): void {
+			if (!activeBar || !activeChips) return;
+
+			const labels: string[] = [];
+			if (uncategorized) {
+				labels.push("未分类");
+			} else if (selectedCategory) {
+				const pill = categoryPills.find(
+					(item) => item.dataset.category === selectedCategory,
+				);
+				labels.push(pill?.dataset.label || selectedCategory);
+			}
+			for (const tag of selectedTags) labels.push(`#${tag}`);
+			if (keyword.trim()) labels.push(`关键词: “${keyword.trim()}”`);
+
+			activeBar.hidden = labels.length === 0;
+			activeChips.textContent = "";
+
+			if (labels.length === 0) return;
+
+			const result = document.createElement("span");
+			result.className = "ah-active-result font-mono";
+			result.textContent = `${visible} / ${totalRows} 篇文章`;
+			activeChips.appendChild(result);
+
+			for (const label of labels) {
+				const chip = document.createElement("span");
+				chip.className = "ah-active-chip font-mono";
+				chip.textContent = label;
+				activeChips.appendChild(chip);
+			}
+		}
+
+		function updateUrl(): void {
+			const next = new URL(window.location.href);
+			for (const key of ["tag", "category", "uncategorized", "q", "matchCase"]) {
+				next.searchParams.delete(key);
+			}
+
+			if (selectedCategory) next.searchParams.set("category", selectedCategory);
+			for (const tag of selectedTags) next.searchParams.append("tag", tag);
+			if (uncategorized) next.searchParams.set("uncategorized", "true");
+			if (keyword.trim()) next.searchParams.set("q", keyword.trim());
+			if (matchCase) next.searchParams.set("matchCase", "true");
+
+			// 保留 ClientRouter 写入的 history.state（导航索引）；传 null 会让路由的
+			// popstate 方向判断失效。
+			window.history.replaceState(window.history.state, "", next);
+		}
+
+		function applyFilters(): void {
+			if (!groupsRoot) return;
+
+			const rows = Array.from(
+				groupsRoot.querySelectorAll<HTMLElement>(".archive-item"),
+			);
+			let visible = 0;
+
+			for (const row of rows) {
+				const postTags = (row.dataset.tags || "").split("|").filter(Boolean);
+				const category = row.dataset.category || "";
+				const matchCategory = uncategorized
+					? category === "Uncategorized"
+					: !selectedCategory || category === selectedCategory;
+				const matchTag =
+					selectedTags.length === 0 ||
+					selectedTags.some((selectedTag) => postTags.includes(selectedTag));
+				const haystack = `${row.dataset.title || ""} ${row.dataset.desc || ""} ${postTags.join(" ")} ${row.dataset.search || ""}`;
+				const matchQuery = matchesSearchText(haystack, keyword, matchCase);
+				const show = matchCategory && matchTag && matchQuery;
+
+				row.hidden = !show;
+				if (show) visible++;
+				renderSearchHighlight(row);
+			}
+
+			const groups = Array.from(
+				groupsRoot.querySelectorAll<HTMLElement>(".year-group"),
+			);
+			for (const group of groups) {
+				const count = group.querySelectorAll<HTMLElement>(".archive-item:not([hidden])").length;
+				const countEl = group.querySelector<HTMLElement>("[data-year-count]");
+				if (countEl) countEl.textContent = `${count} 篇文章`;
+				group.hidden = count === 0;
+			}
+
+			if (emptyEl) emptyEl.hidden = visible > 0;
+
+			updateTagVisibility();
+			updateButtonStates();
+			updateActiveBar(visible, rows.length);
+			updateUrl();
+		}
+
+		function readFilters(): void {
+			const params = new URLSearchParams(window.location.search);
+			selectedCategory = params.get("category") || "";
+			selectedTags = params.getAll("tag");
+			uncategorized = params.get("uncategorized") === "true";
+			keyword = params.get("q") || "";
+			matchCase = params.get("matchCase") === "true";
+
+			if (selectedCategory === "Uncategorized") {
+				selectedCategory = "";
+				uncategorized = true;
+			}
+
+			if (qInput) qInput.value = keyword;
+			if (caseInput) caseInput.checked = matchCase;
+
+			if (!initialFocusHandled) {
+				initialFocusHandled = true;
+				if (params.get("focus") === "search") {
+					requestAnimationFrame(() => {
+						qInput?.focus({ preventScroll: true });
+						qInput?.select();
+					});
+				}
+			}
+
+			if (selectedTags.length > 0 && tagPanel && tagToggle) {
+				tagPanel.removeAttribute("hidden");
+				tagToggle.setAttribute("aria-expanded", "true");
+			}
+		}
+
+		function clearFilters(): void {
+			selectedCategory = "";
+			selectedTags = [];
+			uncategorized = false;
+			keyword = "";
+			matchCase = false;
+			if (qInput) qInput.value = "";
+			if (caseInput) caseInput.checked = false;
+			applyFilters();
+		}
+
+		qInput?.addEventListener("input", () => {
+			keyword = qInput.value;
+			applyFilters();
+		});
+
+		caseInput?.addEventListener("change", () => {
+			matchCase = caseInput.checked;
+			applyFilters();
+		});
+
+		for (const pill of categoryPills) {
+			pill.addEventListener("click", () => {
+				if (pill.dataset.uncategorized === "true") {
+					uncategorized = !uncategorized;
+					if (uncategorized) selectedCategory = "";
+				} else {
+					const value = pill.dataset.category || "";
+					if (!value) {
+						selectedCategory = "";
+						uncategorized = false;
+					} else if (selectedCategory === value && !uncategorized) {
+						selectedCategory = "";
+					} else {
+						selectedCategory = value;
+						uncategorized = false;
+					}
+				}
+				applyFilters();
+			});
+		}
+
+		for (const pill of tagPills) {
+			pill.addEventListener("click", () => {
+				const tag = pill.dataset.tag || "";
+				const index = selectedTags.indexOf(tag);
+				if (index >= 0) selectedTags.splice(index, 1);
+				else selectedTags.push(tag);
+				applyFilters();
+			});
+		}
+
+		tagToggle?.addEventListener("click", () => {
+			if (!tagPanel || !tagToggle) return;
+			const willOpen = tagPanel.hasAttribute("hidden");
+			if (willOpen) tagPanel.removeAttribute("hidden");
+			else tagPanel.setAttribute("hidden", "");
+			tagToggle.setAttribute("aria-expanded", String(willOpen));
+		});
+
+		clearBtn?.addEventListener("click", clearFilters);
+		emptyResetBtn?.addEventListener("click", clearFilters);
+
+		/* 旧实例在 SPA 切页后仍挂着 popstate 监听，不能再去操作已脱离文档的 DOM、
+		   更不能把筛选参数写回新页面的 URL。 */
+		let archiveLive = true;
+		document.addEventListener("astro:before-swap", () => {
+			archiveLive = false;
+		});
+
+		window.addEventListener("popstate", () => {
+			if (!archiveLive || !groupsRoot.isConnected) return;
+			readFilters();
+			if (tagPanel && tagToggle && selectedTags.length === 0) {
+				tagPanel.setAttribute("hidden", "");
+				tagToggle.setAttribute("aria-expanded", "false");
+			}
+			applyFilters();
+		});
+
+		readFilters();
+		applyFilters();
+	}
+
+	if (document.readyState === "loading") {
+		document.addEventListener("DOMContentLoaded", initArchive, { once: true });
+	} else {
+		initArchive();
+	}
+	document.addEventListener("astro:page-load", initArchive);
+</script>
+
+<style>
+	.ah-archive-filters {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		padding: 16px 22px;
+		border-bottom: 1px solid var(--border);
+		background: var(--background);
+	}
+
+	@media (min-width: 768px) {
+		.ah-archive-filters {
+			gap: 16px;
+			padding: 18px 36px;
+		}
+	}
+
+	.ah-filter-top {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 12px;
+	}
+
+	.ah-search-field {
+		display: flex;
+		flex: 1 1 240px;
+		align-items: center;
+		gap: 9px;
+		min-width: 0;
+		padding: 8px 12px;
+		border: 1px solid var(--border);
+		border-radius: 7px;
+		background: #0d0d0c;
+		color: var(--fg-muted);
+		transition: border-color 0.15s ease;
+	}
+	.ah-search-field:focus-within {
+		border-color: var(--accent-line);
+	}
+	.ah-search-field svg {
+		flex-shrink: 0;
+		width: 15px;
+		height: 15px;
+	}
+	.ah-search-field input {
+		flex: 1;
+		min-width: 0;
+		padding: 0;
+		border: 0;
+		outline: none;
+		background: transparent;
+		color: var(--foreground);
+		font-size: 13px;
+	}
+	.ah-search-field input::placeholder {
+		color: var(--fg-faint);
+	}
+
+	.ah-case-toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		color: var(--fg-muted);
+		font-size: 12.5px;
+		white-space: nowrap;
+		cursor: pointer;
+		user-select: none;
+	}
+	.ah-case-toggle input {
+		position: relative;
+		width: 14px;
+		height: 14px;
+		margin: 0;
+		appearance: none;
+		border: 1px solid var(--line-strong);
+		border-radius: 3px;
+		background: #0d0d0c;
+		cursor: pointer;
+		transition: background-color 0.15s ease, border-color 0.15s ease;
+	}
+	.ah-case-toggle input:checked {
+		border-color: var(--primary);
+		background: var(--primary);
+	}
+	.ah-case-toggle input:checked::after {
+		content: "";
+		position: absolute;
+		top: 1px;
+		left: 4px;
+		width: 4px;
+		height: 8px;
+		border: solid var(--primary-fg);
+		border-width: 0 1.5px 1.5px 0;
+		transform: rotate(45deg);
+	}
+
+	.ah-filter-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		gap: 10px;
+	}
+	.ah-filter-caption {
+		padding-top: 6px;
+		color: var(--fg-label);
+		font-size: 10.5px;
+		font-weight: 500;
+		letter-spacing: 0.12em;
+		line-height: 1;
+		text-transform: uppercase;
+	}
+	.ah-pill-row {
+		display: flex;
+		flex: 1;
+		flex-wrap: wrap;
+		gap: 6px;
+		min-width: 0;
+	}
+
+	.ah-filter-pill,
+	.ah-tag-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		padding: 5px 10px;
+		border: 1px solid var(--border);
+		border-radius: 5px;
+		background: rgba(255, 255, 255, 0.022);
+		color: var(--fg-body);
+		font-family: var(--font-mono);
+		font-size: 12px;
+		line-height: 1.2;
+		cursor: pointer;
+		transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+	}
+	.ah-filter-pill:hover,
+	.ah-tag-pill:hover {
+		border-color: var(--line-strong);
+		background: var(--hover);
+		color: var(--foreground);
+	}
+	.ah-filter-pill.is-active,
+	.ah-tag-pill.is-active {
+		border-color: var(--accent-line);
+		background: var(--accent-panel);
+		color: var(--primary);
+	}
+
+	.ah-tag-block {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+	.ah-tag-toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		width: fit-content;
+		padding: 6px 10px;
+		border: 1px solid var(--border);
+		border-radius: 5px;
+		background: rgba(255, 255, 255, 0.022);
+		color: var(--fg-muted);
+		font-size: 12px;
+		cursor: pointer;
+		transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+	}
+	.ah-tag-toggle:hover {
+		border-color: var(--line-strong);
+		background: var(--hover);
+		color: var(--foreground);
+	}
+	.ah-tag-toggle .tag-mark {
+		color: var(--primary);
+	}
+	.ah-tag-toggle .tag-chevron {
+		color: var(--fg-subtle);
+		transition: transform 0.18s ease;
+	}
+	.ah-tag-toggle[aria-expanded="true"] .tag-chevron {
+		transform: rotate(180deg);
+	}
+	.ah-tag-panel {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		padding-top: 12px;
+		border-top: 1px solid var(--line-soft);
+	}
+	.ah-tag-panel[hidden] {
+		display: none;
+	}
+	.tag-pill-count {
+		color: var(--fg-faint);
+		font-size: 10.5px;
+	}
+	.ah-tag-pill.is-active .tag-pill-count {
+		color: var(--primary);
+		opacity: 0.7;
+	}
+
+	.ah-active-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		padding: 9px 12px;
+		border: 1px solid var(--accent-line);
+		border-radius: 6px;
+		background: var(--accent-wash);
+	}
+	.ah-active-bar[hidden] {
+		display: none;
+	}
+	.ah-active-chips {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
+	}
+	.ah-active-chips :global(.ah-active-result) {
+		color: var(--fg-muted);
+		font-size: 11px;
+	}
+	.ah-active-chips :global(.ah-active-chip) {
+		padding: 3px 7px;
+		border: 1px solid var(--accent-line);
+		border-radius: 4px;
+		background: rgba(195, 150, 245, 0.08);
+		color: var(--primary);
+		font-size: 11px;
+		line-height: 1.2;
+	}
+	.ah-clear-btn {
+		padding: 4px 9px;
+		border: 1px solid var(--accent-line);
+		border-radius: 5px;
+		background: transparent;
+		color: var(--primary);
+		font-size: 11.5px;
+		line-height: 1.2;
+		cursor: pointer;
+		transition: background-color 0.15s ease, border-color 0.15s ease;
+	}
+	.ah-clear-btn:hover {
+		border-color: var(--primary);
+		background: rgba(195, 150, 245, 0.12);
+	}
+
+	.ah-archive-groups {
+		min-width: 0;
+	}
+	.year-group {
+		border-bottom: 1px solid var(--border);
+	}
+	.year-group[hidden] {
+		display: none;
+	}
+	.year-head {
+		display: grid;
+		grid-template-columns: 58px 28px minmax(0, 1fr);
+		align-items: center;
+		padding: 24px 22px 10px;
+	}
+	@media (min-width: 768px) {
+		.year-head {
+			grid-template-columns: 76px 32px minmax(0, 1fr);
+			padding: 28px 36px 12px;
+		}
+	}
+	.year-num {
+		color: var(--foreground);
+		font-size: 1.5rem;
+		font-weight: 700;
+		letter-spacing: -0.02em;
+		line-height: 1;
+		text-align: right;
+	}
+	.year-track {
+		position: relative;
+		align-self: stretch;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 1.5rem;
+	}
+	.year-track::before {
+		content: "";
+		position: absolute;
+		top: 50%;
+		bottom: -10px;
+		left: 50%;
+		width: 1px;
+		background: var(--line-soft);
+		transform: translateX(-50%);
+	}
+	.year-dot {
+		position: relative;
+		z-index: 1;
+		width: 10px;
+		height: 10px;
+		border-radius: 50%;
+		background: var(--primary);
+		box-shadow: 0 0 0 4px var(--accent-wash);
+	}
+	.year-count {
+		color: var(--fg-subtle);
+		font-size: 11.5px;
+		line-height: 1.2;
+	}
+
+	.archive-item {
+		display: grid;
+		grid-template-columns: 58px 28px minmax(0, 1fr);
+		align-items: stretch;
+		min-height: 42px;
+		padding: 0 22px;
+		color: var(--fg-body);
+		transition: background-color 0.14s ease;
+	}
+	@media (min-width: 768px) {
+		.archive-item {
+			grid-template-columns: 76px 32px minmax(0, 1fr);
+			min-height: 44px;
+			padding: 0 36px;
+		}
+	}
+	.archive-item:hover {
+		background: rgba(255, 255, 255, 0.025);
+	}
+	.archive-item[hidden] {
+		display: none;
+	}
+	.item-date {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		padding-right: 12px;
+		color: var(--fg-subtle);
+		font-size: 11.5px;
+		line-height: 1;
+		white-space: nowrap;
+	}
+	.item-track {
+		position: relative;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+	.item-track::before {
+		content: "";
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: 50%;
+		width: 1px;
+		background: var(--line-soft);
+		transform: translateX(-50%);
+	}
+	.item-dot {
+		position: relative;
+		z-index: 1;
+		width: 5px;
+		height: 5px;
+		border-radius: 50%;
+		background: rgba(195, 150, 245, 0.35);
+		transition: width 0.15s ease, height 0.15s ease, background-color 0.15s ease,
+			box-shadow 0.15s ease;
+	}
+	.archive-item:hover .item-dot {
+		width: 9px;
+		height: 9px;
+		background: var(--primary);
+		box-shadow: 0 0 0 4px var(--accent-wash);
+	}
+	.item-main {
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		min-width: 0;
+		padding: 10px 0;
+	}
+	.item-heading {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		min-width: 0;
+	}
+	.item-title {
+		min-width: 0;
+		overflow: hidden;
+		color: var(--fg-body);
+		font-size: 13.5px;
+		font-weight: 600;
+		line-height: 1.4;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		transition: color 0.15s ease, transform 0.15s ease;
+	}
+	.archive-item:hover .item-title {
+		color: var(--primary);
+		transform: translateX(2px);
+	}
+	.item-category {
+		flex-shrink: 0;
+		padding: 2px 6px;
+		border: 1px solid var(--border);
+		border-radius: 3px;
+		color: var(--fg-subtle);
+		font-size: 10px;
+		line-height: 1.2;
+		white-space: nowrap;
+		transition: border-color 0.15s ease, color 0.15s ease;
+	}
+	.archive-item:hover .item-category {
+		border-color: var(--accent-line);
+		color: var(--primary);
+	}
+	.item-excerpt {
+		display: -webkit-box;
+		overflow: hidden;
+		margin-top: 3px;
+		color: var(--fg-subtle);
+		font-size: 11.5px;
+		line-height: 1.45;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+	}
+	.item-excerpt[hidden] {
+		display: none;
+	}
+	.item-tags {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+		margin-top: 5px;
+	}
+	.item-tag {
+		padding: 1px 5px;
+		border: 1px solid transparent;
+		border-radius: 3px;
+		background: transparent;
+		color: var(--fg-faint);
+		font-size: 10.5px;
+		line-height: 1.5;
+		cursor: pointer;
+		transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+	}
+	.item-tag:hover {
+		border-color: var(--accent-line);
+		background: var(--accent-wash);
+		color: var(--primary);
+	}
+	.item-tag.is-active {
+		border-color: var(--accent-line);
+		background: var(--accent-panel);
+		color: var(--primary);
+	}
+
+	.ah-archive-empty {
+		padding: 64px 22px;
+		border-bottom: 1px solid var(--border);
+		color: var(--fg-muted);
+		text-align: center;
+	}
+	.ah-archive-empty[hidden] {
+		display: none;
+	}
+	.ah-archive-empty p {
+		margin: 0 0 16px;
+		font-size: 14px;
+		line-height: 1.6;
+	}
+
+	:global(.search-hit),
+	:global(.search-match) {
+		padding: 0 2px;
+		border-radius: 2px;
+		background: rgba(195, 150, 245, 0.16);
+		color: var(--primary);
+	}
+</style>

@@ -1,0 +1,686 @@
+---
+---
+
+<dialog id="search-modal" class="search-dialog no-print" aria-label="站内搜索">
+	<div class="search-panel">
+		<div class="search-bar">
+			<svg
+				width="17"
+				height="17"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				class="search-icon"
+			>
+				<circle cx="11" cy="11" r="8" />
+				<path d="m21 21-4.3-4.3" />
+			</svg>
+			<input
+				id="search-modal-input"
+				type="search"
+				placeholder="搜索文章标题、摘要、标签或正文内容…"
+				autocomplete="off"
+				spellcheck="false"
+			/>
+			<label class="search-case font-mono" for="search-modal-case" title="区分英文字母大小写">
+				<input id="search-modal-case" type="checkbox" />
+				<span>匹配大小写</span>
+			</label>
+			<button type="button" class="search-esc font-mono" data-close-search>ESC</button>
+		</div>
+		<div id="search-modal-results" class="search-results">
+			<div class="search-empty">输入关键词开始检索全部文章与专题页面…</div>
+		</div>
+		<div class="search-footer font-mono">
+			<span>↑↓ 导航 · Enter 打开 · ESC 关闭</span>
+			<a href="/archive/">前往归档筛选 →</a>
+		</div>
+	</div>
+</dialog>
+
+<script>
+	import "../scripts/search-highlights";
+	import {
+		escapeSearchHtml,
+		findSearchArticle,
+		highlightSearchText,
+		matchesSearchText,
+		matchingSearchExcerpt,
+		searchResultUrl,
+		type SearchArticle,
+	} from "../utils/search-utils";
+
+	/* The header is re-rendered on every ClientRouter navigation, so element
+	   references are refreshed in bindModal() below instead of being captured
+	   once at module evaluation time. */
+	let dialog: HTMLDialogElement | null = null;
+	let input: HTMLInputElement | null = null;
+	let caseInput: HTMLInputElement | null = null;
+	let resultsEl: HTMLElement | null = null;
+
+	interface FallbackItem extends SearchArticle {
+		title: string;
+		description: string;
+		category: string;
+		categoryRaw: string;
+		tags: string[];
+		date: string;
+		excerpt: string;
+		searchText: string;
+	}
+
+	interface ResultCard {
+		url: string;
+		title: string;
+		snippet: string;
+		badge: string;
+		tags: string[];
+	}
+
+	let pagefindModule: any = null;
+	let fallbackIndex: FallbackItem[] | null = null;
+	let activeIdx = -1;
+	let searchToken = 0;
+	let matchCase = false;
+	let lastTrigger: HTMLElement | null = null;
+
+	function stripHtml(value: string): string {
+		if (!value) return "";
+		if (!/[<&]/.test(value)) return value.replace(/\s+/g, " ").trim();
+		const doc = new DOMParser().parseFromString(value, "text/html");
+		return (doc.body.textContent || "").replace(/\s+/g, " ").trim();
+	}
+
+	function normalizeFallback(raw: unknown): FallbackItem[] {
+		if (!Array.isArray(raw)) return [];
+		return raw
+			.map((value): FallbackItem | null => {
+				if (!value || typeof value !== "object") return null;
+				const item = value as Record<string, unknown>;
+				const url = String(item.url ?? "");
+				if (!url) return null;
+				const paths = Array.isArray(item.paths)
+					? item.paths.map(String)
+					: [url];
+				if (!paths.includes(url)) paths.push(url);
+				const title = String(item.title ?? "");
+				const excerpt = String(item.excerpt ?? "");
+				const tags = Array.isArray(item.tags) ? item.tags.map(String) : [];
+				return {
+					id: String(item.id ?? url),
+					url,
+					paths,
+					title,
+					description: String(item.description ?? ""),
+					category: String(item.category ?? ""),
+					categoryRaw: String(item.categoryRaw ?? ""),
+					tags,
+					date: String(item.date ?? ""),
+					excerpt,
+					searchText: String(item.searchText ?? excerpt),
+				};
+			})
+			.filter((item): item is FallbackItem => item !== null);
+	}
+
+	async function ensureEngines() {
+		if (!fallbackIndex) {
+			try {
+				const res = await fetch("/search-index.json");
+				fallbackIndex = res.ok ? normalizeFallback(await res.json()) : [];
+			} catch {
+				fallbackIndex = [];
+			}
+		}
+		if (!pagefindModule) {
+			try {
+				const pfPath = "/pagefind/pagefind.js";
+				pagefindModule = await import(/* @vite-ignore */ pfPath);
+				await pagefindModule.init?.();
+			} catch {
+				pagefindModule = null;
+			}
+		}
+	}
+
+	function openModal(trigger?: HTMLElement | null) {
+		if (!dialog) return;
+		if (dialog.open) {
+			input?.focus();
+			return;
+		}
+		if (trigger) lastTrigger = trigger;
+		dialog.showModal();
+		void ensureEngines().then(() => {
+			if (!input?.value.trim()) renderDefaultList();
+		});
+		setTimeout(() => input?.focus(), 10);
+	}
+
+	function restoreTriggerFocus() {
+		const trigger = lastTrigger;
+		lastTrigger = null;
+		if (trigger?.isConnected) {
+			requestAnimationFrame(() => trigger.focus({ preventScroll: true }));
+		}
+	}
+
+	function closeModal() {
+		if (dialog?.open) dialog.close();
+	}
+
+	function renderDefaultList() {
+		if (!resultsEl) return;
+		if (!fallbackIndex || fallbackIndex.length === 0) {
+			resultsEl.innerHTML = `<div class="search-empty">输入关键词搜索全部文章…</div>`;
+			return;
+		}
+		const items = fallbackIndex.slice(0, 7);
+		resultsEl.innerHTML =
+			`<div class="search-group-label font-mono">最近发布</div>` +
+			items
+				.map(
+					(it, idx) => `
+				<a href="${escapeSearchHtml(it.url)}" class="search-item" data-idx="${idx}">
+					<div class="search-item-meta font-mono">
+						<span class="ah-badge">${escapeSearchHtml(it.category || "ARTICLE")}</span>
+						<span>${escapeSearchHtml(it.date)}</span>
+					</div>
+					<div class="search-item-title">${escapeSearchHtml(it.title)}</div>
+					${it.description ? `<div class="search-item-desc">${escapeSearchHtml(it.description)}</div>` : ""}
+				</a>`,
+				)
+				.join("");
+		activeIdx = -1;
+	}
+
+	async function runSearch(query: string) {
+		if (!resultsEl) return;
+		const q = query.trim();
+		matchCase = Boolean(caseInput?.checked);
+		const token = ++searchToken;
+
+		if (!q) {
+			renderDefaultList();
+			return;
+		}
+		await ensureEngines();
+		if (token !== searchToken) return;
+
+		const articles = fallbackIndex ?? [];
+		const seen = new Set<string>();
+		const cards: ResultCard[] = [];
+
+		const findArticle = (url: string): FallbackItem | undefined =>
+			findSearchArticle(url, articles) as FallbackItem | undefined;
+
+		const addCard = (url: string, title: string, snippetSource: string, badge: string) => {
+			const article = findArticle(url);
+			const canonical = article?.url || url;
+			if (!canonical) return;
+			const key = canonical.replace(/\/+$/, "") || "/";
+			if (seen.has(key)) return;
+			seen.add(key);
+
+			const text = [article?.searchText, article?.description, snippetSource]
+				.filter(Boolean)
+				.join(" \n ");
+			const snippet =
+				matchingSearchExcerpt(text, q, matchCase) ||
+				snippetSource.slice(0, 260) ||
+				article?.description ||
+				article?.excerpt ||
+				"";
+			const tags = (article?.tags ?? []).filter((tag) =>
+				matchesSearchText(tag, q, matchCase),
+			);
+			cards.push({
+				url: canonical,
+				title: title || article?.title || canonical,
+				snippet,
+				badge: badge || article?.category || "ARTICLE",
+				tags,
+			});
+		};
+
+		if (pagefindModule?.search) {
+			try {
+				const search = await pagefindModule.search(q);
+				const dataList = await Promise.all(
+					search.results.slice(0, 20).map((r: any) => r.data()),
+				);
+				if (token !== searchToken) return;
+
+				for (const data of dataList) {
+					const url = String(data.url || "");
+					if (!url) continue;
+					const article = findArticle(url);
+					const title = String(data.meta?.title || article?.title || url);
+					const rawContent = stripHtml(
+						[
+							String(data.content || ""),
+							String(data.raw_content || ""),
+							String(data.rawContent || ""),
+						]
+							.filter(Boolean)
+							.join(" "),
+					);
+					const pageExcerpt = stripHtml(String(data.excerpt || ""));
+					const haystack = [
+						title,
+						article?.description,
+						rawContent,
+						article?.tags?.join(" "),
+						article?.searchText,
+					]
+						.filter(Boolean)
+						.join(" ");
+
+					// Pagefind stems and folds case by default; enforce literal case when asked.
+					if (matchCase && !matchesSearchText(haystack, q, true)) continue;
+
+					// Pagefind's default excerpt may centre on a differently-cased match;
+					// slice our own excerpt from the raw content in case-sensitive mode.
+					const caseExcerpt = matchCase
+						? matchingSearchExcerpt(rawContent, q, true)
+						: "";
+					const snippetSource =
+						caseExcerpt ||
+						article?.searchText ||
+						rawContent ||
+						pageExcerpt ||
+						article?.excerpt ||
+						"";
+					addCard(
+						url,
+						title,
+						snippetSource,
+						article?.category || "MATCH",
+					);
+				}
+			} catch {
+				// Fall through to the local index below.
+			}
+		}
+
+		if (token !== searchToken) return;
+
+		for (const item of articles) {
+			const haystack = [
+				item.title,
+				item.description,
+				item.category,
+				item.categoryRaw,
+				item.tags.join(" "),
+				item.excerpt,
+				item.searchText,
+			]
+				.filter(Boolean)
+				.join(" ");
+			if (!matchesSearchText(haystack, q, matchCase)) continue;
+
+			const snippetSource =
+				item.searchText || item.excerpt || item.description || "";
+			addCard(item.url, item.title, snippetSource, item.category || "ARTICLE");
+		}
+
+		if (token !== searchToken) return;
+
+		if (cards.length === 0) {
+			resultsEl.innerHTML = `<div class="search-empty">没有找到与 “${escapeSearchHtml(q)}” 匹配的内容。</div>`;
+			activeIdx = -1;
+			return;
+		}
+
+		resultsEl.innerHTML = cards
+			.slice(0, 12)
+			.map(
+				(c, idx) => `
+			<a href="${escapeSearchHtml(searchResultUrl(c.url, q, matchCase))}" class="search-item" data-idx="${idx}">
+				<div class="search-item-meta font-mono">
+					<span class="ah-badge">${escapeSearchHtml(c.badge)}</span>
+				</div>
+				<div class="search-item-title">${highlightSearchText(c.title, q, matchCase)}</div>
+				${c.snippet ? `<div class="search-item-desc">${highlightSearchText(c.snippet, q, matchCase)}</div>` : ""}
+				${c.tags.length > 0 ? `<div class="search-item-tags font-mono">${c.tags.map((tag) => `<span class="search-tag">#${highlightSearchText(tag, q, matchCase)}</span>`).join("")}</div>` : ""}
+			</a>`,
+			)
+			.join("");
+		activeIdx = 0;
+		updateHighlight();
+	}
+
+	function updateHighlight() {
+		if (!resultsEl) return;
+		const links = Array.from(resultsEl.querySelectorAll<HTMLAnchorElement>(".search-item"));
+		links.forEach((el, i) => {
+			el.classList.toggle("is-active", i === activeIdx);
+			if (i === activeIdx) el.scrollIntoView({ block: "nearest" });
+		});
+	}
+
+	/* --------------------------------------------------------------
+	   Document-level wiring.
+	   Registered exactly once on `window`, then resolved against the live
+	   DOM on every click so the handler survives page swaps and never opens
+	   or closes the dialog twice.
+	   -------------------------------------------------------------- */
+	interface SearchWindow extends Window {
+		__ahSearchListening?: boolean;
+	}
+
+	function onDocumentClick(event: MouseEvent) {
+		const target = event.target;
+		if (!(target instanceof Element)) return;
+
+		const opener = target.closest<HTMLElement>("[data-open-search], #search-open-btn");
+		if (opener) {
+			event.preventDefault();
+			openModal(opener);
+			return;
+		}
+
+		if (target.closest("[data-close-search]")) {
+			event.preventDefault();
+			closeModal();
+		}
+	}
+
+	/* No global shortcut (Ctrl+K / Meta+K / "/") opens search anymore.
+	   Only the in-dialog conveniences below are kept. */
+	function onWindowKeydown(event: KeyboardEvent) {
+		if (!dialog?.open) return;
+
+		if (event.key === "Escape") {
+			closeModal();
+			return;
+		}
+
+		if (!resultsEl) return;
+		const links = Array.from(resultsEl.querySelectorAll<HTMLAnchorElement>(".search-item"));
+		if (event.key === "ArrowDown" && links.length) {
+			event.preventDefault();
+			activeIdx = (activeIdx + 1) % links.length;
+			updateHighlight();
+		} else if (event.key === "ArrowUp" && links.length) {
+			event.preventDefault();
+			activeIdx = (activeIdx - 1 + links.length) % links.length;
+			updateHighlight();
+		} else if (event.key === "Enter" && activeIdx >= 0 && links[activeIdx]) {
+			event.preventDefault();
+			window.location.href = links[activeIdx].href;
+		}
+	}
+
+	const searchWindow = window as SearchWindow;
+	if (!searchWindow.__ahSearchListening) {
+		searchWindow.__ahSearchListening = true;
+		document.addEventListener("click", onDocumentClick);
+		window.addEventListener("keydown", onWindowKeydown);
+
+		// Allow the 404 page (or any custom button) to open search programmatically.
+		window.addEventListener("asround:open-search", (event) => {
+			const detail = (event as CustomEvent).detail;
+			const trigger =
+				detail instanceof HTMLElement
+					? detail
+					: document.activeElement instanceof HTMLElement
+						? document.activeElement
+						: null;
+			openModal(trigger);
+		});
+	}
+
+	/* --------------------------------------------------------------
+	   Modal-element wiring (re-run on every `astro:page-load`).
+	   -------------------------------------------------------------- */
+	let boundDialog: HTMLDialogElement | null = null;
+	let boundInput: HTMLInputElement | null = null;
+	let boundCaseInput: HTMLInputElement | null = null;
+
+	function refreshRefs() {
+		dialog = document.getElementById("search-modal") as HTMLDialogElement | null;
+		input = document.getElementById("search-modal-input") as HTMLInputElement | null;
+		caseInput = document.getElementById("search-modal-case") as HTMLInputElement | null;
+		resultsEl = document.getElementById("search-modal-results");
+	}
+
+	function bindModal() {
+		refreshRefs();
+
+		if (dialog && dialog !== boundDialog) {
+			boundDialog = dialog;
+			dialog.addEventListener("click", (event) => {
+				if (event.target === dialog) closeModal();
+			});
+			dialog.addEventListener("close", restoreTriggerFocus);
+		}
+
+		if (input && input !== boundInput) {
+			boundInput = input;
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			const field = input;
+			field.addEventListener("input", () => {
+				clearTimeout(timer);
+				const value = field.value;
+				timer = setTimeout(() => void runSearch(value), 90);
+			});
+		}
+
+		if (caseInput && caseInput !== boundCaseInput) {
+			boundCaseInput = caseInput;
+			const box = caseInput;
+			// The case switch lives inside the modal: toggling it must never
+			// dismiss the dialog and refreshes the result set immediately.
+			box.addEventListener("click", (event) => event.stopPropagation());
+			box.closest(".search-case")?.addEventListener("click", (event) => {
+				event.stopPropagation();
+			});
+			box.addEventListener("change", () => {
+				matchCase = Boolean(box.checked);
+				void runSearch(input?.value ?? "");
+			});
+		}
+
+		activeIdx = -1;
+		lastTrigger = null;
+	}
+
+	if (document.readyState === "loading") {
+		document.addEventListener("DOMContentLoaded", bindModal, { once: true });
+	} else {
+		bindModal();
+	}
+	document.addEventListener("astro:page-load", bindModal);
+</script>
+
+<style is:global>
+	.search-dialog {
+		border: none;
+		padding: 0;
+		background: transparent;
+		color: var(--foreground);
+		max-width: 660px;
+		width: calc(100% - 24px);
+		margin: 9vh auto auto;
+		overflow: visible;
+	}
+	.search-dialog::backdrop {
+		background: rgba(0, 0, 0, 0.72);
+		backdrop-filter: blur(5px);
+	}
+	.search-panel {
+		background: #0e0e0d;
+		border: 1px solid var(--line-strong);
+		border-radius: 11px;
+		overflow: hidden;
+		box-shadow: 0 28px 70px rgba(0, 0, 0, 0.75);
+	}
+	.search-bar {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 14px 16px;
+		border-bottom: 1px solid var(--border);
+	}
+	.search-icon {
+		color: var(--fg-muted);
+		flex-shrink: 0;
+	}
+	#search-modal-input {
+		flex: 1;
+		min-width: 0;
+		background: transparent;
+		border: 0;
+		outline: none;
+		font-size: 15px;
+		color: var(--foreground);
+	}
+	#search-modal-input::placeholder {
+		color: var(--fg-faint);
+	}
+	.search-case {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		color: var(--fg-label);
+		font-size: 11.5px;
+		white-space: nowrap;
+		cursor: pointer;
+		user-select: none;
+	}
+	.search-case input {
+		position: relative;
+		width: 14px;
+		height: 14px;
+		margin: 0;
+		appearance: none;
+		border: 1px solid var(--line-strong);
+		border-radius: 3px;
+		background: #0d0d0c;
+		cursor: pointer;
+		transition: background-color 0.15s ease, border-color 0.15s ease;
+	}
+	.search-case input:checked {
+		border-color: var(--primary);
+		background: var(--primary);
+	}
+	.search-case input:checked::after {
+		content: "";
+		position: absolute;
+		top: 1px;
+		left: 4px;
+		width: 4px;
+		height: 8px;
+		border: solid var(--primary-fg);
+		border-width: 0 1.5px 1.5px 0;
+		transform: rotate(45deg);
+	}
+	.search-esc {
+		background: rgba(255, 255, 255, 0.05);
+		border: 1px solid var(--border);
+		border-radius: 5px;
+		padding: 4px 8px;
+		font-size: 11px;
+		color: var(--fg-label);
+		cursor: pointer;
+	}
+	.search-results {
+		max-height: min(60vh, 440px);
+		overflow-y: auto;
+		padding: 8px;
+	}
+	.search-group-label {
+		padding: 6px 10px;
+		font-size: 10.5px;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: var(--fg-label);
+	}
+	.search-empty {
+		padding: 36px 16px;
+		text-align: center;
+		font-size: 13.5px;
+		color: var(--fg-muted);
+	}
+	.search-item {
+		display: block;
+		padding: 11px 12px;
+		border-radius: 8px;
+		transition: background-color 0.12s ease;
+	}
+	.search-item:hover,
+	.search-item.is-active {
+		background: var(--hover);
+	}
+	.search-item-meta {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		font-size: 11px;
+		color: var(--fg-label);
+		margin-bottom: 5px;
+	}
+	.search-item-title {
+		font-size: 14.5px;
+		font-weight: 600;
+		color: var(--foreground);
+		line-height: 1.35;
+	}
+	.search-item-desc {
+		margin-top: 4px;
+		font-size: 12.5px;
+		color: var(--fg-muted);
+		line-height: 1.5;
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+	.search-item-desc mark,
+	.search-item-title mark,
+	.search-tag mark {
+		background: rgba(195, 150, 245, 0.22);
+		color: var(--primary);
+		padding: 0 2px;
+		border-radius: 2px;
+	}
+	.search-item-tags {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+		margin-top: 5px;
+	}
+	.search-tag {
+		padding: 1px 5px;
+		border: 1px solid var(--border);
+		border-radius: 3px;
+		color: var(--fg-subtle);
+		font-size: 10.5px;
+		line-height: 1.5;
+	}
+	.search-footer {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 10px 16px;
+		border-top: 1px solid var(--border);
+		font-size: 11.5px;
+		color: var(--fg-label);
+		background: var(--background);
+	}
+	.search-footer a {
+		color: var(--primary);
+	}
+	@media (max-width: 520px) {
+		.search-case span {
+			display: none;
+		}
+		.search-case {
+			padding: 2px;
+		}
+	}
+</style>

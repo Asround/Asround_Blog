@@ -1,4 +1,4 @@
-import type { Photo } from "../types/album";
+import type { Photo } from "./album-types";
 
 /** 容许缩放或导出带来的微小舍入误差；尺寸未知时保留原来的按行布局。 */
 export function hasMixedPhotoRatios(photos: Photo[]): boolean {

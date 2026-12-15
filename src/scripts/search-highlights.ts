@@ -1,84 +1,252 @@
-import { frontendConfig } from "../config";
 import { searchPattern } from "../utils/search-utils";
-import { onPageView, runOnce } from "../utils/page-view";
 
-runOnce("search-highlights", () => {
-	let marks: HTMLElement[] = [];
-	let panel: HTMLElement | undefined;
-	let timer = 0;
-	const clear = () => {
-		clearTimeout(timer);
-		panel?.remove(); panel = undefined;
-		for (const mark of marks) {
-			const parent = mark.parentNode;
-			mark.replaceWith(...mark.childNodes);
-			parent?.normalize();
-		}
-		marks = [];
-	};
-	const init = () => {
-		clear();
-		const root = document.querySelector<HTMLElement>("#post-container .markdown-content");
-		const params = new URLSearchParams(location.search);
-		const query = (params.get("highlight") || "").trim().slice(0, 300);
-		const pattern = searchPattern(query, params.get("highlightCase") === "1");
-		if (!root || !pattern || !frontendConfig.search.highlightMatches) return;
-		const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-			acceptNode: node => node.parentElement?.closest("script,style,textarea,button,.katex,math,.anchor,[data-pagefind-ignore],mark")
-				? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
-		});
-		const nodes: Text[] = [];
-		while (walker.nextNode()) nodes.push(walker.currentNode as Text);
-		for (const node of nodes) {
-			const text = node.data;
-			const fragment = document.createDocumentFragment();
-			let offset = 0;
-			for (const match of text.matchAll(pattern)) {
-				fragment.append(document.createTextNode(text.slice(offset, match.index)));
-				const mark = document.createElement("mark");
-				mark.className = "article-search-match";
-				mark.textContent = match[0];
-				fragment.append(mark); marks.push(mark);
-				offset = match.index! + match[0].length;
-			}
-			if (offset) { fragment.append(document.createTextNode(text.slice(offset))); node.replaceWith(fragment); }
-		}
-		panel = document.createElement("div");
-		panel.className = "article-search-navigation";
-		panel.dataset.pagefindIgnore = "";
-		panel.setAttribute("role", "region"); panel.setAttribute("aria-label", "正文搜索定位");
-		const label = document.createElement("span"); label.className = "article-search-query"; label.textContent = query; label.title = query;
-		const status = document.createElement("span"); status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
-		let current = -1;
-		const move = (direction: number, scroll = true) => {
-			marks[current]?.classList.remove("article-search-current");
-			if (marks.length) {
-				current = (current + direction + marks.length) % marks.length;
-				const mark = marks[current]; mark.classList.add("article-search-current");
-				if (scroll) {
-					for (let detail = mark.closest("details"); detail; detail = detail.parentElement?.closest("details") || null) detail.open = true;
-					mark.scrollIntoView({ block: "center", behavior: "instant" });
-				}
-			}
-			status.textContent = marks.length ? `${current + 1} / ${marks.length}` : "正文无匹配，可能命中标题或标签";
-		};
-		panel.append(label, status);
-		for (const [text, direction] of [["上一个命中", -1], ["下一个命中", 1]] as const) {
-			const button = document.createElement("button"); button.type = "button"; button.textContent = text; button.disabled = !marks.length;
-			button.addEventListener("click", () => move(direction)); panel.append(button);
-		}
-		const close = document.createElement("button"); close.type = "button"; close.textContent = "关闭"; close.setAttribute("aria-label", "关闭正文搜索高亮");
-		close.addEventListener("click", () => {
-			clear();
-			const next = new URL(location.href); next.searchParams.delete("highlight"); next.searchParams.delete("highlightCase");
-			const state = history.state;
-			history.replaceState(state?.source === "swup" ? { ...state, url: next.pathname + next.search + next.hash } : state, "", next);
-			root.tabIndex = -1; root.focus({ preventScroll: true });
-		});
-		panel.append(close); document.body.append(panel);
-		move(1, false);
-		// Explicit chapter links keep priority over automatic search scrolling.
-		if (!location.hash && marks.length) timer = window.setTimeout(() => { if (root.isConnected) move(0); }, 150);
-	};
-	init(); onPageView(init);
+interface HighlightState {
+	marks: HTMLElement[];
+	panel?: HTMLElement;
+	timer: number;
+}
+
+const state: HighlightState = ((window as any).__asroundSearchHighlights ??= {
+	marks: [],
+	panel: undefined,
+	timer: 0,
 });
+
+const STYLE_ID = "article-search-highlight-style";
+
+function ensureStyles(): void {
+	if (document.getElementById(STYLE_ID)) return;
+	const style = document.createElement("style");
+	style.id = STYLE_ID;
+	style.dataset.pagefindIgnore = "all";
+	style.textContent = `
+/* html body keeps these rules above the global
+   body .article-search-navigation base rule in global.css. */
+html body .article-search-navigation {
+	position: fixed;
+	z-index: 70;
+	bottom: 20px;
+	left: 50%;
+	transform: translateX(-50%);
+	flex-direction: row;
+	justify-content: center;
+	max-width: clamp(240px, 42vw, 520px);
+	border: 1px solid rgba(195, 150, 245, 0.3);
+	background: var(--band, #100f0e);
+	color: var(--fg-body, rgba(244, 243, 241, 0.74));
+	box-shadow:
+		0 0 0 1px rgba(195, 150, 245, 0.1),
+		0 18px 46px rgba(0, 0, 0, 0.62);
+}
+/* Narrow layouts: float clear of the music player and the floating TOC ball. */
+@media (max-width: 1200px) {
+	html body .article-search-navigation {
+		bottom: 92px;
+		max-width: min(440px, calc(100vw - 120px));
+	}
+}
+@media (max-width: 900px) {
+	html body .article-search-navigation {
+		bottom: 150px;
+		max-width: calc(100vw - 32px);
+	}
+}
+html body .article-search-navigation[data-pagefind-ignore] {
+	/* Keep the helper out of the Pagefind index even when it is open. */
+	pointer-events: auto;
+}
+html body .article-search-query {
+	max-width: 150px;
+	overflow: hidden;
+	color: var(--foreground, #f4f3f1);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+html body .article-search-navigation [role="status"] {
+	color: var(--fg-label, rgba(244, 243, 241, 0.48));
+	font-family: var(--font-mono);
+}
+html body .article-search-navigation button {
+	color: var(--primary, #c396f5);
+}
+html body .article-search-navigation button:hover {
+	border-color: var(--accent-line, rgba(195, 150, 245, 0.38));
+	background: var(--accent-wash, rgba(195, 150, 245, 0.09));
+}
+html body .article-search-navigation button:focus-visible {
+	outline: 2px solid var(--primary, #c396f5);
+	outline-offset: 1px;
+}
+mark.article-search-match {
+	padding: 0 1px;
+	border-radius: 2px;
+	background: rgba(195, 150, 245, 0.22);
+	color: inherit;
+}
+mark.article-search-current {
+	background: var(--primary, #c396f5);
+	color: var(--primary-fg, #120c1a);
+	outline: 2px solid var(--accent-line, rgba(195, 150, 245, 0.38));
+}
+@media print {
+	.article-search-navigation {
+		display: none !important;
+	}
+	mark.article-search-match {
+		background: transparent !important;
+		color: inherit !important;
+		outline: none !important;
+	}
+}
+`;
+	document.head.append(style);
+}
+
+function clearHighlights(): void {
+	window.clearTimeout(state.timer);
+	state.timer = 0;
+	state.panel?.remove();
+	state.panel = undefined;
+	// Defensive: remove any locator left over from a previous page / double init.
+	for (const stale of document.querySelectorAll(".article-search-navigation")) stale.remove();
+	for (const mark of state.marks) {
+		const parent = mark.parentNode;
+		mark.replaceWith(...mark.childNodes);
+		parent?.normalize();
+	}
+	state.marks = [];
+}
+
+function initSearchHighlights(): void {
+	ensureStyles();
+	clearHighlights();
+
+	const root =
+		document.querySelector<HTMLElement>("#post-container #article-prose") ??
+		document.querySelector<HTMLElement>("#article-prose");
+	if (!root) return;
+
+	const params = new URLSearchParams(window.location.search);
+	const query = (params.get("highlight") || "").trim().slice(0, 300);
+	const pattern = searchPattern(query, params.get("highlightCase") === "1");
+	if (!pattern) return;
+
+	const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+		acceptNode: (node) =>
+			(node.parentElement?.closest(
+				"script,style,textarea,button,.katex,math,.anchor,.chapter-copy,[data-pagefind-ignore],mark",
+			))
+				? NodeFilter.FILTER_REJECT
+				: NodeFilter.FILTER_ACCEPT,
+	});
+	const nodes: Text[] = [];
+	while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+
+	for (const node of nodes) {
+		const text = node.data;
+		const fragment = document.createDocumentFragment();
+		let offset = 0;
+		for (const match of text.matchAll(pattern)) {
+			const index = match.index ?? 0;
+			fragment.append(document.createTextNode(text.slice(offset, index)));
+			const mark = document.createElement("mark");
+			mark.className = "article-search-match";
+			mark.textContent = match[0];
+			fragment.append(mark);
+			state.marks.push(mark);
+			offset = index + match[0].length;
+		}
+		if (offset > 0) {
+			fragment.append(document.createTextNode(text.slice(offset)));
+			node.replaceWith(fragment);
+		}
+	}
+
+	const panel = document.createElement("div");
+	panel.className = "article-search-navigation";
+	panel.dataset.pagefindIgnore = "all";
+	panel.setAttribute("role", "region");
+	panel.setAttribute("aria-label", "正文搜索定位");
+
+	const label = document.createElement("span");
+	label.className = "article-search-query";
+	label.textContent = query;
+	label.title = query;
+
+	const status = document.createElement("span");
+	status.setAttribute("role", "status");
+	status.setAttribute("aria-live", "polite");
+
+	let current = -1;
+	const move = (direction: number, scroll = true) => {
+		state.marks[current]?.classList.remove("article-search-current");
+		if (state.marks.length > 0) {
+			current = (current + direction + state.marks.length) % state.marks.length;
+			const mark = state.marks[current];
+			mark.classList.add("article-search-current");
+			if (scroll) {
+				for (
+					let detail = mark.closest("details");
+					detail;
+					detail = detail.parentElement?.closest("details") || null
+				) {
+					detail.open = true;
+				}
+				mark.scrollIntoView({ block: "center", behavior: "auto" });
+			}
+		}
+		status.textContent = state.marks.length
+			? `${current + 1} / ${state.marks.length}`
+			: "正文无匹配，可能命中标题或标签";
+	};
+
+	panel.append(label, status);
+	for (const [text, direction] of [
+		["上一个命中", -1],
+		["下一个命中", 1],
+	] as const) {
+		const button = document.createElement("button");
+		button.type = "button";
+		button.textContent = text;
+		button.disabled = state.marks.length === 0;
+		button.addEventListener("click", () => move(direction));
+		panel.append(button);
+	}
+
+	const close = document.createElement("button");
+	close.type = "button";
+	close.textContent = "关闭";
+	close.setAttribute("aria-label", "关闭正文搜索高亮");
+	close.addEventListener("click", () => {
+		clearHighlights();
+		const next = new URL(window.location.href);
+		next.searchParams.delete("highlight");
+		next.searchParams.delete("highlightCase");
+		window.history.replaceState(window.history.state, "", next);
+		root.tabIndex = -1;
+		root.focus({ preventScroll: true });
+	});
+	panel.append(close);
+
+	state.panel = panel;
+	document.body.append(panel);
+	move(1, false);
+
+	// Explicit chapter links keep priority over automatic search scrolling.
+	if (!window.location.hash && state.marks.length > 0) {
+		state.timer = window.setTimeout(() => {
+			if (root.isConnected) move(0);
+		}, 150);
+	}
+}
+
+if (document.readyState === "loading") {
+	document.addEventListener("DOMContentLoaded", initSearchHighlights, { once: true });
+} else {
+	initSearchHighlights();
+}
+
+// Re-run on every client-side navigation and drop the previous locator first.
+document.addEventListener("astro:page-load", initSearchHighlights);
+document.addEventListener("astro:before-swap", clearHighlights);
+window.addEventListener("popstate", initSearchHighlights);

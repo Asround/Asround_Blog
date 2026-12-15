@@ -1,100 +1,323 @@
-@page { size: A4; margin: 14mm; }
+/* =========================================================
+   Print stylesheet — clean light A4 output
+   Fonts stay on the site-wide TikTok Sans + 方正黑体 stack only.
+   ========================================================= */
+@page {
+	size: A4;
+	margin: 14mm;
+}
 
 @media print {
-  html:has(#post-container), body:has(#post-container) {
-    background: white !important;
-    color: #111 !important;
-    margin: 0 !important;
-    height: auto !important;
-    min-height: 0 !important;
-    overflow: visible !important;
-    color-scheme: light;
-    --primary: #222;
-    --card-bg: white;
-    --inline-code-bg: #eee;
-    --inline-code-color: #111;
-  }
-  body:has(#post-container) > :not(:has(#post-container)),
-  body:has(#post-container) :has(#post-container) > :not(#post-container):not(:has(#post-container)) {
-    display: none !important;
-  }
-  body:has(#post-container) :has(#post-container), #post-container {
-    display: block !important;
-    position: static !important;
-    width: auto !important;
-    max-width: none !important;
-    min-width: 0 !important;
-    height: auto !important;
-    min-height: 0 !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    overflow: visible !important;
-    transform: none !important;
-    background: white !important;
-    box-shadow: none !important;
-    border: 0 !important;
-  }
-  #post-container *, #post-container {
-    animation: none !important;
-    transition: none !important;
-    opacity: 1 !important;
-    text-shadow: none !important;
-  }
-  #post-container .onload-animation { transform: none !important; }
-  #post-container .print-duplicate-title { display: none !important; }
-  #post-container :is(#share-component, .license-container, [data-reading-resume], .anchor, .chapter-copy, button) {
-    display: none !important;
-  }
-  #post-container, #post-container .custom-md {
-    color: #111 !important;
-    font-size: 11pt !important;
-    line-height: 1.65 !important;
-    --tw-prose-body: #111;
-    --tw-prose-headings: #111;
-    --tw-prose-bold: #111;
-    --tw-prose-links: #111;
-    --tw-prose-counters: #444;
-    --tw-prose-bullets: #444;
-    --tw-prose-quotes: #111;
-  }
-  #post-container [data-pagefind-meta="title"] { color: #111 !important; font-size: 22pt !important; line-height: 1.3 !important; }
-  #post-container > div:not(.custom-md) :is(div,span,a) { color: #444 !important; }
-  #post-container .meta-icon { background: #eee !important; }
-  #post-container .custom-md :is(p,li,th,td,blockquote,strong,a,h1,h2,h3,h4,h5,h6) { color: #111 !important; }
-  #post-cover {
-    height: auto !important;
-    min-height: 0 !important;
-    max-height: none !important;
-    margin-block: 5mm !important;
-    overflow: visible !important;
-    contain: none !important;
-    break-inside: avoid;
-  }
-  #post-cover > div { display: none !important; }
-  #post-cover img {
-    display: block !important;
-    width: 100% !important;
-    height: auto !important;
-    max-height: 80mm !important;
-    object-fit: contain !important;
-  }
-  #post-container .custom-md blockquote {
-    border-inline-start: 3px solid #d1d5db !important;
-    padding-inline-start: 1rem !important;
-  }
-  #post-container .custom-md blockquote::before { display: none !important; }
-  #post-container :is(h1,h2,h3,h4,h5,h6) { break-after: avoid-page; }
-  #post-container :is(p,li) { orphans: 3; widows: 3; }
-  #post-container .custom-md h1 { font-size: 20pt !important; }
-  #post-container .custom-md h2 { font-size: 17pt !important; }
-  #post-container .custom-md h3 { font-size: 14pt !important; }
-  #post-container .custom-md :is(h4,h5,h6) { font-size: 12pt !important; }
-  #post-container .custom-md img { max-width: 100% !important; max-height: 235mm !important; width: auto; height: auto !important; object-fit: contain; break-inside: avoid; }
-  #post-container .custom-md :is(pre,code,.table-wrapper,.katex-display) { overflow: visible !important; max-height: none !important; }
-  #post-container .custom-md pre { white-space: pre-wrap !important; overflow-wrap: anywhere; background: #f4f4f4 !important; }
-  #post-container .custom-md pre span { color: #111 !important; }
-  #post-container .custom-md table { font-size: 9pt; width: 100% !important; table-layout: auto; }
-  #post-container .custom-md :is(th,td) { overflow-wrap: anywhere; }
-  #post-container .katex-display { break-inside: avoid; }
-  #post-container .katex { color: #111 !important; }
+	:root {
+		color-scheme: light;
+
+		/* Inverted tokens so the dark theme prints as ink on paper. */
+		--page-background: #fff;
+		--background: #fff;
+		--band: #fff;
+		--card: #fff;
+		--popover: #fff;
+		--muted: #f4f4f4;
+
+		--foreground: #111;
+		--fg-body: #111;
+		--fg-muted: #444;
+		--fg-subtle: #444;
+		--fg-label: #444;
+		--fg-faint: #666;
+
+		--primary: #222;
+		--primary-hover: #000;
+		--primary-fg: #fff;
+
+		--accent-wash: #f4f4f4;
+		--accent-panel: #f4f4f4;
+		--accent-line: #d1d5db;
+
+		--border: #d1d5db;
+		--line-strong: #9ca3af;
+		--line-soft: #e5e7eb;
+		--hover: transparent;
+
+		--mark-yes: #166534;
+		--mark-no: #991b1b;
+	}
+
+	html,
+	body {
+		margin: 0 !important;
+		padding: 0 !important;
+		width: auto !important;
+		height: auto !important;
+		min-height: 0 !important;
+		overflow: visible !important;
+		background: #fff !important;
+		color: #111 !important;
+		font-family: var(--font-base) !important;
+	}
+
+	html {
+		font-size: 11pt;
+	}
+
+	*,
+	*::before,
+	*::after {
+		animation: none !important;
+		transition: none !important;
+		box-shadow: none !important;
+		text-shadow: none !important;
+	}
+
+	/* Collapse the app shell into a plain, full-width sheet. */
+	.ah-frame,
+	.ah-sheet,
+	.ah-container,
+	.ah-main-grid,
+	main,
+	.article-view,
+	.article-grid,
+	.article-col,
+	.article-col-inner,
+	#post-container,
+	.article-content-wrap {
+		display: block !important;
+		position: static !important;
+		width: auto !important;
+		max-width: none !important;
+		min-width: 0 !important;
+		height: auto !important;
+		min-height: 0 !important;
+		margin: 0 !important;
+		padding: 0 !important;
+		border: 0 !important;
+		background: transparent !important;
+		overflow: visible !important;
+		transform: none !important;
+	}
+
+	/* Hide site chrome, navigation and interactive furniture. */
+	.site-header,
+	.site-footer,
+	.ah-grid-sidebar,
+	.right-rail,
+	.music-player,
+	.music-widget,
+	.search-modal,
+	.search-dialog,
+	#search-modal,
+	#article-comments,
+	.giscus,
+	.article-actions-bar,
+	.article-topbar,
+	.article-author-bar,
+	.article-tags,
+	.post-pager,
+	.series-box,
+	.license-box,
+	.reading-resume,
+	.mobile-toc,
+	.anchor,
+	.chapter-copy,
+	.article-search-navigation,
+	.article-print-notice,
+	#article-share-dialog,
+	.reading-progress,
+	.font-size-row,
+	.rail-controls,
+	.print-duplicate-title,
+	.no-print,
+	button {
+		display: none !important;
+	}
+
+	/* ---------- Article header ---------- */
+	.article-header {
+		margin: 0 0 5mm !important;
+		padding: 0 0 5mm !important;
+		border-bottom: 1px solid #d1d5db !important;
+	}
+
+	.article-title,
+	[data-pagefind-meta="title"] {
+		margin: 0 0 3mm !important;
+		color: #111 !important;
+		font-size: 22pt !important;
+		line-height: 1.25 !important;
+		letter-spacing: -0.02em !important;
+	}
+
+	.article-meta-line,
+	.article-lead {
+		color: #444 !important;
+		font-size: 9.5pt !important;
+		line-height: 1.55 !important;
+	}
+
+	.article-lead {
+		margin-top: 3mm !important;
+	}
+
+	/* ---------- Cover ---------- */
+	.article-cover-wrap {
+		margin: 0 0 5mm !important;
+		border: 0 !important;
+		border-radius: 0 !important;
+		overflow: visible !important;
+		break-inside: avoid;
+	}
+	.article-cover-img {
+		width: 100% !important;
+		max-height: 80mm !important;
+		object-fit: contain !important;
+	}
+
+	/* ---------- Prose ---------- */
+	#post-container,
+	.ah-prose {
+		overflow: visible !important;
+		color: #111 !important;
+		font-size: 11pt !important;
+		line-height: 1.65 !important;
+	}
+
+	.ah-prose > h1.print-duplicate-title {
+		display: none !important;
+	}
+
+	.ah-prose :is(p, li, th, td, blockquote, strong, a, h1, h2, h3, h4, h5, h6, summary) {
+		color: #111 !important;
+	}
+
+	.ah-prose a:not(.no-styling):not(.anchor) {
+		color: #111 !important;
+		text-decoration: underline !important;
+		text-decoration-color: #9ca3af !important;
+		text-underline-offset: 3px !important;
+	}
+
+	.ah-prose h1 {
+		font-size: 20pt !important;
+	}
+	.ah-prose h2 {
+		font-size: 17pt !important;
+	}
+	.ah-prose h3 {
+		font-size: 14pt !important;
+	}
+	.ah-prose :is(h4, h5, h6) {
+		font-size: 12pt !important;
+	}
+	.ah-prose :is(h1, h2, h3, h4, h5, h6) {
+		border-bottom-color: #d1d5db !important;
+		padding-bottom: 1mm !important;
+		break-after: avoid-page;
+	}
+
+	.ah-prose :is(p, li) {
+		orphans: 3;
+		widows: 3;
+	}
+
+	.ah-prose blockquote,
+	.ah-prose blockquote.admonition {
+		margin: 4mm 0 !important;
+		padding: 1mm 0 1mm 4mm !important;
+		border: 0 !important;
+		border-left: 3px solid #d1d5db !important;
+		background: transparent !important;
+		color: #111 !important;
+		font-style: normal !important;
+		break-inside: avoid;
+	}
+
+	.ah-prose :not(pre) > code {
+		border: 1px solid #e5e7eb !important;
+		background: #f4f4f4 !important;
+		color: #111 !important;
+	}
+
+	.ah-prose pre,
+	.ah-prose .expressive-code,
+	.ah-prose .expressive-code pre,
+	.ah-prose .expressive-code code {
+		max-height: none !important;
+		overflow: visible !important;
+		background: #f4f4f4 !important;
+		color: #111 !important;
+		border-color: #d1d5db !important;
+		white-space: pre-wrap !important;
+		overflow-wrap: anywhere;
+		break-inside: avoid;
+	}
+	.ah-prose .expressive-code * {
+		background-color: transparent !important;
+		color: #111 !important;
+	}
+
+	.ah-prose :is(img, svg, video) {
+		max-width: 100% !important;
+		max-height: 235mm !important;
+		width: auto;
+		height: auto !important;
+		object-fit: contain !important;
+		border: 0 !important;
+		background: transparent !important;
+		break-inside: avoid;
+	}
+
+	.ah-prose .table-wrapper {
+		overflow: visible !important;
+		border: 1px solid #d1d5db !important;
+		background: transparent !important;
+		break-inside: avoid;
+	}
+	.ah-prose table {
+		width: 100% !important;
+		table-layout: auto;
+		font-size: 9pt !important;
+	}
+	.ah-prose :is(th, td) {
+		border-color: #e5e7eb !important;
+		overflow-wrap: anywhere;
+	}
+	.ah-prose th {
+		background: #f4f4f4 !important;
+	}
+
+	.ah-prose hr {
+		border-top-color: #d1d5db !important;
+	}
+
+	.ah-prose .katex,
+	.ah-prose .katex-display {
+		max-height: none !important;
+		overflow: visible !important;
+		color: #111 !important;
+		break-inside: avoid;
+	}
+
+	.ah-prose details {
+		border: 1px solid #d1d5db !important;
+		background: transparent !important;
+		break-inside: avoid;
+	}
+
+	.ah-prose .img-caption,
+	.ah-prose blockquote.admonition .bdm-title {
+		color: #444 !important;
+	}
+
+	/* Cards should not be split across pages. */
+	.card-github,
+	.card-baidu,
+	.ah-prose details,
+	.ah-prose .expressive-code {
+		break-inside: avoid;
+	}
+
+	/* Long URLs must wrap instead of being clipped at the paper edge. */
+	a[href^="http"] {
+		overflow-wrap: anywhere;
+	}
 }

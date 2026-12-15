@@ -62,21 +62,31 @@ export function GithubCardComponent(properties, children) {
 		`script#${cardUuid}-script`,
 		{ type: "text/javascript", defer: true },
 		`
-      fetch('https://api.github.com/repos/${repo}', { referrerPolicy: "no-referrer" }).then(response => response.json()).then(data => {
+      fetch('https://api.github.com/repos/${repo}', { referrerPolicy: "no-referrer", headers: { Accept: 'application/vnd.github+json' } }).then(response => {
+        if (!response.ok) throw new Error('GitHub API responded with ' + response.status);
+        return response.json();
+      }).then(data => {
+        const card = document.getElementById('${cardUuid}-card');
+        const compact = value => Intl.NumberFormat('en-us', { notation: "compact", maximumFractionDigits: 1 }).format(Number(value) || 0).replaceAll("\\u202f", '');
         document.getElementById('${cardUuid}-description').innerText = data.description?.replace(/:[a-zA-Z0-9_]+:/g, '') || "Description not set";
-        document.getElementById('${cardUuid}-language').innerText = data.language;
-        document.getElementById('${cardUuid}-forks').innerText = Intl.NumberFormat('en-us', { notation: "compact", maximumFractionDigits: 1 }).format(data.forks).replaceAll("\u202f", '');
-        document.getElementById('${cardUuid}-stars').innerText = Intl.NumberFormat('en-us', { notation: "compact", maximumFractionDigits: 1 }).format(data.stargazers_count).replaceAll("\u202f", '');
+        document.getElementById('${cardUuid}-language').innerText = data.language || "Plain text";
+        document.getElementById('${cardUuid}-forks').innerText = compact(data.forks);
+        document.getElementById('${cardUuid}-stars').innerText = compact(data.stargazers_count);
         const avatarEl = document.getElementById('${cardUuid}-avatar');
-        avatarEl.style.backgroundImage = 'url(' + data.owner.avatar_url + ')';
+        avatarEl.style.backgroundImage = 'url(' + (data.owner?.avatar_url || '') + ')';
         avatarEl.style.backgroundColor = 'transparent';
         document.getElementById('${cardUuid}-license').innerText = data.license?.spdx_id || "no-license";
-        document.getElementById('${cardUuid}-card').classList.remove("fetch-waiting");
-        console.log("[GITHUB-CARD] Loaded card for ${repo} | ${cardUuid}.")
+        // Swap the pulse skeleton out only once real values are in the DOM,
+        // so the card fades from placeholder to content instead of flashing.
+        card?.classList.remove("fetch-waiting");
+        console.log("[GITHUB-CARD] Loaded card for ${repo} | ${cardUuid}.");
       }).catch(err => {
         const c = document.getElementById('${cardUuid}-card');
+        c?.classList.remove("fetch-waiting");
         c?.classList.add("fetch-error");
-        console.warn("[GITHUB-CARD] (Error) Loading card for ${repo} | ${cardUuid}.")
+        const d = document.getElementById('${cardUuid}-description');
+        if (d) d.innerText = "无法加载 GitHub 仓库信息，请点击前往仓库主页。";
+        console.warn("[GITHUB-CARD] (Error) Loading card for ${repo} | ${cardUuid}.", err);
       })
     `,
 	);

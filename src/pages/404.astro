@@ -1,85 +1,112 @@
 ---
-import { Icon } from "astro-icon/components";
-import I18nKey from "../i18n/i18nKey";
-import { i18n } from "../i18n/translation";
-import MainGridLayout from "../layouts/MainGridLayout.astro";
+import BaseLayout from "../layouts/BaseLayout.astro";
 ---
 
-<MainGridLayout title={i18n(I18nKey.notFound)} description={i18n(I18nKey.notFoundDescription)}>
-    <!-- 引入右侧边栏布局管理器 -->
-  <script>
-    import('../scripts/right-sidebar-layout.js');
-  </script>
-    <div class="flex w-full rounded-[var(--radius-large)] overflow-hidden relative min-h-96">
-        <div class="card-base z-10 px-9 py-12 relative w-full flex flex-col items-center justify-center text-center">
-            <!-- 404 大号数字 -->
-            <div class="text-8xl md:text-9xl font-bold text-[var(--primary)] opacity-20 mb-4">
-                {i18n(I18nKey.notFound)}
-            </div>
-            
-            <!-- 404 图标 -->
-            <div class="mb-6">
-                <Icon name="material-symbols:error-outline" class="text-6xl text-[var(--primary)]" />
-            </div>
-            
-            <!-- 标题 -->
-            <h1 class="text-3xl md:text-4xl font-bold mb-4 text-90">
-                {i18n(I18nKey.notFoundTitle)}
-            </h1>
-            
-            <!-- 描述 -->
-            <p class="text-lg text-75 mb-8 max-w-md">
-                {i18n(I18nKey.notFoundDescription)}
-            </p>
-            
-            <!-- 返回首页按钮 -->
-            <a 
-                href="/" 
-                class="inline-flex items-center gap-2 px-6 py-3 bg-[var(--primary)] text-white rounded-[var(--radius-large)] hover:opacity-95 transition-colors transition-transform duration-200 font-medium"
-            >
-                <Icon name="material-symbols:home" class="text-xl" />
-                {i18n(I18nKey.backToHome)}
-            </a>
-            <div class="flex flex-wrap justify-center gap-3 mt-4">
-                <a href="/archive/" class="btn-regular rounded-lg px-4 py-2 inline-flex items-center gap-2">
-                    <Icon name="material-symbols:archive-outline" class="text-xl" />浏览文章归档
-                </a>
-                <a href="/archive/#archive-keyword" class="btn-regular rounded-lg px-4 py-2 inline-flex items-center gap-2">
-                    <Icon name="material-symbols:search" class="text-xl" />搜索文章
-                </a>
-            </div>
-            
-            <!-- 装饰性元素 -->
-            <div class="absolute top-4 left-4 opacity-10">
-                <Icon name="material-symbols:sentiment-sad" class="text-4xl text-[var(--primary)]" />
-            </div>
-            <div class="absolute bottom-4 right-4 opacity-10">
-                <Icon name="material-symbols:search-off" class="text-4xl text-[var(--primary)]" />
-            </div>
-        </div>
-    </div>
-</MainGridLayout>
+<BaseLayout title="404 页面未找到" pagefindIgnore={true}>
+	<section class="not-found" data-not-found>
+		<div class="ah-container nf-inner">
+			<span class="ah-badge-gold">ERROR 404</span>
+			<h1 class="nf-title">找不到你访问的页面</h1>
+			<p class="nf-sub">
+				该链接可能已变更或输入有误。你可以点击下方「站内搜索」，或直接前往归档查看全部内容。
+			</p>
+			<div class="nf-actions">
+				<a href="/" class="ah-btn-primary">返回首页</a>
+				<a href="/archive/" class="ah-btn-ghost">文章归档</a>
+				<button type="button" class="ah-btn-ghost" data-open-search>站内搜索</button>
+			</div>
+			<p class="nf-hint">
+				<a href="/archive/?focus=search">在归档中搜索 →</a>
+			</p>
+		</div>
+	</section>
+</BaseLayout>
+
+<script>
+	/*
+	 * 全站启用 <ClientRouter />：从首页点链接进入 /404.html 时 DOMContentLoaded
+	 * 不再触发，只有 astro:page-load。SearchModal 已用 document 级委托处理
+	 * [data-open-search]，这里只补一层幂等兜底：切页后若搜索弹窗没被重新接线，
+	 * 就用当前文档里的 <dialog> 直接打开（不重复弹、不碰已脱离文档的节点）。
+	 */
+	function initNotFound(): void {
+		const page = document.querySelector<HTMLElement>("[data-not-found]");
+		if (!page || page.dataset.notFoundBound === "1") return;
+		page.dataset.notFoundBound = "1";
+
+		page.querySelector<HTMLButtonElement>("[data-open-search]")?.addEventListener(
+			"click",
+			() => {
+				window.setTimeout(() => {
+					const dialog = document.getElementById("search-modal");
+					if (!(dialog instanceof HTMLDialogElement)) return;
+					if (dialog.open || !dialog.isConnected) return;
+					dialog.showModal();
+					document.getElementById("search-modal-input")?.focus();
+				}, 0);
+			},
+		);
+	}
+
+	if (document.readyState === "loading") {
+		document.addEventListener("DOMContentLoaded", initNotFound, { once: true });
+	} else {
+		initNotFound();
+	}
+	document.addEventListener("astro:page-load", initNotFound);
+</script>
 
 <style>
-    /* 添加一些动画效果 */
-    .card-base {
-        animation: fadeInUp 0.6s ease-out;
-    }
-    
-    @keyframes fadeInUp {
-        from {
-            opacity: 0;
-            transform: translateY(30px);
-        }
-        to {
-            opacity: 1;
-            transform: translateY(0);
-        }
-    }
-    
-    /* 按钮悬停效果 */
-    a:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 4px 12px rgba(var(--primary-rgb), 0.3);
-    }
+	.not-found {
+		padding: 110px 0 130px;
+	}
+	.nf-inner {
+		max-width: 560px;
+		margin: 0 auto;
+		text-align: center;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 16px;
+	}
+	.nf-title {
+		margin: 4px 0 0;
+		font-size: clamp(2rem, 4vw, 3rem);
+		font-weight: 700;
+		letter-spacing: -0.03em;
+	}
+	.nf-sub {
+		margin: 0;
+		font-size: 1rem;
+		color: var(--fg-muted);
+		line-height: 1.65;
+	}
+	.nf-sub code {
+		font-family: var(--font-mono);
+		padding: 2px 6px;
+		border-radius: 4px;
+		border: 1px solid var(--border);
+		background: rgba(255, 255, 255, 0.06);
+	}
+	.nf-actions {
+		margin-top: 12px;
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 12px;
+	}
+	.nf-hint {
+		margin: 2px 0 0;
+		font-size: 12.5px;
+		line-height: 1.4;
+	}
+	.nf-hint a {
+		color: var(--fg-muted);
+		border-bottom: 1px solid var(--line-strong);
+		transition: color 0.15s ease, border-color 0.15s ease;
+	}
+	.nf-hint a:hover {
+		color: var(--primary);
+		border-color: var(--accent-line);
+	}
 </style>

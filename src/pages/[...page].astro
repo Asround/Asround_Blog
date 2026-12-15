@@ -1,26 +1,1377 @@
 ---
-import type { GetStaticPaths } from "astro";
-import Pagination from "../components/control/Pagination.astro";
-import PostPage from "../components/PostPage.astro";
-import { PAGE_SIZE } from "../constants/constants";
-import MainGridLayout from "../layouts/MainGridLayout.astro";
-import { getSortedPosts } from "../utils/content-utils";
-import { initPostIdMap } from "../utils/permalink-utils";
+import type { GetStaticPaths, Page } from "astro";
+import { Image } from "astro:assets";
+import SideBar from "../components/SideBar.astro";
+import { PAGE_SIZE, banner, categoryLabel } from "../config";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { formatDateCN } from "../utils/date-utils";
+import {
+	estimateReadingStats,
+	getPostUrl,
+	getSortedPosts,
+	resolvePostCover,
+	type PostEntry,
+} from "../utils/posts";
 
-export const getStaticPaths = (async ({ paginate }) => {
-	const allBlogPosts = await getSortedPosts();
-	// 初始化文章 ID 映射（用于 permalink 功能）
-	initPostIdMap(allBlogPosts);
-	return paginate(allBlogPosts, { pageSize: PAGE_SIZE });
-}) satisfies GetStaticPaths;
-// https://github.com/withastro/astro/issues/6507#issuecomment-1489916992
+export const getStaticPaths: GetStaticPaths = async ({ paginate }) => {
+	const posts = await getSortedPosts();
+	return paginate(posts, { pageSize: PAGE_SIZE });
+};
 
-const { page } = Astro.props;
+const { page } = Astro.props as { page: Page<PostEntry> };
 
-const len = page.data.length;
+const posts = await Promise.all(
+	page.data.map(async (post) => ({
+		post,
+		url: getPostUrl(post),
+		cover: await resolvePostCover(post),
+		stats: estimateReadingStats(post.body ?? ""),
+		catLabel: categoryLabel(post.data.category),
+		catKey: post.data.category?.trim() || "Uncategorized",
+		dateStr: formatDateCN(post.data.published),
+	})),
+);
+
+const totalPages = page.lastPage;
+const pageNumbers = Array.from({ length: totalPages }, (_, index) => index + 1);
 ---
 
-<MainGridLayout>
-    <PostPage page={page}></PostPage>
-    <Pagination class="mx-auto onload-animation" page={page} style={`animation-delay: calc(var(--content-delay) + ${(len)*50}ms)`}></Pagination>
-</MainGridLayout>
+<BaseLayout
+	title={page.currentPage > 1 ? `第 ${page.currentPage} 页` : undefined}
+	canonicalPath={Astro.url.pathname}
+	showLayoutToggle={true}
+	pagefindIgnore={true}
+>
+	<!-- Hero / Banner Band -->
+	<section
+		class:list={["hero-band", "ah-section", { "is-compact": page.currentPage > 1 }]}
+		data-hero
+		data-hero-mode="full-center"
+	>
+		<div class="hero-grid">
+			<div class="hero-left">
+				<div class="hero-head">
+					<h1 class="hero-title">{banner.title}</h1>
+					{
+						page.currentPage > 1 && (
+							<span class="hero-page-badge font-mono">
+								第 {page.currentPage} / {page.lastPage} 页
+							</span>
+						)
+					}
+				</div>
+				<p class="hero-type">
+					<span id="hero-type-text"></span><span class="hero-cursor" aria-hidden="true">|</span>
+				</p>
+			</div>
+
+			<div class="hero-right">
+				{
+					banner.desktop.map((src, index) => (
+						<picture class="hero-slide-frame">
+							<source media="(max-width: 767px)" srcset={banner.mobile[index] ?? src} />
+							<source media="(min-width: 768px)" srcset={src} />
+							<img
+								src={src}
+								alt={`${banner.title} 横幅 ${index + 1}`}
+								class:list={["hero-slide", { active: index === 0 }]}
+								loading={index === 0 ? "eager" : "lazy"}
+								decoding="async"
+								fetchpriority={index === 0 ? "high" : "auto"}
+							/>
+						</picture>
+					))
+				}
+				<div class="hero-shade" aria-hidden="true"></div>
+				<div class="hero-dots">
+					{
+						banner.desktop.map((_, index) => (
+							<button
+								type="button"
+								class:list={["hero-dot", { active: index === 0 }]}
+								data-slide={index}
+								aria-label={`切换到第 ${index + 1} 张横幅`}
+								aria-current={index === 0 ? "true" : "false"}
+							></button>
+						))
+					}
+				</div>
+			</div>
+		</div>
+	</section>
+
+	<!-- Left Sidebar + Right Post List -->
+	<div class="ah-main-grid">
+		<div class="ah-grid-sidebar">
+			<SideBar />
+		</div>
+
+		<div class="ah-grid-content">
+			<div id="post-list-container" class="post-list is-list">
+				{
+					posts.length === 0 ? (
+						<div class="post-empty">
+							<p>暂无文章。</p>
+						</div>
+					) : (
+						posts.map(({ post, url, cover, stats, catLabel, catKey, dateStr }, idx) => (
+							<article class="post-item" data-post-url={url}>
+								<div class="post-cover" data-image-recovery={cover ? cover.src : undefined}>
+									<a
+										href={url}
+										class:list={["post-cover-link", { "post-cover-link--empty": !cover }]}
+										aria-hidden="true"
+										tabindex="-1"
+									>
+										{cover ? (
+											<Image
+												src={cover}
+												alt={post.data.title}
+												width={960}
+												height={540}
+												quality={88}
+												class="post-cover-img"
+												loading={idx < 3 ? "eager" : "lazy"}
+												decoding="async"
+											/>
+										) : (
+											<span class="post-cover-fallback">
+												<span class="post-cover-cat font-mono">{catLabel}</span>
+												<span class="post-cover-title">{post.data.title}</span>
+												<span class="post-cover-arrow" aria-hidden="true">
+													→
+												</span>
+											</span>
+										)}
+									</a>
+								</div>
+
+								<div class="post-item-body">
+									<h2 class="post-title">
+										{post.data.pinned && <span class="ah-badge-gold">置顶</span>}
+										<a href={url} class="post-title-link">
+											{post.data.title}
+										</a>
+									</h2>
+
+									<div class="post-meta font-mono">
+										<span>{dateStr}</span>
+										<span class="meta-sep" aria-hidden="true">
+											·
+										</span>
+										<a href={`/archive/?category=${encodeURIComponent(catKey)}`}>
+											{catLabel}
+										</a>
+										<span class="meta-sep" aria-hidden="true">
+											·
+										</span>
+										<span>{stats.words} 字</span>
+									</div>
+
+									{post.data.description && (
+										<p class="post-desc">{post.data.description}</p>
+									)}
+
+									<div class="post-tags">
+										{post.data.tags?.length ? (
+											post.data.tags.map((tag) => (
+												<a
+													href={`/archive/?tag=${encodeURIComponent(tag)}`}
+													class="ah-chip"
+												>
+													# {tag}
+												</a>
+											))
+										) : (
+											<span class="font-mono">无标签</span>
+										)}
+									</div>
+								</div>
+							</article>
+						))
+					)
+				}
+			</div>
+
+			{
+				totalPages > 1 && (
+					<nav class="page-nav" aria-label="分页导航">
+						{page.url.prev ? (
+							<a class="page-link" href={page.url.prev} rel="prev">
+								← 上一页
+							</a>
+						) : (
+							<span class="page-link is-disabled">← 上一页</span>
+						)}
+
+						<div class="page-numbers font-mono">
+							{pageNumbers.map((num) => {
+								const href = num === 1 ? "/" : `/${num}/`;
+								return num === page.currentPage ? (
+									<span class="page-number is-current" aria-current="page">
+										{num}
+									</span>
+								) : (
+									<a class="page-number" href={href}>
+										{num}
+									</a>
+								);
+							})}
+						</div>
+
+						{page.url.next ? (
+							<a class="page-link" href={page.url.next} rel="next">
+								下一页 →
+							</a>
+						) : (
+							<span class="page-link is-disabled">下一页 →</span>
+						)}
+					</nav>
+				)
+			}
+		</div>
+	</div>
+</BaseLayout>
+
+<script>
+	import { banner } from "../config";
+
+	/* ---------------------------------------------------------
+	   Homepage client behaviour: post-list layout toggle, TEMP
+	   hero debug mode, hero typewriter and hero carousel.
+
+	   Every feature is (re)initialised on `astro:page-load` and
+	   fully torn down on `astro:before-swap`, so the Astro
+	   <ClientRouter /> never leaks timers or duplicate listeners.
+	   --------------------------------------------------------- */
+	type PostLayout = "list" | "grid";
+
+	const POST_LAYOUT_KEY = "postListLayout";
+
+	function storageGet(key: string): string | null {
+		try {
+			return localStorage.getItem(key);
+		} catch {
+			return null;
+		}
+	}
+
+	function storageSet(key: string, value: string): void {
+		try {
+			localStorage.setItem(key, value);
+		} catch {
+			// ignore storage errors (private mode / storage disabled)
+		}
+	}
+
+	/* Cleanup callback for the currently mounted homepage instance. */
+	let teardown: (() => void) | undefined;
+
+	function setupHomePage(): void {
+		// Re-running on the same DOM must not stack listeners: tear the
+		// previous instance down before wiring a fresh one.
+		teardown?.();
+
+		const timers = new Set<number>();
+
+		const schedule = (fn: () => void, delay: number): void => {
+			const id = window.setTimeout(() => {
+				timers.delete(id);
+				fn();
+			}, delay);
+			timers.add(id);
+		};
+
+		/* -----------------------------------------------------
+		   Post list layout toggle (list <-> grid, persisted)
+		   ----------------------------------------------------- */
+		const listContainer = document.getElementById("post-list-container");
+		const layoutToggle = document.getElementById("post-layout-toggle");
+		const iconGrid = document.getElementById("icon-layout-grid");
+		const iconList = document.getElementById("icon-layout-list");
+
+		const readLayout = (): PostLayout =>
+			storageGet(POST_LAYOUT_KEY) === "grid" ? "grid" : "list";
+
+		const applyLayout = (layout: PostLayout): void => {
+			if (!listContainer) return;
+			listContainer.classList.toggle("is-list", layout === "list");
+			listContainer.classList.toggle("is-grid", layout === "grid");
+			listContainer.dataset.layout = layout;
+			iconGrid?.toggleAttribute("hidden", layout === "grid");
+			iconList?.toggleAttribute("hidden", layout === "list");
+			if (layoutToggle) {
+				layoutToggle.setAttribute("aria-pressed", layout === "grid" ? "true" : "false");
+				layoutToggle.title = layout === "grid" ? "切换为列表视图" : "切换为网格视图";
+			}
+		};
+
+		let currentLayout = readLayout();
+		applyLayout(currentLayout);
+
+		const onLayoutToggle = (): void => {
+			currentLayout = currentLayout === "list" ? "grid" : "list";
+			applyLayout(currentLayout);
+			storageSet(POST_LAYOUT_KEY, currentLayout);
+		};
+		layoutToggle?.addEventListener("click", onLayoutToggle);
+
+		const heroEl = document.querySelector<HTMLElement>("[data-hero]");
+
+		/* -----------------------------------------------------
+		   Hero typewriter
+		   ----------------------------------------------------- */
+		const typeTarget = document.getElementById("hero-type-text");
+		const subtitles = banner.subtitles;
+		const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+		/* Pick a random starting quote so each visit opens differently. */
+		if (typeTarget && subtitles.length > 0) {
+			const initialSubtitleIndex = Math.floor(Math.random() * subtitles.length);
+
+			if (reduceMotion) {
+				typeTarget.textContent = subtitles[initialSubtitleIndex] ?? "";
+			} else {
+				let subtitleIndex = initialSubtitleIndex;
+				let charIndex = 0;
+				let deleting = false;
+
+				const typeNext = (): void => {
+					const current = subtitles[subtitleIndex] ?? "";
+					if (!deleting) {
+						charIndex += 1;
+						typeTarget.textContent = current.slice(0, charIndex);
+						if (charIndex >= current.length) {
+							deleting = true;
+							schedule(typeNext, banner.typewriter.pauseTime);
+							return;
+						}
+						schedule(typeNext, banner.typewriter.speed);
+					} else {
+						charIndex -= 1;
+						typeTarget.textContent = current.slice(0, charIndex);
+						if (charIndex <= 0) {
+							deleting = false;
+							subtitleIndex = (subtitleIndex + 1) % subtitles.length;
+							schedule(typeNext, banner.typewriter.speed);
+							return;
+						}
+						schedule(typeNext, banner.typewriter.deleteSpeed);
+					}
+				};
+
+				schedule(typeNext, 420);
+			}
+		}
+
+		/* -----------------------------------------------------
+		   Hero carousel (crossfade + clickable dots)
+		   ----------------------------------------------------- */
+		const slides = Array.from(document.querySelectorAll<HTMLElement>(".hero-slide"));
+		const dots = Array.from(document.querySelectorAll<HTMLButtonElement>(".hero-dot"));
+		const heroRight = heroEl?.querySelector<HTMLElement>(".hero-right") ?? null;
+		let slideIndex = 0;
+		let carouselTimer: number | undefined;
+
+		/* Pause conditions: off-screen, hidden tab, pointer hover, active touch. */
+		let inView = true;
+		let pageVisible = !document.hidden;
+		let hovered = false;
+		let touched = false;
+
+		function showSlide(nextIndex: number): void {
+			if (slides.length === 0) return;
+			slideIndex = (nextIndex + slides.length) % slides.length;
+			slides.forEach((slide, index) => {
+				slide.classList.toggle("active", index === slideIndex);
+			});
+			dots.forEach((dot, index) => {
+				const isActive = index === slideIndex;
+				dot.classList.toggle("active", isActive);
+				dot.setAttribute("aria-current", isActive ? "true" : "false");
+			});
+		}
+
+		function canRunCarousel(): boolean {
+			return (
+				!reduceMotion &&
+				slides.length > 1 &&
+				inView &&
+				pageVisible &&
+				!hovered &&
+				!touched
+			);
+		}
+
+		function stopCarousel(): void {
+			if (carouselTimer !== undefined) {
+				window.clearInterval(carouselTimer);
+				carouselTimer = undefined;
+			}
+		}
+
+		/** (Re)starts the interval only when every pause condition is clear. */
+		function startCarousel(): void {
+			stopCarousel();
+			if (!canRunCarousel()) return;
+			carouselTimer = window.setInterval(() => {
+				showSlide(slideIndex + 1);
+			}, banner.carouselIntervalSec * 1000);
+		}
+
+		const onDotClick = (event: Event): void => {
+			const dot = event.currentTarget as HTMLButtonElement;
+			showSlide(Number(dot.dataset.slide ?? 0));
+			startCarousel();
+		};
+		dots.forEach((dot) => dot.addEventListener("click", onDotClick));
+
+		/* Off-screen: only rotate while the hero band is actually visible. */
+		let observer: IntersectionObserver | undefined;
+		if (heroEl && typeof IntersectionObserver !== "undefined") {
+			observer = new IntersectionObserver(
+				(entries) => {
+					for (const entry of entries) inView = entry.isIntersecting;
+					startCarousel();
+				},
+				{ threshold: 0 },
+			);
+			observer.observe(heroEl);
+		}
+
+		/* Hidden tab: browsers throttle timers anyway, but pause explicitly. */
+		const onVisibilityChange = (): void => {
+			pageVisible = !document.hidden;
+			startCarousel();
+		};
+		document.addEventListener("visibilitychange", onVisibilityChange);
+
+		/* Hover / touch: let readers look at a banner without it sliding away. */
+		const onHeroEnter = (): void => {
+			hovered = true;
+			startCarousel();
+		};
+		const onHeroLeave = (): void => {
+			hovered = false;
+			startCarousel();
+		};
+		const onHeroTouchStart = (): void => {
+			touched = true;
+			startCarousel();
+		};
+		const onHeroTouchEnd = (): void => {
+			touched = false;
+			startCarousel();
+		};
+		heroRight?.addEventListener("mouseenter", onHeroEnter);
+		heroRight?.addEventListener("mouseleave", onHeroLeave);
+		heroRight?.addEventListener("touchstart", onHeroTouchStart, { passive: true });
+		heroRight?.addEventListener("touchend", onHeroTouchEnd, { passive: true });
+		heroRight?.addEventListener("touchcancel", onHeroTouchEnd, { passive: true });
+
+		showSlide(0);
+		startCarousel();
+
+		teardown = () => {
+			stopCarousel();
+			for (const id of timers) window.clearTimeout(id);
+			timers.clear();
+			observer?.disconnect();
+			document.removeEventListener("visibilitychange", onVisibilityChange);
+			dots.forEach((dot) => dot.removeEventListener("click", onDotClick));
+			heroRight?.removeEventListener("mouseenter", onHeroEnter);
+			heroRight?.removeEventListener("mouseleave", onHeroLeave);
+			heroRight?.removeEventListener("touchstart", onHeroTouchStart);
+			heroRight?.removeEventListener("touchend", onHeroTouchEnd);
+			heroRight?.removeEventListener("touchcancel", onHeroTouchEnd);
+			layoutToggle?.removeEventListener("click", onLayoutToggle);
+		};
+	}
+
+	setupHomePage();
+	document.addEventListener("astro:page-load", setupHomePage);
+	document.addEventListener("astro:before-swap", () => teardown?.());
+</script>
+
+<style>
+	/* =========================================================
+	   Hero / Banner Band
+	   Two preview layouts (switchable via the TEMP debug pill):
+	   - split-lg    : strengthened dark split hero (default)
+	   - full-center : full-bleed banner with centered title
+	   ========================================================= */
+	.hero-band {
+		position: relative;
+		overflow: hidden;
+		background:
+			radial-gradient(90% 140% at 0% 0%, rgba(195, 150, 245, 0.06), transparent 55%),
+			var(--background);
+	}
+
+	/* TEMP HERO DEBUG SWITCH — remove together with the button in markup. */
+	.hero-debug-toggle {
+		position: absolute;
+		top: 12px;
+		right: 12px;
+		z-index: 6;
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		max-width: calc(100% - 24px);
+		padding: 7px 12px;
+		border: 1px solid var(--accent-line);
+		border-radius: 999px;
+		background: rgba(11, 11, 11, 0.78);
+		backdrop-filter: blur(8px);
+		color: var(--primary);
+		font-size: 11px;
+		line-height: 1;
+		letter-spacing: 0.01em;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		cursor: pointer;
+		transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+	}
+	.hero-debug-toggle::before {
+		content: "";
+		width: 5px;
+		height: 5px;
+		border-radius: 999px;
+		background: var(--primary);
+		box-shadow: 0 0 8px var(--primary);
+	}
+	.hero-debug-toggle:hover,
+	.hero-debug-toggle:focus-visible {
+		border-color: var(--primary);
+		background: var(--accent-panel);
+		color: var(--primary-hover);
+	}
+
+	.hero-grid {
+		position: relative;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.hero-left {
+		position: relative;
+		z-index: 2;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		gap: 14px;
+		padding: 32px 22px;
+	}
+
+	.hero-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 12px 16px;
+	}
+
+	.hero-title {
+		margin: 0;
+		color: var(--foreground);
+	}
+
+	/* ---- Version 1: split-lg (strengthened split hero) ---- */
+	.hero-band[data-hero-mode="split-lg"] .hero-title {
+		font-size: clamp(3.2rem, 5.4vw, 4.6rem);
+		font-weight: 800;
+		line-height: 1.02;
+		letter-spacing: -0.045em;
+		color: #fff;
+		text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 14px 38px rgba(0, 0, 0, 0.5);
+	}
+
+	.hero-band[data-hero-mode="split-lg"] .hero-type {
+		max-width: 34rem;
+		font-size: clamp(1.18rem, 1.75vw, 1.5rem);
+		line-height: 1.78;
+		color: var(--fg-body);
+	}
+
+	/* ---- Full-bleed centered hero (spacing tuned to match original banner) ---- */
+	.hero-band[data-hero-mode="full-center"] .hero-grid {
+		min-height: clamp(340px, 46vh, 480px);
+	}
+
+	.hero-band[data-hero-mode="full-center"] .hero-left {
+		grid-area: 1 / 1;
+		align-items: center;
+		justify-content: center;
+		gap: 20px;
+		padding: 48px 24px 64px;
+		text-align: center;
+		pointer-events: none;
+	}
+
+	.hero-band[data-hero-mode="full-center"] .hero-head {
+		justify-content: center;
+		margin-bottom: 2px;
+	}
+
+	.hero-band[data-hero-mode="full-center"] .hero-title {
+		font-size: clamp(3.6rem, 6.2vw, 5.4rem);
+		font-weight: 800;
+		line-height: 1.08;
+		letter-spacing: 0.015em;
+		color: #fff;
+		text-shadow: 0 2px 6px rgba(0, 0, 0, 0.5), 0 20px 64px rgba(0, 0, 0, 0.7);
+	}
+
+	.hero-band[data-hero-mode="full-center"] .hero-type {
+		max-width: 48rem;
+		font-size: clamp(1.22rem, 1.9vw, 1.58rem);
+		line-height: 1.65;
+		letter-spacing: 0.02em;
+		color: rgba(244, 243, 241, 0.92);
+		text-shadow: 0 1px 14px rgba(0, 0, 0, 0.85);
+	}
+
+	.hero-band[data-hero-mode="full-center"] .hero-right {
+		grid-area: 1 / 1;
+		min-height: 100%;
+		border-top: 0;
+	}
+
+	.hero-band[data-hero-mode="full-center"] .hero-shade {
+		background:
+			radial-gradient(
+				130% 120% at 50% 46%,
+				rgba(8, 8, 8, 0.06) 0%,
+				rgba(8, 8, 8, 0.4) 56%,
+				rgba(8, 8, 8, 0.8) 100%
+			),
+			linear-gradient(
+				180deg,
+				rgba(8, 8, 8, 0.5) 0%,
+				rgba(8, 8, 8, 0.12) 36%,
+				rgba(8, 8, 8, 0.68) 100%
+			);
+	}
+
+	.hero-band[data-hero-mode="full-center"] .hero-dots {
+		left: 50%;
+		right: auto;
+		bottom: 16px;
+		transform: translateX(-50%);
+	}
+
+	.hero-page-badge {
+		display: inline-flex;
+		align-items: center;
+		font-size: 11px;
+		line-height: 1;
+		letter-spacing: 0.06em;
+		padding: 5px 8px;
+		border: 1px solid var(--accent-line);
+		border-radius: 5px;
+		background: var(--accent-wash);
+		color: var(--primary);
+		white-space: nowrap;
+	}
+
+	.hero-type {
+		margin: 0;
+		min-height: 1.7em;
+		max-width: 36rem;
+		color: var(--fg-body);
+		font-size: 1.06rem;
+		line-height: 1.7;
+	}
+
+	.hero-cursor {
+		display: inline-block;
+		margin-left: 2px;
+		color: var(--primary);
+		animation: hero-cursor-blink 1.05s steps(2, end) infinite;
+	}
+
+	@keyframes hero-cursor-blink {
+		0%,
+		49% {
+			opacity: 1;
+		}
+		50%,
+		100% {
+			opacity: 0;
+		}
+	}
+
+	.hero-right {
+		position: relative;
+		z-index: 1;
+		min-height: clamp(220px, 62vw, 340px);
+		overflow: hidden;
+		border-top: 1px solid var(--border);
+		background: var(--background);
+	}
+
+	.hero-slide-frame {
+		position: absolute;
+		inset: 0;
+	}
+
+	.hero-slide {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		object-position: center;
+		opacity: 0;
+		transform: scale(1.04);
+		transition: opacity 0.9s ease, transform 6s linear;
+	}
+
+	.hero-slide.active {
+		opacity: 1;
+		transform: scale(1);
+	}
+
+	.hero-shade {
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		pointer-events: none;
+		background:
+			radial-gradient(120% 110% at 100% 100%, rgba(195, 150, 245, 0.13), transparent 62%),
+			linear-gradient(0deg, var(--background) 0%, rgba(11, 11, 11, 0.42) 38%, transparent 82%);
+	}
+
+	.hero-dots {
+		position: absolute;
+		right: 16px;
+		bottom: 14px;
+		z-index: 2;
+		display: flex;
+		align-items: center;
+		gap: 7px;
+	}
+
+	.hero-dot {
+		width: 7px;
+		height: 7px;
+		padding: 0;
+		border: 1px solid rgba(255, 255, 255, 0.42);
+		border-radius: 999px;
+		background: rgba(11, 11, 11, 0.42);
+		cursor: pointer;
+		transition: width 0.22s ease, background-color 0.18s ease, border-color 0.18s ease;
+	}
+
+	.hero-dot:hover {
+		border-color: var(--primary);
+	}
+
+	.hero-dot.active {
+		width: 20px;
+		border-color: var(--primary);
+		background: var(--primary);
+	}
+
+	/* Paginated / compact hero keeps both modes, just tighter. */
+	.hero-band.is-compact[data-hero-mode] .hero-left {
+		gap: 10px;
+		padding-top: 24px;
+		padding-bottom: 24px;
+	}
+
+	.hero-band.is-compact[data-hero-mode] .hero-title {
+		font-size: clamp(1.9rem, 3.1vw, 2.5rem);
+	}
+
+	.hero-band.is-compact[data-hero-mode] .hero-type {
+		font-size: clamp(1rem, 1.4vw, 1.12rem);
+	}
+
+	.hero-band.is-compact[data-hero-mode] .hero-right {
+		min-height: 168px;
+	}
+
+	.hero-band.is-compact[data-hero-mode="split-lg"] .hero-grid {
+		min-height: 220px;
+	}
+
+	.hero-band.is-compact[data-hero-mode="full-center"] .hero-grid {
+		min-height: clamp(260px, 34vh, 340px);
+	}
+
+	@media (max-width: 767px) {
+		/* Mobile uses the dedicated portrait banners and a taller frame. */
+		.hero-slide {
+			object-position: center 18%;
+		}
+
+		.hero-band[data-hero-mode="split-lg"] .hero-title {
+			font-size: clamp(2.7rem, 12vw, 3.4rem);
+		}
+
+		.hero-band[data-hero-mode="split-lg"] .hero-type {
+			font-size: clamp(1.1rem, 4.6vw, 1.3rem);
+			line-height: 1.7;
+		}
+
+		.hero-band[data-hero-mode="full-center"] .hero-grid {
+			min-height: clamp(300px, 52vh, 420px);
+		}
+
+		.hero-band[data-hero-mode="full-center"] .hero-left {
+			gap: 12px;
+			padding: 40px 18px 58px;
+		}
+
+		.hero-band[data-hero-mode="full-center"] .hero-title {
+			font-size: clamp(2.5rem, 11vw, 3.3rem);
+		}
+
+		.hero-band[data-hero-mode="full-center"] .hero-type {
+			font-size: clamp(1.05rem, 4.4vw, 1.25rem);
+		}
+
+		.hero-left {
+			padding: 30px 18px 34px;
+		}
+
+		.hero-debug-toggle {
+			top: 10px;
+			right: 10px;
+			padding: 6px 10px;
+			font-size: 10px;
+		}
+	}
+
+	@media (min-width: 860px) {
+		.hero-band[data-hero-mode="split-lg"] .hero-grid {
+			grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+			min-height: 380px;
+		}
+
+		.hero-band[data-hero-mode="split-lg"] .hero-left {
+			padding: 58px 52px;
+			gap: 18px;
+		}
+
+		.hero-band[data-hero-mode="split-lg"] .hero-right {
+			min-height: 100%;
+			border-top: 0;
+		}
+
+		.hero-band[data-hero-mode="split-lg"] .hero-shade {
+			background:
+				radial-gradient(120% 110% at 100% 100%, rgba(195, 150, 245, 0.13), transparent 62%),
+				linear-gradient(
+					90deg,
+					var(--background) 0%,
+					rgba(11, 11, 11, 0.76) 18%,
+					rgba(11, 11, 11, 0.18) 50%,
+					transparent 78%
+				);
+		}
+	}
+
+	/* =========================================================
+	   Post List / Grid
+	   ========================================================= */
+	.post-list {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.post-item {
+		min-width: 0;
+	}
+
+	.post-list.is-list .post-item {
+		display: flex;
+		flex-direction: column;
+		border-bottom: 1px solid var(--border);
+		transition: background-color 0.15s ease;
+	}
+
+	.post-list.is-list .post-item:hover {
+		background: rgba(255, 255, 255, 0.015);
+	}
+
+	.post-list.is-list .post-cover {
+		display: none;
+	}
+
+	.post-item-body {
+		display: flex;
+		flex-direction: column;
+		gap: 9px;
+		padding: 26px 22px;
+	}
+
+	@media (min-width: 768px) {
+		.post-item-body {
+			padding: 28px 36px;
+		}
+	}
+
+	/* Mobile list mode keeps the cover as a crisp 16:9 card header
+	   instead of hiding the whole visual block. */
+	@media (max-width: 719px) {
+		.post-list.is-list .post-cover {
+			display: block;
+			padding: 16px 16px 0;
+		}
+
+		.post-list.is-list .post-cover-link {
+			width: 100%;
+			aspect-ratio: 16 / 9;
+		}
+
+		.post-list.is-list .post-item-body {
+			padding: 16px 16px 22px;
+		}
+	}
+
+	.post-cover-link {
+		display: block;
+		position: relative;
+		width: 100%;
+		aspect-ratio: 16 / 9;
+		overflow: hidden;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--card);
+		transition: border-color 0.18s ease, box-shadow 0.18s ease;
+	}
+
+	.post-cover-link:hover,
+	.post-cover-link:focus-visible {
+		border-color: var(--accent-line);
+		box-shadow:
+			0 0 0 1px rgba(195, 150, 245, 0.16),
+			0 12px 30px -18px rgba(195, 150, 245, 0.55);
+	}
+
+	.post-cover-img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		transition: transform 0.3s ease;
+	}
+
+	.post-list .post-item:hover .post-cover-img {
+		transform: scale(1.03);
+	}
+
+	/* No-cover fallback: the post title is the visual hero of the card. */
+	.post-cover-link--empty {
+		border-color: var(--line-strong);
+		background-color: #0e0e0d;
+		background-image:
+			radial-gradient(120% 105% at 16% 0%, rgba(195, 150, 245, 0.2), transparent 58%),
+			radial-gradient(90% 90% at 100% 100%, rgba(195, 150, 245, 0.08), transparent 60%),
+			repeating-linear-gradient(
+				-45deg,
+				rgba(255, 255, 255, 0.035) 0px,
+				rgba(255, 255, 255, 0.035) 10px,
+				transparent 10px,
+				transparent 20px
+			);
+	}
+
+	.post-cover-link--empty:hover {
+		border-color: var(--accent-line);
+	}
+
+	.post-cover-fallback {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 28px 22px;
+	}
+
+	.post-cover-cat {
+		position: absolute;
+		top: 12px;
+		left: 12px;
+		max-width: calc(100% - 24px);
+		overflow: hidden;
+		padding: 3px 8px;
+		border: 1px solid var(--accent-line);
+		border-radius: 5px;
+		background: rgba(11, 11, 11, 0.6);
+		color: var(--primary);
+		font-size: 10px;
+		line-height: 1.3;
+		letter-spacing: 0.08em;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.post-cover-title {
+		display: -webkit-box;
+		max-width: 94%;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 3;
+		font-size: clamp(1.35rem, 2.4vw, 1.55rem);
+		font-weight: 700;
+		line-height: 1.3;
+		letter-spacing: -0.02em;
+		text-align: center;
+		color: var(--foreground);
+		text-shadow: 0 2px 16px rgba(0, 0, 0, 0.6);
+	}
+
+	.post-cover-arrow {
+		position: absolute;
+		right: 13px;
+		bottom: 12px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 30px;
+		height: 30px;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: rgba(11, 11, 11, 0.55);
+		color: var(--fg-muted);
+		font-size: 14px;
+		line-height: 1;
+		opacity: 0.85;
+		transition:
+			border-color 0.15s ease,
+			background-color 0.15s ease,
+			color 0.15s ease,
+			transform 0.15s ease,
+			opacity 0.15s ease;
+	}
+
+	.post-cover-link:hover .post-cover-arrow {
+		border-color: var(--accent-line);
+		background: var(--accent-wash);
+		color: var(--primary);
+		opacity: 1;
+		transform: translateX(2px);
+	}
+
+	/* Desktop list row: text on the left, visual block on the right */
+	@media (min-width: 720px) {
+		.post-list.is-list .post-item {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) 210px;
+			align-items: center;
+			gap: 28px;
+			padding: 28px 36px;
+		}
+
+		.post-list.is-list .post-item-body {
+			padding: 0;
+		}
+
+		.post-list.is-list .post-cover {
+			display: flex;
+			align-items: center;
+			justify-content: flex-end;
+			order: 2;
+			width: 210px;
+		}
+
+		.post-list.is-list .post-cover-link {
+			width: 210px;
+		}
+
+		/* In the desktop list the no-cover post is a compact arrow entry. */
+		.post-list.is-list .post-cover-link--empty {
+			width: 46px;
+			aspect-ratio: 1 / 1;
+			border-radius: 999px;
+			background-color: var(--card);
+			background-image: none;
+		}
+
+		.post-list.is-list .post-cover-link--empty .post-cover-fallback {
+			padding: 0;
+		}
+
+		.post-list.is-list .post-cover-link--empty .post-cover-cat,
+		.post-list.is-list .post-cover-link--empty .post-cover-title {
+			display: none;
+		}
+
+		.post-list.is-list .post-cover-link--empty .post-cover-arrow {
+			position: static;
+			border: 0;
+			background: transparent;
+			opacity: 1;
+		}
+	}
+
+	.post-title {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 9px;
+		margin: 0;
+		font-size: clamp(1.16rem, 2vw, 1.46rem);
+		font-weight: 700;
+		line-height: 1.3;
+		letter-spacing: -0.025em;
+	}
+
+	.post-title .ah-badge-gold {
+		flex-shrink: 0;
+		transform: translateY(-1px);
+	}
+
+	.post-title-link {
+		color: var(--foreground);
+		transition: color 0.15s ease;
+	}
+
+	.post-title-link:hover {
+		color: var(--primary);
+	}
+
+	.post-meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 7px;
+		font-size: 12px;
+		line-height: 1.4;
+		color: var(--fg-label);
+	}
+
+	.post-meta a {
+		color: var(--fg-label);
+		transition: color 0.14s ease;
+	}
+
+	.post-meta a:hover {
+		color: var(--primary);
+	}
+
+	.meta-sep {
+		color: var(--fg-faint);
+	}
+
+	.post-desc {
+		display: -webkit-box;
+		margin: 0;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		font-size: 14px;
+		line-height: 1.6;
+		color: var(--fg-muted);
+	}
+
+	.post-tags {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin-top: 1px;
+	}
+
+	.post-tags > .font-mono {
+		font-size: 11.5px;
+		line-height: 1.2;
+		color: var(--fg-faint);
+	}
+
+	.post-empty {
+		padding: 64px 22px;
+		text-align: center;
+		color: var(--fg-muted);
+	}
+
+	.post-empty p {
+		margin: 0;
+	}
+
+	/* Grid mode */
+	.post-list.is-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 18px;
+		padding: 24px 22px 30px;
+	}
+
+	@media (min-width: 720px) {
+		.post-list.is-grid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			padding: 28px 36px 34px;
+		}
+	}
+
+	.post-list.is-grid .post-item {
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+		border: 1px solid var(--border);
+		border-radius: 10px;
+		background: var(--card);
+		transition: border-color 0.16s ease, transform 0.16s ease, background-color 0.16s ease;
+	}
+
+	.post-list.is-grid .post-item:hover {
+		border-color: var(--accent-line);
+		background: #121010;
+		transform: translateY(-2px);
+	}
+
+	.post-list.is-grid .post-cover {
+		display: block;
+		position: relative;
+		aspect-ratio: 16 / 9;
+		overflow: hidden;
+		border-bottom: 1px solid var(--border);
+		background: var(--band);
+	}
+
+	.post-list.is-grid .post-cover-link {
+		height: 100%;
+		aspect-ratio: auto;
+		border: 0;
+		border-radius: 0;
+	}
+
+	.post-list.is-grid .post-cover-link:hover {
+		box-shadow: inset 0 0 0 1px var(--accent-line);
+	}
+
+	.post-list.is-grid .post-cover-link--empty {
+		border: 0;
+		background-color: transparent;
+	}
+
+	.post-list.is-grid .post-item-body {
+		flex: 1;
+		gap: 8px;
+		padding: 18px 18px 20px;
+	}
+
+	.post-list.is-grid .post-meta {
+		order: 1;
+	}
+
+	.post-list.is-grid .post-title {
+		order: 2;
+		align-items: flex-start;
+		gap: 7px;
+		font-size: 1.04rem;
+		line-height: 1.38;
+	}
+
+	.post-list.is-grid .post-title-link {
+		display: -webkit-box;
+		flex: 1;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+	}
+
+	.post-list.is-grid .post-desc {
+		order: 3;
+		-webkit-line-clamp: 2;
+	}
+
+	.post-list.is-grid .post-tags {
+		order: 4;
+	}
+
+	/* =========================================================
+	   Pagination
+	   ========================================================= */
+	.page-nav {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		padding: 24px;
+		border-top: 1px solid var(--border);
+	}
+
+	.page-link {
+		display: inline-flex;
+		align-items: center;
+		padding: 7px 11px;
+		border: 1px solid var(--border);
+		border-radius: 6px;
+		background: transparent;
+		font-size: 12.5px;
+		line-height: 1;
+		color: var(--fg-body);
+		transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+	}
+
+	.page-link:hover {
+		border-color: var(--accent-line);
+		background: var(--accent-wash);
+		color: var(--primary);
+	}
+
+	.page-link.is-disabled {
+		border-color: var(--line-soft);
+		color: var(--fg-faint);
+		cursor: default;
+	}
+
+	.page-numbers {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 4px;
+	}
+
+	.page-number {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 30px;
+		height: 30px;
+		padding: 0 7px;
+		border: 1px solid transparent;
+		border-radius: 6px;
+		font-size: 12px;
+		line-height: 1;
+		color: var(--fg-muted);
+		transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+	}
+
+	.page-number:hover {
+		border-color: var(--line-strong);
+		background: var(--hover);
+		color: var(--foreground);
+	}
+
+	.page-number.is-current {
+		border-color: var(--primary);
+		background: var(--primary);
+		color: var(--primary-fg);
+		font-weight: 700;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.hero-slide {
+			transition: opacity 0.2s ease;
+			transform: none;
+		}
+
+		.hero-cursor {
+			animation: none;
+		}
+
+		.post-list.is-grid .post-item {
+			transition: none;
+		}
+
+		.post-list.is-grid .post-item:hover {
+			transform: none;
+		}
+	}
+</style>

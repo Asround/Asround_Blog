@@ -1,290 +1,481 @@
 ---
 import { getEntry, render } from "astro:content";
-import Markdown from "@components/misc/Markdown.astro";
-// import Icon from "../components/misc/Icon.astro";
-import { siteConfig } from "../config";
 import { getShuffledFriendsList } from "../data/friends";
-import I18nKey from "../i18n/i18nKey";
-import { i18n } from "../i18n/translation";
-import MainGridLayout from "../layouts/MainGridLayout.astro";
-
-// 检查友链页面是否启用
-if (!siteConfig.featurePages.friends) {
-	return Astro.redirect("/404/");
-}
+import BaseLayout from "../layouts/BaseLayout.astro";
+import SideBar from "../components/SideBar.astro";
 
 const friendsPost = await getEntry("spec", "friends");
+const rendered = friendsPost ? await render(friendsPost) : null;
+const Content = rendered?.Content;
 
-if (!friendsPost) {
-	throw new Error("friends page content not found");
-}
-
-const { Content } = await render(friendsPost);
 const friendsList = getShuffledFriendsList();
-
-// 获取所有标签
 const allTags = Array.from(new Set(friendsList.flatMap((item) => item.tags)));
+
+function getHostname(url: string): string {
+	try {
+		return new URL(url).hostname;
+	} catch {
+		return url;
+	}
+}
 ---
 
-<MainGridLayout title={i18n(I18nKey.friends)} description={i18n(I18nKey.friends)}>
-	<!-- 只在友情链接页面加载脚本 -->
-	<script is:inline>
-		// 标记当前页面为友情链接页面
-		window.isFriendsPage = true;
-	</script>
-  <script>
-    import('../scripts/right-sidebar-layout.js');
-  </script>
-	<div class="flex w-full rounded-[var(--radius-large)] overflow-hidden relative min-h-32">
-		<div class="card-base z-10 px-9 py-6 relative w-full">
-      <!-- 页面标题 -->
-      <div class="flex flex-col items-start justify-center mb-8">
-        <h1 class="text-4xl font-bold text-black/90 dark:text-white/90 mb-2 relative
-                  before:w-1 before:h-8 before:rounded-md before:bg-[var(--primary)]
-                  before:absolute before:top-1/2 before:-translate-y-1/2 before:-left-4">
-          {i18n(I18nKey.friends)}
-        </h1>
-        <p class="text-lg text-black/60 dark:text-white/60">
-          {i18n(I18nKey.friendsSubtitle)}
-        </p>
-			</div>
+<BaseLayout
+	title="友链"
+	description="发现更多优质网站"
+	canonicalPath="/friends/"
+>
+	<div class="ah-main-grid">
+		<div class="ah-grid-sidebar">
+			<SideBar />
+		</div>
 
-			<!-- 搜索和筛选栏 -->
-			<div class="mb-6 space-y-3">
-				<!-- 搜索框 -->
-				<div class="w-full">
-					<div class="relative">
-						<input 
-							type="text" 
-							id="friend-search"
-							placeholder={i18n(I18nKey.friendsSearchPlaceholder)}
-							class="w-full px-4 py-2 pl-10 rounded-lg bg-[var(--btn-regular-bg)] 
-									text-black/90 dark:text-white/90
-									border border-black/10 dark:border-white/10
-									focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50
-									transition-all duration-200"
-						/>
-						<svg class="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-black/40 dark:text-white/40" 
-							 fill="none" stroke="currentColor" viewBox="0 0 24 24">
-							<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" 
-								d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+		<div class="ah-grid-content">
+			<header class="ah-page-header">
+				<h1 class="ah-page-title">友链</h1>
+				<p class="ah-page-subtitle">发现更多优质网站</p>
+			</header>
+
+			<section class="friends-body">
+				<div class="friends-toolbar">
+					<div class="friends-search">
+						<svg
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							aria-hidden="true"
+						>
+							<path
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+							/>
 						</svg>
+						<input
+							type="text"
+							id="friend-search"
+							placeholder="搜索友链名称或描述..."
+							autocomplete="off"
+						/>
+					</div>
+
+					<div class="filter-container" aria-label="友链标签筛选">
+						<button type="button" class="ah-chip filter-tag is-active" data-tag="all">
+							全部
+						</button>
+						{
+							allTags.map((tag) => (
+								<button type="button" class="ah-chip filter-tag" data-tag={tag}>
+									{tag}
+								</button>
+							))
+						}
 					</div>
 				</div>
 
-				<!-- 标签筛选 -->
-				<div class="filter-container flex flex-wrap gap-2">
-					<button 
-						class="filter-tag active"
-						data-tag="all"
-					>
-						{i18n(I18nKey.friendsFilterAll)}
-					</button>
-					{allTags.map(tag => (
-						<button 
-							class="filter-tag"
-							data-tag={tag}
-						>
-							{tag}
-						</button>
-					))}
-				</div>
-			</div>
+				<div id="friends-grid" class="friends-grid">
+					{
+						friendsList.map((item) => (
+							<article
+								class="friend-card"
+								data-title={item.title.toLowerCase()}
+								data-desc={item.desc.toLowerCase()}
+								data-tags={item.tags.join(",")}
+							>
+								<div class="friend-top">
+									<div class="friend-avatar-box">
+										<img
+											src={item.imgurl}
+											alt={item.title}
+											loading="lazy"
+											referrerpolicy="no-referrer"
+											onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"
+										/>
+										<span class="friend-fallback font-mono">
+											{item.title.slice(0, 2).toUpperCase()}
+										</span>
+									</div>
 
-			<!-- 友链卡片网格 -->
-			<div id="friends-grid" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6 mb-6">
-				{friendsList.map((item) => (
-					<div 
-						class="friend-card group relative bg-transparent rounded-xl border border-black/10 dark:border-white/10
-								 overflow-hidden transition-all duration-300
-								 hover:shadow-xl hover:-translate-y-1"
-						data-title={item.title.toLowerCase()}
-						data-desc={item.desc.toLowerCase()}
-						data-tags={item.tags.join(',')}
-					>
-						<!-- 卡片内容 -->
-						<div class="p-6">
-							<!-- 头像和标题区 -->
-							<div class="flex items-start gap-4 mb-4">
-								<!-- 网站图标 -->
-								<div class="w-16 h-16 flex-shrink-0 rounded-xl overflow-hidden 
-												bg-[var(--btn-regular-bg)] 
-												ring-2 ring-transparent
-												transition-all duration-300">
-									<img 
-										src={item.imgurl} 
-										alt={item.title}
-										class="w-full h-full object-cover transform group-hover:scale-110 transition-transform duration-300"
-										loading="lazy"
-									/>
+									<div class="friend-title-wrap">
+										<h3 class="friend-title">{item.title}</h3>
+										<a
+											href={item.siteurl}
+											target="_blank"
+											rel="noopener noreferrer"
+											class="friend-host font-mono"
+										>
+											{getHostname(item.siteurl)}
+										</a>
+									</div>
 								</div>
 
-								<!-- 标题和链接 -->
-								<div class="flex-1 min-w-0">
-									<h3 class="text-xl font-bold text-black/90 dark:text-white/90 mb-1 truncate
-												 group-hover:text-[var(--primary)] transition-colors duration-200">
-										{item.title}
-									</h3>
-									<a 
-										href={item.siteurl} 
-										target="_blank" 
-										rel="noopener noreferrer"
-										class="text-xs text-black/50 dark:text-white/50 hover:text-[var(--primary)] 
-												 truncate block transition-colors duration-200"
+								<p class="friend-desc">{item.desc}</p>
+
+								<div class="friend-tags">
+									{item.tags.map((tag) => (
+										<span class="ah-badge">{tag}</span>
+									))}
+								</div>
+
+								<div class="friend-actions">
+									<button
+										type="button"
+										class="ah-btn-ghost ah-btn-ghost-sm copy-link-btn"
+										data-url={item.siteurl}
+										title="复制链接"
+										aria-label="复制链接"
 									>
-										{new URL(item.siteurl).hostname}
+										<svg
+											viewBox="0 0 24 24"
+											fill="none"
+											stroke="currentColor"
+											stroke-width="2"
+											aria-hidden="true"
+										>
+											<path
+												stroke-linecap="round"
+												stroke-linejoin="round"
+												d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
+											/>
+										</svg>
+										<span class="copy-label">复制链接</span>
+									</button>
+
+									<a
+										href={item.siteurl}
+										target="_blank"
+										rel="noopener noreferrer"
+										class="ah-btn-primary ah-btn-primary-sm friend-visit"
+									>
+										访问
+										<span aria-hidden="true">↗</span>
 									</a>
 								</div>
-							</div>
+							</article>
+						))
+					}
+				</div>
 
-							<!-- 描述 -->
-							<p class="text-sm text-black/60 dark:text-white/60 mb-4 line-clamp-2 min-h-[2.5rem]">
-								{item.desc}
-							</p>
+				<div id="no-results" class="friends-empty" hidden>
+					<svg
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.6"
+						aria-hidden="true"
+					>
+						<path
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+						/>
+					</svg>
+					<p>未找到匹配的友链</p>
+				</div>
 
-							<!-- 标签 -->
-							<div class="flex flex-wrap gap-2 mb-4">
-								{item.tags.map(tag => (
-									<span class="px-2 py-1 text-xs rounded-md 
-													bg-[var(--primary)]/10 text-[var(--primary)] 
-													font-medium">
-										{tag}
-									</span>
-								))}
-							</div>
-
-							<!-- 操作按钮 -->
-							<div class="flex gap-2">
-								<a 
-									href={item.siteurl}
-									target="_blank"
-									rel="noopener noreferrer"
-									class="flex-1 flex items-center justify-center gap-2 px-4 py-2 
-											 rounded-lg bg-[var(--primary)] text-white 
-											 hover:bg-[var(--primary)]/90 
-											 active:scale-95 transition-all duration-200
-											 font-medium text-sm"
-								>
-									<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-										<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" 
-											d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path>
-									</svg>
-									{i18n(I18nKey.friendsVisit)}
-								</a>
-								<button 
-									class="copy-link-btn px-3 py-2 rounded-lg 
-											 bg-[var(--btn-regular-bg)] 
-											 hover:bg-[var(--btn-regular-bg-hover)] 
-											 active:scale-95 transition-all duration-200
-											 text-black/70 dark:text-white/70"
-									data-url={item.siteurl}
-									title={i18n(I18nKey.friendsCopyLink)}
-								>
-									<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-										<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" 
-											d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
-									</svg>
-								</button>
-							</div>
+				{
+					Content && (
+						<div class="ah-prose friends-prose">
+							<Content />
 						</div>
-
-						<!-- 悬停装饰效果 -->
-						<div class="absolute inset-0 bg-gradient-to-br from-[var(--primary)]/5 to-transparent 
-										opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none">
-						</div>
-					</div>
-				))}
-			</div>
-
-			<!-- 无结果提示 -->
-			<div id="no-results" class="hidden text-center py-12">
-				<svg class="w-16 h-16 mx-auto mb-4 text-black/20 dark:text-white/20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" 
-						d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-				</svg>
-				<p class="text-black/50 dark:text-white/50 text-lg">{i18n(I18nKey.friendsNoResults)}</p>
-			</div>
-
-			<!-- 说明文档 -->
-			<Markdown class="mt-8 prose dark:prose-invert max-w-none">
-				<Content />
-			</Markdown>
-			
-			<!-- 隐藏元素用于传递 i18n 文本到全局脚本 -->
-			<div id="friends-copy-success-text" style="display: none;">{i18n(I18nKey.friendsCopySuccess)}</div>
+					)
+				}
+			</section>
 		</div>
 	</div>
-	
-	<!-- 引用全局脚本 -->
-	<script is:inline src="/js/friends-page-handler.js"></script>
-</MainGridLayout>
+</BaseLayout>
+
+<script>
+	const searchInput = document.getElementById("friend-search") as HTMLInputElement | null;
+	const friendsGrid = document.getElementById("friends-grid");
+	const noResults = document.getElementById("no-results");
+	const filterButtons = Array.from(
+		document.querySelectorAll<HTMLButtonElement>(".filter-tag"),
+	);
+	const friendCards = Array.from(
+		document.querySelectorAll<HTMLElement>(".friend-card"),
+	);
+
+	let currentTag = "all";
+	let searchTerm = "";
+
+	const filterFriends = () => {
+		let visibleCount = 0;
+
+		friendCards.forEach((card) => {
+			const title = (card.dataset.title || "").toLowerCase();
+			const desc = (card.dataset.desc || "").toLowerCase();
+			const tags = (card.dataset.tags || "").split(",");
+			const matchesSearch =
+				!searchTerm || title.includes(searchTerm) || desc.includes(searchTerm);
+			const matchesTag = currentTag === "all" || tags.includes(currentTag);
+			const visible = matchesSearch && matchesTag;
+
+			card.hidden = !visible;
+			if (visible) visibleCount += 1;
+		});
+
+		if (friendsGrid) friendsGrid.hidden = visibleCount === 0;
+		if (noResults) noResults.hidden = visibleCount !== 0;
+	};
+
+	searchInput?.addEventListener("input", () => {
+		searchTerm = searchInput.value.toLowerCase();
+		filterFriends();
+	});
+
+	filterButtons.forEach((button) => {
+		button.addEventListener("click", () => {
+			currentTag = button.dataset.tag || "all";
+			filterButtons.forEach((item) =>
+				item.classList.toggle("is-active", item === button),
+			);
+			filterFriends();
+		});
+	});
+
+	document.querySelectorAll<HTMLButtonElement>(".copy-link-btn").forEach((button) => {
+		button.addEventListener("click", async () => {
+			const url = button.dataset.url;
+			if (!url) return;
+
+			const label = button.querySelector<HTMLElement>(".copy-label");
+			try {
+				await navigator.clipboard.writeText(url);
+				button.classList.add("is-copied");
+				if (label) label.textContent = "已复制";
+				setTimeout(() => {
+					button.classList.remove("is-copied");
+					if (label) label.textContent = "复制链接";
+				}, 2000);
+			} catch {
+				// ignore clipboard permission errors
+			}
+		});
+	});
+</script>
 
 <style>
-	/* 友链卡片动画 */
-	.friend-card {
-		animation: fadeInUp 0.5s ease-out forwards;
-		opacity: 0;
+	.friends-body {
+		padding: 32px 22px 64px;
 	}
-
-	.friend-card:nth-child(1) { animation-delay: 0.05s; }
-	.friend-card:nth-child(2) { animation-delay: 0.1s; }
-	.friend-card:nth-child(3) { animation-delay: 0.15s; }
-	.friend-card:nth-child(4) { animation-delay: 0.2s; }
-	.friend-card:nth-child(5) { animation-delay: 0.25s; }
-	.friend-card:nth-child(6) { animation-delay: 0.3s; }
-
-	@keyframes fadeInUp {
-		from {
-			opacity: 0;
-			transform: translateY(20px);
-		}
-		to {
-			opacity: 1;
-			transform: translateY(0);
+	@media (min-width: 768px) {
+		.friends-body {
+			padding: 38px 36px 76px;
 		}
 	}
 
-	/* 搜索框焦点效果 */
-	#friend-search:focus {
-		box-shadow: 0 0 0 3px var(--primary) / 0.1;
+	.friends-toolbar {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		margin-bottom: 24px;
 	}
-	
-	/* 标签筛选按钮样式 - 与番剧页面一致 */
+
+	.friends-search {
+		position: relative;
+		max-width: 460px;
+	}
+	.friends-search svg {
+		position: absolute;
+		left: 12px;
+		top: 50%;
+		transform: translateY(-50%);
+		width: 16px;
+		height: 16px;
+		color: var(--fg-faint);
+		pointer-events: none;
+	}
+	.friends-search input {
+		width: 100%;
+		padding: 10px 12px 10px 36px;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--card);
+		font-size: 13.5px;
+		color: var(--foreground);
+		outline: none;
+		transition: border-color 0.15s ease, box-shadow 0.15s ease;
+	}
+	.friends-search input::placeholder {
+		color: var(--fg-faint);
+	}
+	.friends-search input:focus {
+		border-color: var(--accent-line);
+		box-shadow: 0 0 0 3px var(--accent-wash);
+	}
+
 	.filter-container {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.5rem;
+		gap: 6px;
 	}
-	
 	.filter-tag {
-		padding: 0.5rem 1rem;
-		border: 1px solid var(--line-divider);
-		border-radius: var(--radius-large);
-		background: var(--btn-regular-bg);
-		color: var(--btn-content);
-		font-size: 0.875rem;
-		font-weight: 500;
 		cursor: pointer;
-		transition: all 0.2s ease;
+	}
+	.filter-tag.is-active {
+		border-color: var(--accent-line);
+		background: var(--accent-panel);
+		color: var(--primary);
+	}
+
+	.friends-grid {
+		display: grid;
+		grid-template-columns: 1fr;
+		gap: 16px;
+	}
+	@media (min-width: 680px) {
+		.friends-grid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+	.friends-grid[hidden] {
+		display: none;
+	}
+
+	.friend-card {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		padding: 22px;
+		border: 1px solid var(--border);
+		border-radius: 10px;
+		background: var(--card);
+		transition: border-color 0.16s ease, transform 0.16s ease;
+	}
+	.friend-card[hidden] {
+		display: none;
+	}
+	.friend-card:hover {
+		border-color: var(--accent-line);
+		transform: translateY(-2px);
+	}
+
+	.friend-top {
+		display: flex;
+		align-items: flex-start;
+		gap: 14px;
+	}
+	.friend-avatar-box {
+		width: 54px;
+		height: 54px;
+		flex-shrink: 0;
+		border-radius: 11px;
+		border: 1px solid var(--border);
+		background: #141311;
+		overflow: hidden;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+	.friend-avatar-box img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		transition: transform 0.25s ease;
+	}
+	.friend-card:hover .friend-avatar-box img {
+		transform: scale(1.06);
+	}
+	.friend-fallback {
+		display: none;
+		width: 100%;
+		height: 100%;
+		align-items: center;
+		justify-content: center;
+		font-size: 14px;
+		font-weight: 700;
+		color: var(--primary);
+	}
+
+	.friend-title-wrap {
+		flex: 1;
+		min-width: 0;
+	}
+	.friend-title {
+		margin: 0;
+		font-size: 1.05rem;
+		font-weight: 700;
+		line-height: 1.35;
+		color: var(--foreground);
+		transition: color 0.15s ease;
+	}
+	.friend-card:hover .friend-title {
+		color: var(--primary);
+	}
+	.friend-host {
+		display: block;
+		margin-top: 3px;
+		font-size: 11px;
+		color: var(--fg-faint);
+		overflow: hidden;
+		text-overflow: ellipsis;
 		white-space: nowrap;
+		transition: color 0.15s ease;
 	}
-	
-	.filter-tag:hover:not(.active) {
-		background: var(--btn-hover-bg);
-		border-color: var(--primary);
-		transform: translateY(-1px);
+	.friend-host:hover {
+		color: var(--primary);
 	}
-	
-	.filter-tag.active {
-		background: var(--primary);
-		color: white;
-		border-color: var(--primary);
+
+	.friend-desc {
+		margin: 0;
+		font-size: 13.5px;
+		line-height: 1.58;
+		color: var(--fg-muted);
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+		min-height: 2.6em;
 	}
-	
-	.filter-tag.active:hover {
-		background: var(--primary) !important;
-		color: white !important;
-		border-color: var(--primary) !important;
-		transform: translateY(-1px);
+
+	.friend-tags {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+
+	.friend-actions {
+		display: flex;
+		gap: 8px;
+		margin-top: auto;
+		padding-top: 4px;
+	}
+	.friend-visit {
+		flex: 1;
+		gap: 6px;
+	}
+	.friend-visit svg,
+	.copy-link-btn svg {
+		width: 14px;
+		height: 14px;
+	}
+	.copy-link-btn.is-copied {
+		color: var(--mark-yes);
+		border-color: rgba(88, 218, 152, 0.4);
+	}
+
+	.friends-empty {
+		padding: 56px 20px;
+		text-align: center;
+		color: var(--fg-muted);
+	}
+	.friends-empty[hidden] {
+		display: none;
+	}
+	.friends-empty svg {
+		width: 54px;
+		height: 54px;
+		margin: 0 auto 12px;
+		color: var(--fg-faint);
+	}
+	.friends-empty p {
+		margin: 0;
+		font-size: 14px;
+	}
+
+	.friends-prose {
+		margin-top: 32px;
 	}
 </style>

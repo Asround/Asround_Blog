@@ -1,0 +1,2719 @@
+---
+import { getImage, Image } from "astro:assets";
+import { render } from "astro:content";
+import avatarImg from "../assets/images/malenia.webp";
+import { categoryLabel, license, profile, site } from "../config";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { formatDateCN } from "../utils/date-utils";
+import {
+	estimateReadingStats,
+	getCommentTerm,
+	getPostUrl,
+	getSeriesForPost,
+	getSortedPosts,
+	type PostEntry,
+	removeFileExtension,
+	resolvePostCover,
+} from "../utils/posts";
+import GiscusComments from "./GiscusComments.astro";
+import SharePosterModal from "./SharePosterModal.astro";
+
+interface Props {
+	entry: PostEntry;
+	isLegacyDuplicate?: boolean;
+}
+
+const { entry, isLegacyDuplicate = false } = Astro.props;
+const { Content, headings, remarkPluginFrontmatter } = await render(entry);
+
+const canonicalPath = getPostUrl(entry);
+const stats = estimateReadingStats(entry.body ?? "");
+const minutes = remarkPluginFrontmatter?.minutes ?? stats.minutes;
+const words = remarkPluginFrontmatter?.words ?? stats.words;
+
+const [postSeries, sortedPosts, cover] = await Promise.all([
+	getSeriesForPost(entry.id),
+	getSortedPosts(),
+	resolvePostCover(entry),
+]);
+
+const optimizedCover = cover
+	? await getImage({ src: cover, width: 900, fit: "cover" })
+	: null;
+const optimizedAvatar = await getImage({
+	src: avatarImg,
+	width: 104,
+	height: 104,
+	fit: "cover",
+});
+
+// Prev / Next posts
+const idx = sortedPosts.findIndex((p) => p.id === entry.id);
+const newerPost = idx > 0 ? sortedPosts[idx - 1] : undefined;
+const olderPost = idx >= 0 && idx < sortedPosts.length - 1 ? sortedPosts[idx + 1] : undefined;
+
+interface TocNode {
+	depth: number;
+	level: number;
+	slug: string;
+	text: string;
+	parentSlug: string;
+	badge: string;
+	hasChildren: boolean;
+}
+
+// Mirrors the original CollapsibleTOC: H2 `1.` / H3 `1-1.` / H4–H6 `•`.
+const tocNodes: TocNode[] = [];
+const tocStack: number[] = [];
+const tocChildCounts: number[] = [];
+let tocRootCount = 0;
+for (const heading of headings) {
+	if (heading.depth < 2 || heading.depth > 6) continue;
+	while (
+		tocStack.length > 0 &&
+		tocNodes[tocStack[tocStack.length - 1]].depth >= heading.depth
+	) {
+		tocStack.pop();
+	}
+	const parentIndex = tocStack.length > 0 ? tocStack[tocStack.length - 1] : -1;
+	const level = parentIndex < 0 ? 0 : tocNodes[parentIndex].level + 1;
+	if (parentIndex < 0) tocRootCount += 1;
+	const childCount = parentIndex >= 0 ? (tocChildCounts[parentIndex] ?? 0) : 0;
+	const badge =
+		level === 0 ? `${tocRootCount}.` : level === 1 ? `${tocRootCount}-${childCount + 1}.` : "•";
+	tocNodes.push({
+		depth: heading.depth,
+		level,
+		slug: heading.slug,
+		text: heading.text.replace(/\s*#$/, ""),
+		parentSlug: parentIndex >= 0 ? tocNodes[parentIndex].slug : "",
+		badge,
+		hasChildren: false,
+	});
+	const index = tocNodes.length - 1;
+	tocChildCounts[index] = 0;
+	if (parentIndex >= 0) {
+		tocNodes[parentIndex].hasChildren = true;
+		tocChildCounts[parentIndex] = childCount + 1;
+	}
+	tocStack.push(index);
+}
+
+const commentTerm = getCommentTerm(canonicalPath, entry.data.commentId);
+const showComments = entry.data.comment !== false && !entry.data.draft && !entry.data.encrypted;
+const postLicenseName = entry.data.licenseName || license.name;
+const postLicenseUrl = entry.data.licenseUrl || license.url;
+const canonicalUrl = new URL(canonicalPath, site.url).href;
+const ogImageUrl = new URL(`/og/${removeFileExtension(entry.id)}.png`, site.url).href;
+
+// BlogPosting JSON-LD (matching original repo structure)
+const jsonLd = {
+	"@context": "https://schema.org",
+	"@type": "BlogPosting",
+	headline: entry.data.title,
+	description: entry.data.description || entry.data.title,
+	keywords: entry.data.tags,
+	author: {
+		"@type": "Person",
+		name: profile.name,
+		url: site.url,
+	},
+	datePublished: entry.data.published.toISOString().split("T")[0],
+	inLanguage: site.lang.replace("_", "-"),
+	image: ogImageUrl,
+};
+
+/* ------------------------------------------------------------------
+   License watermark — single iconic watermark matching the protocol
+   (CC / CC0 / MIT / Apache / GPL / BSD / ©), same layout as original.
+   ------------------------------------------------------------------ */
+type LicenseMark = "cc" | "cc0" | "mit" | "apache" | "gpl" | "bsd" | "copyright";
+
+const licenseText = String(postLicenseName ?? "")
+	.trim()
+	.toLowerCase();
+const hasLicenseToken = (token: string) =>
+	new RegExp(`(^|[^a-z0-9])${token}([^a-z0-9]|$)`).test(licenseText);
+const isCreativeCommons =
+	hasLicenseToken("cc") ||
+	licenseText.includes("creative commons") ||
+	licenseText.includes("creativecommons");
+
+let licenseKey: LicenseMark = "copyright";
+
+if (/cc\s*-?\s*0|cc\s*zero|public\s*domain|公有领域/.test(licenseText)) {
+	licenseKey = "cc0";
+} else if (hasLicenseToken("mit")) {
+	licenseKey = "mit";
+} else if (hasLicenseToken("apache")) {
+	licenseKey = "apache";
+} else if (hasLicenseToken("gpl") || licenseText.includes("gnu")) {
+	licenseKey = "gpl";
+} else if (hasLicenseToken("bsd")) {
+	licenseKey = "bsd";
+} else if (isCreativeCommons) {
+	licenseKey = "cc";
+}
+
+/** Single large monochrome SVG watermark per license (CC uses the exact fa7-brands path from the original site). */
+const licenseWatermarkSvg = (mark: LicenseMark): string => {
+	const ring =
+		'<circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" stroke-width="5.5"/>';
+	const label = (text: string, size: number) =>
+		`<text x="50" y="53" text-anchor="middle" dominant-baseline="middle" font-size="${size}" font-weight="800" fill="currentColor">${text}</text>`;
+	switch (mark) {
+		case "cc":
+			return '<svg viewBox="0 0 640 640" aria-hidden="true"><path fill="currentColor" d="m317.8 278.9l-33.2 17.3c-9.4-19.6-25.2-19.9-27.5-19.9c-22.1 0-33.2 14.6-33.2 43.8c0 23.6 9.2 43.8 33.2 43.8c14.5 0 24.6-7.1 30.6-21.3l30.6 15.5c-6.2 11.5-25.7 39-65.1 39c-22.6 0-74-10.3-74-77c0-58.7 43-77.1 72.6-77.1c30.7 0 52.7 11.9 66 35.9m143 0L428 296.2c-9.5-19.8-25.7-19.9-27.9-19.9c-22.1 0-33.2 14.6-33.2 43.8c0 23.5 9.2 43.8 33.2 43.8c14.4 0 24.6-7.1 30.5-21.3l31 15.5c-2.1 3.8-21.4 39-65.1 39c-22.7 0-74-9.9-74-77c0-58.7 43-77.1 72.6-77.1c30.7 0 52.6 11.9 65.6 35.9zM319.6 72C176.7 72 72 187.1 72 320.1c0 138.4 113.6 248 247.6 248c129.9 0 248.4-100.9 248.4-248C568 182.2 461.4 72 319.6 72m.9 450.8c-112.5 0-203.7-93-203.7-202.8c0-105.4 85.4-203.3 203.7-203.3c112.5 0 202.8 89.5 202.8 203.3c0 121.7-99.7 202.8-202.8 202.8"/></svg>';
+		case "cc0":
+			return `<svg viewBox="0 0 100 100" aria-hidden="true">${ring}${label("CC0", 28)}</svg>`;
+		case "mit":
+		case "gpl":
+		case "bsd":
+		case "apache": {
+			const text = mark === "apache" ? "APACHE" : mark.toUpperCase();
+			const size = mark === "apache" ? 17 : 26;
+			return `<svg viewBox="0 0 100 100" aria-hidden="true">${ring}${label(text, size)}</svg>`;
+		}
+		default:
+			return `<svg viewBox="0 0 100 100" aria-hidden="true">${ring}${label("©", 52)}</svg>`;
+	}
+};
+---
+
+<BaseLayout
+	title={entry.data.title}
+	description={entry.data.description || site.description}
+	canonicalPath={canonicalPath}
+	ogType="article"
+	pagefindIgnore={isLegacyDuplicate}
+	ogImage={ogImageUrl}
+>
+	<script is:inline slot="head" type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+	<div class="article-view">
+		<div class="article-grid">
+			<!-- =====================================================
+			     LEFT / CENTER — Editorial reading column
+			     ===================================================== -->
+			<div class="article-col">
+				<div class="article-col-inner article-main">
+					<div id="post-container" class="article-layout">
+					<!-- Article Header Band -->
+					<header class="article-header ah-section">
+						<div class="article-topbar">
+							<a href="/archive/" class="topbar-back font-mono">
+								<svg
+									width="13"
+									height="13"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+								>
+									<path d="m15 18-6-6 6-6" />
+								</svg>
+								<span>返回归档</span>
+							</a>
+							<span class="topbar-meta font-mono">
+								{entry.data.category
+									? categoryLabel(entry.data.category)
+									: "ARTICLE"}
+							</span>
+						</div>
+
+						<div class="article-meta-line font-mono">
+							<span>发布于 {formatDateCN(entry.data.published)}</span>
+							{
+								entry.data.updated && (
+									<>
+										<span aria-hidden="true">·</span>
+										<span>更新于 {formatDateCN(entry.data.updated)}</span>
+									</>
+								)
+							}
+							{
+								entry.data.category && (
+									<>
+										<span aria-hidden="true">·</span>
+										<a
+											href={`/archive/?category=${encodeURIComponent(entry.data.category)}`}
+											class="meta-cat-link"
+										>
+											{categoryLabel(entry.data.category)}
+										</a>
+									</>
+								)
+							}
+							<span aria-hidden="true">·</span>
+							<span>{words} 字 · 约 {minutes} 分钟</span>
+						</div>
+
+						<h1 class="article-title" data-pagefind-meta="title">{entry.data.title}</h1>
+
+						{
+							entry.data.description && (
+								<p class="article-lead">{entry.data.description}</p>
+							)
+						}
+
+						{
+							entry.data.tags && entry.data.tags.length > 0 && (
+								<div class="article-tags" data-pagefind-ignore="all">
+									{entry.data.tags.map((tag) => (
+										<a
+											href={`/archive/?tag=${encodeURIComponent(tag)}`}
+											class="ah-chip"
+										>
+											#{tag}
+										</a>
+									))}
+								</div>
+							)
+						}
+
+						<div class="article-author-bar no-print" data-pagefind-ignore="all">
+							<div class="author-left">
+								<a href="/about/" class="author-chip">
+									<Image
+										src={avatarImg}
+										alt={entry.data.author || site.author}
+										width={64}
+										height={64}
+										class="author-avatar"
+									/>
+									<span class="author-name">{entry.data.author || site.author}</span>
+								</a>
+								<a href="/rss.xml" class="ah-btn-ghost ah-btn-ghost-sm">RSS</a>
+							</div>
+
+							<div class="author-actions">
+								<button
+									type="button"
+									class="ah-btn-ghost ah-btn-ghost-sm"
+									data-copy-link
+									title="复制本文链接"
+								>
+									<svg
+										width="14"
+										height="14"
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="1.9"
+									>
+										<rect x="9" y="9" width="13" height="13" rx="2" />
+										<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+									</svg>
+									<span data-copy-label>复制链接</span>
+								</button>
+								{
+									showComments && (
+										<a href="#article-comments" class="ah-btn-ghost ah-btn-ghost-sm">
+											<svg
+												width="14"
+												height="14"
+												viewBox="0 0 24 24"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="1.9"
+											>
+												<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+											</svg>
+											<span>评论</span>
+										</a>
+									)
+								}
+							</div>
+						</div>
+					</header>
+
+					<!-- Article Body -->
+					<article
+						class="article-content-wrap"
+						id="article-content"
+						data-article-content
+						data-canonical-url={canonicalUrl}
+					>
+						<!-- Reading resume notice (filled by JS on revisit) -->
+						<div
+							id="reading-resume"
+							class="reading-resume no-print"
+							data-resume-key={canonicalPath}
+							data-resume-words={words}
+							role="region"
+							aria-label="阅读进度提示"
+							hidden
+							data-pagefind-ignore="all"
+						>
+							<span class="reading-resume-icon" aria-hidden="true">↺</span>
+							<p class="reading-resume-text">
+								上次阅读到：《<span id="reading-resume-title"></span>》
+							</p>
+							<a id="reading-resume-link" class="reading-resume-go" href="#">
+								继续阅读
+								<span class="reading-resume-arrow" aria-hidden="true">→</span>
+							</a>
+							<button
+								type="button"
+								id="reading-resume-close"
+								class="reading-resume-close"
+								aria-label="关闭阅读进度提示"
+							>
+								×
+							</button>
+						</div>
+
+						{
+							tocNodes.length > 0 && (
+								<details class="mobile-toc no-print" data-pagefind-ignore="all">
+									<summary class="font-mono">
+										<span class="mobile-toc-label">目录</span>
+										<span class="mobile-toc-count">{tocNodes.length}</span>
+										<span class="mobile-toc-chev" aria-hidden="true">▾</span>
+									</summary>
+									<ul>
+										{tocNodes.map((node) => (
+											<li class:list={[`is-d${node.depth}`]}>
+												<a href={`#${node.slug}`} data-mobile-toc-slug={node.slug}>
+													<span class="mobile-toc-badge font-mono">{node.badge}</span>
+													<span>{node.text}</span>
+												</a>
+											</li>
+										))}
+									</ul>
+								</details>
+							)
+						}
+
+						{
+							cover && (
+								<div class="article-cover-wrap" data-image-recovery data-fancybox-article="cover">
+									<Image
+										src={cover}
+										alt={entry.data.title}
+										width={1100}
+										class="article-cover-img"
+										loading="eager"
+										data-print-image="true"
+									/>
+								</div>
+							)
+						}
+
+						<div class="ah-prose" id="article-prose" data-fancybox-article="prose">
+							<Content />
+						</div>
+
+						<!-- Curated Reading Series Card -->
+						{
+							postSeries && postSeries.posts.length > 1 && (
+								<nav
+									class="series-box no-print"
+									aria-label="专题阅读"
+									data-pagefind-ignore="all"
+								>
+									<div class="series-box-head">
+										<span class="ah-badge-gold">SERIES</span>
+										<h2 class="series-box-title">专题阅读 · {postSeries.title}</h2>
+									</div>
+									<ol class="series-box-list">
+										{postSeries.posts.map((item, i) => {
+											const isCurrent =
+												removeFileExtension(item.entry.id).toLowerCase() ===
+												removeFileExtension(entry.id).toLowerCase();
+											return (
+												<li class:list={[{ current: isCurrent }]}>
+													<span class="series-idx font-mono">
+														{String(i + 1).padStart(2, "0")}
+													</span>
+													{isCurrent ? (
+														<span class="series-current-title">
+															{item.entry.data.title}
+															<span class="ah-badge-gold">当前阅读</span>
+														</span>
+													) : (
+														<a href={item.url} class="series-item-link">
+															<span>{item.entry.data.title}</span>
+															<span aria-hidden="true">→</span>
+														</a>
+													)}
+												</li>
+											);
+										})}
+									</ol>
+								</nav>
+							)
+						}
+
+						<!-- Article Footer Action Bar -->
+						<div
+							id="share-component"
+							class="share-component no-print"
+							data-pagefind-ignore="all"
+						>
+							<button
+								type="button"
+								class="ah-btn-ghost ah-btn-ghost-sm"
+								data-print-article
+								title="打印本文 / 导出 PDF"
+								aria-label="打印本文"
+							>
+								<svg
+									width="14"
+									height="14"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.9"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									aria-hidden="true"
+								>
+									<path d="M6 9V3h12v6" />
+									<rect x="3" y="9" width="18" height="8" rx="2" />
+									<path d="M6 17v4h12v-4" />
+								</svg>
+								<span>打印 / PDF</span>
+							</button>
+							<SharePosterModal
+								title={entry.data.title}
+								author={entry.data.author || site.author}
+								description={entry.data.description}
+								pubDate={formatDateCN(entry.data.published)}
+								coverUrl={optimizedCover?.src ?? null}
+								avatarUrl={optimizedAvatar.src}
+								canonicalUrl={canonicalUrl}
+							/>
+						</div>
+
+						<!-- License & Share Bar -->
+						<div class="license-box" data-pagefind-ignore="all">
+							<div
+								class="license-watermark"
+								data-license-watermark={licenseKey}
+								aria-hidden="true"
+							>
+								<span class="license-mark" set:html={licenseWatermarkSvg(licenseKey)} />
+							</div>
+							<p class="ah-eyebrow license-eyebrow">许可协议 · LICENSE</p>
+							<div class="license-head">
+								<div class="license-title">{entry.data.title}</div>
+								<button
+									type="button"
+									class="license-copy"
+									data-copy-link
+									title="复制本文链接"
+								>
+									<svg
+										width="12"
+										height="12"
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="1.9"
+										aria-hidden="true"
+									>
+										<rect x="9" y="9" width="13" height="13" rx="2" />
+										<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+									</svg>
+								<span data-copy-label>复制本文链接</span>
+								</button>
+							</div>
+							<a class="license-url font-mono" href={canonicalUrl}>{canonicalUrl}</a>
+							<div class="license-meta font-mono">
+								<span>作者: {entry.data.author || site.author}</span>
+								<span>发布于: {formatDateCN(entry.data.published)}</span>
+								{
+									entry.data.updated && (
+										<span>更新于: {formatDateCN(entry.data.updated)}</span>
+									)
+								}
+								{
+									postLicenseName && postLicenseName !== "Unlicensed" ? (
+										<span>
+											许可协议:{" "}
+											<a
+												href={postLicenseUrl}
+												target="_blank"
+												rel="noopener noreferrer"
+											>
+												{postLicenseName} ↗
+											</a>
+										</span>
+									) : (
+										<span>许可: All Rights Reserved / 原创分享</span>
+									)
+								}
+							</div>
+						</div>
+
+						<!-- Prev / Next Navigation -->
+						{
+							(newerPost || olderPost) && (
+								<nav
+									class="post-pager no-print"
+									aria-label="上下篇文章"
+									data-pagefind-ignore="all"
+								>
+									{newerPost ? (
+										<a href={getPostUrl(newerPost)} class="pager-card">
+											<span class="pager-dir font-mono">← NEWER · 上一篇</span>
+											<span class="pager-title">{newerPost.data.title}</span>
+										</a>
+									) : (
+										<div />
+									)}
+									{olderPost && (
+										<a href={getPostUrl(olderPost)} class="pager-card is-right">
+											<span class="pager-dir font-mono">OLDER · 下一篇 →</span>
+											<span class="pager-title">{olderPost.data.title}</span>
+										</a>
+									)}
+								</nav>
+							)
+						}
+
+						<!-- Giscus Comments -->
+						{showComments && <GiscusComments term={commentTerm} />}
+					</article>
+					</div>
+				</div>
+			</div>
+
+			<!-- =====================================================
+			     RIGHT RAIL — Sticky 目录 + reading controls
+			     ===================================================== -->
+			<aside class="right-rail no-print" aria-label="本文目录与阅读控制" data-pagefind-ignore="all">
+				<div class="right-rail-sticky">
+					<!-- Reading tools strip -->
+					<div class="reading-tools">
+						<div class="reading-progress">
+							<div class="reading-progress-track">
+								<span class="reading-progress-bar" id="reading-progress-bar"></span>
+							</div>
+							<p class="reading-progress-text font-mono">
+								<span>阅读进度</span>
+								<span id="reading-progress-pct">0%</span>
+							</p>
+						</div>
+
+						<div class="font-size-row">
+							<span class="control-label">字号</span>
+							<div class="font-size-controls">
+								<button
+									type="button"
+									class="font-size-btn"
+									data-font-step="-1"
+									title="缩小字号"
+									aria-label="缩小字号"
+								>
+									A-
+								</button>
+								<input
+									id="font-size-range"
+									class="font-size-range"
+									type="range"
+									min="14"
+									max="22"
+									step="1"
+									value="16"
+									aria-label="阅读字号"
+									data-font-range
+								/>
+								<button
+									type="button"
+									class="font-size-btn font-size-reset"
+									data-font-reset
+									title="恢复默认字号 16px"
+									aria-label="恢复默认字号"
+								>
+									<span id="font-size-value">16</span>
+								</button>
+								<button
+									type="button"
+									class="font-size-btn"
+									data-font-step="1"
+									title="放大字号"
+									aria-label="放大字号"
+								>
+									A+
+								</button>
+							</div>
+						</div>
+					</div>
+
+					<!-- 目录 -->
+					<nav class="toc-block" aria-label="本文目录">
+						<div class="toc-head">
+							<p class="rail-heading font-mono">目录</p>
+							<div class="toc-head-actions">
+								<svg class="toc-head-ring" viewBox="0 0 100 100" aria-hidden="true">
+									<circle class="toc-head-ring-track" cx="50" cy="50" r="40" pathLength="100" fill="none" />
+									<circle
+										class="toc-head-ring-value"
+										data-toc-progress-ring
+										cx="50"
+										cy="50"
+										r="40"
+										pathLength="100"
+										fill="none"
+									/>
+								</svg>
+								<button
+									type="button"
+									class="toc-toggle"
+									id="toc-toggle"
+									aria-pressed="false"
+								>全部展开</button>
+							</div>
+						</div>
+						{
+							tocNodes.length > 0 ? (
+								<ul class="toc-list" id="desktop-toc-list" data-toc-list>
+									{tocNodes.map((node) => (
+										<li
+											class:list={["toc-item", `is-d${node.depth}`]}
+											data-toc-depth={node.depth}
+											data-toc-level={node.level}
+											data-toc-parent={node.parentSlug}
+											data-toc-item={node.slug}
+										>
+											<div class="toc-row">
+												{node.hasChildren ? (
+													<button
+														type="button"
+														class="toc-branch-toggle"
+														data-toc-branch={node.slug}
+														aria-expanded="false"
+														aria-label={`展开或收起 ${node.text}`}
+														title="展开 / 收起该分支"
+													>
+														<svg
+															width="10"
+															height="10"
+															viewBox="0 0 24 24"
+															fill="none"
+															stroke="currentColor"
+															stroke-width="2.4"
+															stroke-linecap="round"
+															stroke-linejoin="round"
+															aria-hidden="true"
+														>
+															<path d="m9 5 7 7-7 7" />
+														</svg>
+													</button>
+												) : (
+													<span class="toc-branch-space" aria-hidden="true" />
+												)}
+												<a
+													href={`#${node.slug}`}
+													data-toc-slug={node.slug}
+													title={node.text}
+												>
+													<span
+														class:list={["toc-marker", node.level < 2 && "is-numbered"]}
+													>{node.badge}</span>
+													<span class="toc-text">{node.text}</span>
+												</a>
+											</div>
+										</li>
+									))}
+								</ul>
+							) : (
+								<p class="toc-empty">当前文章无小节目录</p>
+							)
+						}
+					</nav>
+
+					<!-- Quick actions -->
+					<div class="rail-controls">
+						<p class="rail-heading font-mono">快捷操作</p>
+						<div class="rail-action-list">
+							<button type="button" class="rail-action" data-copy-link title="复制本文链接">
+								<svg
+									width="13"
+									height="13"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.9"
+									aria-hidden="true"
+								>
+									<rect x="9" y="9" width="13" height="13" rx="2" />
+									<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+								</svg>
+								<span data-copy-label>复制链接</span>
+							</button>
+							<button
+								type="button"
+								class="rail-action"
+								data-share-article-trigger
+								aria-haspopup="dialog"
+								aria-controls="article-share-dialog"
+								title="分享文章海报"
+							>
+								<svg
+									width="13"
+									height="13"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.9"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									aria-hidden="true"
+								>
+									<circle cx="18" cy="5" r="3" />
+									<circle cx="6" cy="12" r="3" />
+									<circle cx="18" cy="19" r="3" />
+									<path d="m8.6 13.5 6.8 4" />
+									<path d="m15.4 6.5-6.8 4" />
+								</svg>
+								<span>分享海报</span>
+							</button>
+							{
+								showComments && (
+									<a href="#article-comments" class="rail-action">
+										<svg
+											width="13"
+											height="13"
+											viewBox="0 0 24 24"
+											fill="none"
+											stroke="currentColor"
+											stroke-width="1.9"
+											aria-hidden="true"
+										>
+											<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+										</svg>
+										<span>评论区</span>
+									</a>
+								)
+							}
+							<a href="/archive/" class="rail-action">
+								<svg
+									width="13"
+									height="13"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.9"
+									aria-hidden="true"
+								>
+									<path d="M3 6h18M3 12h18M3 18h18" />
+								</svg>
+								<span>返回归档</span>
+							</a>
+							<button
+								type="button"
+								class="rail-action"
+								data-print-article
+								title="打印本文 / 导出 PDF"
+							>
+								<svg
+									width="13"
+									height="13"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.9"
+									aria-hidden="true"
+								>
+									<path d="M6 9V3h12v6" />
+									<rect x="3" y="9" width="18" height="8" rx="2" />
+									<path d="M6 17v4h12v-4" />
+								</svg>
+								<span>打印 / PDF</span>
+							</button>
+							<button type="button" class="rail-action" id="back-to-top">
+								<svg
+									width="13"
+									height="13"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.9"
+									aria-hidden="true"
+								>
+									<path d="m18 15-6-6-6 6" />
+								</svg>
+								<span>回到顶部 ↑</span>
+							</button>
+						</div>
+					</div>
+				</div>
+			</aside>
+		</div>
+	</div>
+</BaseLayout>
+
+<script>
+	import "../scripts/article-print";
+	import "../scripts/article-links";
+	import "../scripts/image-recovery";
+	import "../scripts/search-highlights";
+	import { updateChapterUrl } from "../utils/article-links";
+
+	/* ==================================================================
+	   SPA-safe boot.
+	   Everything below is (re)bound on astro:page-load and torn down on
+	   astro:before-swap so page transitions never leak listeners,
+	   observers, timers or cloned TOC markup.
+	   ================================================================== */
+
+	type Cleanup = () => void;
+	let teardown: Cleanup | undefined;
+
+	const prefersReducedMotion = () =>
+		window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+	function initArticleView(): void {
+		teardown?.();
+		teardown = undefined;
+
+		const view = document.querySelector<HTMLElement>(".article-view");
+		if (!view) return;
+
+		const cleanups: Cleanup[] = [];
+		const timers = new Set<number>();
+		let frame = 0;
+
+		const on = (
+			target: EventTarget,
+			type: string,
+			handler: EventListenerOrEventListenerObject,
+			options?: boolean | AddEventListenerOptions,
+		) => {
+			target.addEventListener(type, handler, options);
+			cleanups.push(() => target.removeEventListener(type, handler, options));
+		};
+
+		const later = (fn: () => void, ms: number) => {
+			const id = window.setTimeout(() => {
+				timers.delete(id);
+				fn();
+			}, ms);
+			timers.add(id);
+			return id;
+		};
+
+		const closestFrom = (event: Event, selector: string) => {
+			const target = event.target instanceof Element ? event.target : null;
+			return target?.closest<HTMLElement>(selector) ?? null;
+		};
+
+		/* ---------- Copy article link (header, license card, rail) ---------- */
+		const copyArticleLink = async (btn: HTMLElement) => {
+			const canonical =
+				document.querySelector<HTMLElement>("[data-article-content]")?.dataset.canonicalUrl ??
+				document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href ??
+				window.location.href;
+			try {
+				await navigator.clipboard.writeText(canonical);
+				const label = btn.querySelector<HTMLElement>("[data-copy-label]");
+				if (label) {
+					const previous = label.textContent ?? "复制链接";
+					label.textContent = "已复制 ✓";
+					later(() => {
+						label.textContent = previous;
+					}, 1600);
+				} else {
+					btn.classList.add("is-copied");
+					later(() => btn.classList.remove("is-copied"), 1400);
+				}
+			} catch {
+				// clipboard unavailable — ignore
+			}
+		};
+
+		on(document, "click", (event) => {
+			const btn = closestFrom(event, "[data-copy-link]");
+			if (btn) void copyArticleLink(btn);
+		});
+
+		/* ---------- Back to top ---------- */
+		on(document, "click", (event) => {
+			if (!closestFrom(event, "#back-to-top")) return;
+			event.preventDefault();
+			window.scrollTo({
+				top: 0,
+				behavior: prefersReducedMotion() ? "auto" : "smooth",
+			});
+		});
+
+		/* ---------- Reading font size (persisted, em-scaled prose) ---------- */
+		const proseEl = document.getElementById("article-prose");
+		const fontSizeValueEl = document.getElementById("font-size-value");
+		const FONT_KEY = "asround_font_size";
+		const FONT_MIN = 14;
+		const FONT_MAX = 22;
+		const FONT_DEFAULT = 16;
+		const FONT_RESET = 16;
+
+		let fontSize = FONT_DEFAULT;
+		try {
+			const raw = Number(localStorage.getItem(FONT_KEY));
+			if (Number.isFinite(raw) && raw >= FONT_MIN && raw <= FONT_MAX) {
+				fontSize = Math.round(raw);
+			}
+		} catch {
+			// storage unavailable
+		}
+
+		const clampFontSize = (value: number) =>
+			Math.min(FONT_MAX, Math.max(FONT_MIN, Math.round(value)));
+
+		const applyFontSize = () => {
+			proseEl?.style.setProperty("--reading-font-size", `${fontSize}px`);
+			if (fontSizeValueEl) fontSizeValueEl.textContent = String(fontSize);
+			const range = document.querySelector<HTMLInputElement>("[data-font-range]");
+			if (range) range.value = String(fontSize);
+		};
+
+		const persistFontSize = () => {
+			try {
+				localStorage.setItem(FONT_KEY, String(fontSize));
+			} catch {
+				// storage unavailable
+			}
+			applyFontSize();
+		};
+
+		applyFontSize();
+
+		on(document, "click", (event) => {
+			const stepBtn = closestFrom(event, "[data-font-step]");
+			if (stepBtn) {
+				fontSize = clampFontSize(fontSize + (Number(stepBtn.dataset.fontStep) || 0));
+				persistFontSize();
+				return;
+			}
+			if (closestFrom(event, "[data-font-reset]")) {
+				fontSize = FONT_RESET;
+				persistFontSize();
+			}
+		});
+
+		on(document, "input", (event) => {
+			if (!closestFrom(event, "[data-font-range]")) return;
+			fontSize = clampFontSize(Number((event.target as HTMLInputElement).value));
+			persistFontSize();
+		});
+
+		/* ---------- TOC (fixed rail panel, collapsible branches) ---------- */
+		const sourceList = document.getElementById("desktop-toc-list");
+
+		interface TocMeta {
+			depth: number;
+			level: number;
+			parent: string;
+			children: string[];
+		}
+
+		const tocMeta = new Map<string, TocMeta>();
+		if (sourceList) {
+			for (const item of sourceList.querySelectorAll<HTMLElement>(".toc-item")) {
+				const slug = item.dataset.tocItem;
+				if (!slug) continue;
+				tocMeta.set(slug, {
+					depth: Number(item.dataset.tocDepth ?? 0),
+					level: Number(item.dataset.tocLevel ?? 0),
+					parent: item.dataset.tocParent ?? "",
+					children: [],
+				});
+			}
+			for (const [slug, meta] of tocMeta) {
+				const parent = meta.parent ? tocMeta.get(meta.parent) : undefined;
+				if (parent) parent.children.push(slug);
+			}
+		}
+
+		const tocLists = () => Array.from(document.querySelectorAll<HTMLElement>("[data-toc-list]"));
+
+		let activeSlug = "";
+		let expandAll = false;
+		const overrides = new Map<string, boolean>();
+		let expandedSet = new Set<string>();
+		let manualScrollUntil = 0;
+
+		const computeExpanded = (): Set<string> => {
+			const nextSet = new Set<string>();
+			for (const [slug, meta] of tocMeta) {
+				// Mirrors the original defaultExpandedDepth = 3 (raw heading level).
+				if (meta.children.some((child) => expandAll || (tocMeta.get(child)?.depth ?? 9) <= 3)) {
+					nextSet.add(slug);
+				}
+			}
+			// Explicit user folds.
+			if (!expandAll) {
+				for (const [slug, open] of overrides) {
+					if (open) nextSet.add(slug);
+					else nextSet.delete(slug);
+				}
+			}
+			// Always reveal the branch that contains the current heading (wins
+			// over a manual fold, so the highlighted entry is never invisible).
+			let ancestor = tocMeta.get(activeSlug)?.parent ?? "";
+			while (ancestor) {
+				nextSet.add(ancestor);
+				ancestor = tocMeta.get(ancestor)?.parent ?? "";
+			}
+			return nextSet;
+		};
+
+		const isVisibleIn = (slug: string, expanded: Set<string>): boolean => {
+			let parent = tocMeta.get(slug)?.parent ?? "";
+			while (parent) {
+				if (!expanded.has(parent)) return false;
+				parent = tocMeta.get(parent)?.parent ?? "";
+			}
+			return true;
+		};
+
+		const syncToggleLabels = () => {
+			const label = expandAll ? "自动跟随" : "全部展开";
+			for (const btn of document.querySelectorAll<HTMLButtonElement>(
+				"#toc-toggle, [data-toc-expand-all]",
+			)) {
+				btn.textContent = label;
+				btn.setAttribute("aria-pressed", String(expandAll));
+			}
+		};
+
+		const refreshToc = () => {
+			expandedSet = computeExpanded();
+			const hidden = new Set<string>();
+			for (const slug of tocMeta.keys()) {
+				if (!isVisibleIn(slug, expandedSet)) hidden.add(slug);
+			}
+			for (const list of tocLists()) {
+				for (const item of list.querySelectorAll<HTMLElement>(".toc-item")) {
+					item.classList.toggle("is-branch-hidden", hidden.has(item.dataset.tocItem ?? ""));
+				}
+				for (const toggle of list.querySelectorAll<HTMLElement>("[data-toc-branch]")) {
+					const open = expandedSet.has(toggle.dataset.tocBranch ?? "");
+					toggle.setAttribute("aria-expanded", String(open));
+					toggle.classList.toggle("is-expanded", open);
+				}
+				for (const anchor of list.querySelectorAll<HTMLAnchorElement>("a[data-toc-slug]")) {
+					const isActive = anchor.dataset.tocSlug === activeSlug;
+					anchor.classList.toggle("is-active", isActive);
+					if (isActive) anchor.setAttribute("aria-current", "location");
+					else anchor.removeAttribute("aria-current");
+				}
+			}
+			syncToggleLabels();
+		};
+
+		const followActiveInLists = (slug: string) => {
+			if (!slug || Date.now() < manualScrollUntil) return;
+			for (const list of tocLists()) {
+				if (!list.offsetParent) continue;
+				if (list.scrollHeight <= list.clientHeight + 4) continue;
+				const anchor = Array.from(
+					list.querySelectorAll<HTMLAnchorElement>("a[data-toc-slug]"),
+				).find((link) => link.dataset.tocSlug === slug);
+				if (!anchor) continue;
+				const listRect = list.getBoundingClientRect();
+				const itemRect = anchor.getBoundingClientRect();
+				const target =
+					list.scrollTop +
+					(itemRect.top - listRect.top) -
+					list.clientHeight / 2 +
+					itemRect.height / 2;
+				list.scrollTo({
+					top: Math.max(0, target),
+					behavior: prefersReducedMotion() ? "auto" : "smooth",
+				});
+			}
+		};
+
+		const setActiveToc = (slug: string) => {
+			if (!slug || slug === activeSlug) return;
+			activeSlug = slug;
+			refreshToc();
+			followActiveInLists(slug);
+		};
+
+		// A manual TOC scroll briefly takes precedence over auto-follow.
+		const yieldFollow = (event: Event) => {
+			if (closestFrom(event, "[data-toc-list]")) {
+				manualScrollUntil = Date.now() + 2600;
+			}
+		};
+		on(document, "wheel", yieldFollow, { passive: true });
+		on(document, "touchstart", yieldFollow, { passive: true });
+		on(document, "pointerdown", yieldFollow);
+
+		refreshToc();
+
+		on(document, "click", (event) => {
+			const target = event.target instanceof Element ? event.target : null;
+			if (!target) return;
+
+			if (target.closest("#toc-toggle, [data-toc-expand-all]")) {
+				expandAll = !expandAll;
+				overrides.clear();
+				refreshToc();
+				return;
+			}
+
+			const branchBtn = target.closest<HTMLElement>("[data-toc-branch]");
+			if (branchBtn) {
+				const slug = branchBtn.dataset.tocBranch ?? "";
+				if (!slug) return;
+				const open = expandedSet.has(slug);
+				expandAll = false;
+				overrides.set(slug, !open);
+				refreshToc();
+				return;
+			}
+		});
+
+		const scrollToHeading = (slug: string) => {
+			const heading = document.getElementById(slug);
+			if (!heading) return;
+			const top = heading.getBoundingClientRect().top + window.scrollY - 84;
+			window.scrollTo({
+				top: Math.max(0, top),
+				behavior: prefersReducedMotion() ? "auto" : "smooth",
+			});
+		};
+
+		on(document, "click", (event) => {
+			const mouse = event as MouseEvent;
+			const link = closestFrom(
+				event,
+				"a[data-toc-slug], a[data-mobile-toc-slug], .mobile-toc a[href^='#']",
+			) as HTMLAnchorElement | null;
+			if (!link) return;
+			// Let ctrl / cmd / shift / alt / middle clicks open a new tab.
+			if (mouse.metaKey || mouse.ctrlKey || mouse.shiftKey || mouse.altKey || mouse.button !== 0) {
+				return;
+			}
+
+			const anchor = link as HTMLAnchorElement;
+			const slug =
+				anchor.dataset.tocSlug ||
+				anchor.dataset.mobileTocSlug ||
+				(anchor.getAttribute("href") ?? "").replace(/^#/, "");
+			if (!slug) return;
+			event.preventDefault();
+
+			const details = anchor.closest("details");
+			if (details) details.open = false;
+
+			updateChapterUrl(slug);
+			scrollToHeading(slug);
+		});
+
+		/* ---------- Reading resume, TOC spy & progress ---------- */
+		const articleRoot = document.querySelector<HTMLElement>("[data-article-content]");
+		const resumeBar = document.getElementById("reading-resume");
+		const resumeTitleEl = document.getElementById("reading-resume-title");
+		const resumeLinkEl = document.getElementById("reading-resume-link") as HTMLAnchorElement | null;
+		const resumeCloseBtn = document.getElementById("reading-resume-close");
+		const resumePath = resumeBar?.dataset.resumeKey ?? "";
+		const resumeWords = Number(resumeBar?.dataset.resumeWords ?? 0);
+
+		const headings = proseEl
+			? Array.from(
+					proseEl.querySelectorAll<HTMLElement>(
+						"h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]",
+					),
+				)
+			: [];
+
+		const progressBar = document.getElementById("reading-progress-bar");
+		const progressPctEl = document.getElementById("reading-progress-pct");
+		const progressRings = () =>
+			Array.from(document.querySelectorAll<SVGCircleElement>("[data-toc-progress-ring]"));
+		const progressLabels = () =>
+			Array.from(document.querySelectorAll<HTMLElement>("[data-toc-progress-pct]"));
+
+		const headingText = (el: HTMLElement) => {
+			const clone = el.cloneNode(true) as HTMLElement;
+			clone.querySelectorAll(".anchor, .chapter-copy").forEach((node) => node.remove());
+			return (clone.textContent ?? "").trim().replace(/\s*#$/, "");
+		};
+
+		type Bookmark = { heading: string; updatedAt: number };
+		const READER_PROGRESS_KEY = "reader-progress-v1";
+		const READER_PROGRESS_TTL = 90 * 86_400_000;
+
+		const readBookmarks = (): Record<string, Bookmark> => {
+			try {
+				const raw = localStorage.getItem(READER_PROGRESS_KEY);
+				if (!raw || raw.length > 65_536) return {};
+				const value = JSON.parse(raw);
+				if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+				const now = Date.now();
+				return Object.fromEntries(
+					Object.entries(value)
+						.filter(([path, item]) => {
+							const mark = item as Bookmark;
+							return (
+								path.startsWith("/") &&
+								mark &&
+								typeof mark.heading === "string" &&
+								mark.heading.length <= 1024 &&
+								Number.isFinite(mark.updatedAt) &&
+								mark.updatedAt <= now &&
+								now - mark.updatedAt < READER_PROGRESS_TTL
+							);
+						})
+						.sort((a, b) => (b[1] as Bookmark).updatedAt - (a[1] as Bookmark).updatedAt)
+						.slice(0, 30),
+				) as Record<string, Bookmark>;
+			} catch {
+				return {};
+			}
+		};
+
+		const writeBookmark = (path: string, bookmark?: Bookmark) => {
+			try {
+				const marks = readBookmarks();
+				delete marks[path];
+				const entries = Object.entries(marks);
+				if (bookmark) entries.unshift([path, bookmark]);
+				localStorage.setItem(
+					READER_PROGRESS_KEY,
+					JSON.stringify(Object.fromEntries(entries.slice(0, 30))),
+				);
+			} catch {
+				// Storage can be blocked or full; reading remains available.
+			}
+		};
+
+		const canResume = headings.length >= 2 && resumeWords >= 800;
+		const hasHashOrHighlight =
+			Boolean(location.hash) || new URLSearchParams(location.search).has("highlight");
+		const saved =
+			canResume && !hasHashOrHighlight && resumePath ? readBookmarks()[resumePath] : undefined;
+		const savedHeading = saved
+			? headings.find((heading) => heading.id === saved.heading)
+			: undefined;
+
+		if (resumePath && saved && !savedHeading) writeBookmark(resumePath);
+		if (resumeBar && savedHeading) {
+			resumeBar.hidden = false;
+			if (resumeTitleEl) {
+				resumeTitleEl.textContent = headingText(savedHeading) || savedHeading.id;
+			}
+			if (resumeLinkEl) resumeLinkEl.href = `#${savedHeading.id}`;
+		}
+
+		on(resumeLinkEl ?? document, "click", (event) => {
+			if (!resumeLinkEl) return;
+			const href = resumeLinkEl.getAttribute("href") ?? "";
+			const targetId = href.startsWith("#") ? href.slice(1) : "";
+			if (!targetId) return;
+			event.preventDefault();
+			if (resumeBar) resumeBar.hidden = true;
+			const target = document.getElementById(targetId);
+			if (!target) return;
+			target.scrollIntoView({ behavior: "smooth", block: "start" });
+			updateChapterUrl(targetId);
+		});
+
+		on(resumeCloseBtn ?? document, "click", (event) => {
+			if (!resumeCloseBtn) return;
+			event.preventDefault();
+			if (resumeBar) resumeBar.hidden = true;
+			if (resumePath) writeBookmark(resumePath);
+		});
+
+		let lastSavedId = savedHeading?.id ?? "";
+		let hasScrolled = false;
+		let clearedAtBottom = false;
+		let ticking = false;
+
+		const hideResumeForFragment = () => {
+			if (resumeBar && location.hash) resumeBar.hidden = true;
+		};
+		on(window, "hashchange", hideResumeForFragment);
+
+		const updateScrollState = () => {
+			ticking = false;
+			hideResumeForFragment();
+			const threshold = 120;
+
+			let activeId = headings[0]?.id ?? "";
+			for (const heading of headings) {
+				if (heading.getBoundingClientRect().top <= threshold) {
+					activeId = heading.id;
+				} else {
+					break;
+				}
+			}
+			// The prose may start with a hidden H1 duplicate that is not in the TOC.
+			if (activeId && !tocMeta.has(activeId)) {
+				const firstTocHeading = headings.find((heading) => tocMeta.has(heading.id));
+				if (firstTocHeading) activeId = firstTocHeading.id;
+			}
+			setActiveToc(activeId);
+
+			if (!articleRoot) return;
+
+			const rect = articleRoot.getBoundingClientRect();
+			const commentsEl = document.getElementById("article-comments");
+			const contentEnd = commentsEl ? commentsEl.getBoundingClientRect().top : rect.bottom;
+			const scrollable = contentEnd - rect.top - window.innerHeight + threshold;
+			const ratio = Math.min(
+				1,
+				Math.max(0, (threshold - rect.top) / Math.max(1, scrollable)),
+			);
+
+			if (progressBar) progressBar.style.transform = `scaleX(${ratio})`;
+			const percent = `${Math.round(ratio * 100)}%`;
+			if (progressPctEl) progressPctEl.textContent = percent;
+			for (const label of progressLabels()) label.textContent = percent;
+			for (const circle of progressRings()) {
+				circle.style.strokeDashoffset = String(100 * (1 - ratio));
+			}
+
+			if (!canResume || !resumePath) return;
+
+			if (ratio >= 0.92) {
+				if (!clearedAtBottom) {
+					clearedAtBottom = true;
+					writeBookmark(resumePath);
+					if (resumeBar) resumeBar.hidden = true;
+				}
+			} else if (ratio < 0.9) {
+				clearedAtBottom = false;
+			}
+
+			if (
+				hasScrolled &&
+				ratio < 0.92 &&
+				activeId &&
+				activeId !== lastSavedId &&
+				headings.findIndex((heading) => heading.id === activeId) > 0
+			) {
+				lastSavedId = activeId;
+				writeBookmark(resumePath, {
+					heading: activeId,
+					updatedAt: Date.now(),
+				});
+			}
+		};
+
+		const onScroll = () => {
+			hasScrolled = true;
+			if (ticking) return;
+			ticking = true;
+			frame = requestAnimationFrame(updateScrollState);
+		};
+
+		on(window, "scroll", onScroll, { passive: true });
+		on(window, "resize", onScroll, { passive: true });
+		cleanups.push(() => {
+			if (frame) cancelAnimationFrame(frame);
+		});
+
+		refreshToc();
+		updateScrollState();
+
+		teardown = () => {
+			for (const off of cleanups) off();
+			for (const id of timers) window.clearTimeout(id);
+			timers.clear();
+			cleanups.length = 0;
+		};
+	}
+
+	if (document.readyState === "loading") {
+		document.addEventListener("DOMContentLoaded", initArticleView, { once: true });
+	} else {
+		initArticleView();
+	}
+
+	document.addEventListener("astro:page-load", initArticleView);
+	document.addEventListener("astro:before-swap", () => {
+		teardown?.();
+		teardown = undefined;
+	});
+</script>
+
+<style>
+	.article-view {
+		min-height: 70vh;
+	}
+
+	/* ---------- Two-column reading shell ---------- */
+	.article-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	@media (min-width: 1120px) {
+		.article-grid {
+			grid-template-columns: minmax(0, 1fr) 272px;
+		}
+	}
+
+	.article-col {
+		min-width: 0;
+		display: flex;
+		justify-content: center;
+	}
+
+	.article-col-inner {
+		width: 100%;
+	}
+
+	/* Requirement: the reading column uses the full main column (max 1080px)
+	   instead of the old 840px box, so prose / code / math breathe. */
+	.article-main {
+		width: 100%;
+		max-width: 1080px;
+		margin-inline: auto;
+		padding-inline: clamp(20px, 3vw, 44px);
+	}
+
+	.article-layout {
+		min-width: 0;
+	}
+
+	/* ---------- Article Header Band ---------- */
+	.article-header {
+		padding-block: 28px 26px;
+		padding-inline: 0;
+	}
+
+	@media (min-width: 768px) {
+		.article-header {
+			padding-block: 38px 30px;
+		}
+	}
+
+	.article-topbar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		margin-bottom: 18px;
+	}
+
+	.topbar-back {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font-size: 12px;
+		color: var(--fg-label);
+		transition: color 0.15s ease;
+	}
+	.topbar-back:hover {
+		color: var(--foreground);
+	}
+
+	.topbar-meta {
+		font-size: 10.5px;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		color: var(--fg-faint);
+	}
+
+	.article-meta-line {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 7px;
+		font-size: 12.5px;
+		line-height: 1.6;
+		color: var(--fg-label);
+	}
+	.article-meta-line > span[aria-hidden] {
+		color: var(--fg-faint);
+	}
+	.meta-cat-link {
+		color: var(--primary);
+	}
+	.meta-cat-link:hover {
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+
+	.article-title {
+		margin: 14px 0 0;
+		font-size: clamp(1.8rem, 3.2vw, 2.6rem);
+		font-weight: 700;
+		line-height: 1.16;
+		letter-spacing: -0.03em;
+		color: var(--foreground);
+	}
+
+	.article-lead {
+		margin: 16px 0 0;
+		font-size: clamp(0.98rem, 1.2vw, 1.1rem);
+		line-height: 1.68;
+		color: var(--fg-muted);
+		max-width: 100%;
+	}
+
+	.article-tags {
+		margin-top: 16px;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+
+	.article-author-bar {
+		margin-top: 24px;
+		padding-top: 18px;
+		border-top: 1px solid var(--line-soft);
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 14px;
+	}
+
+	.author-left {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+	}
+
+	.author-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 9px;
+	}
+	.author-avatar {
+		width: 28px;
+		height: 28px;
+		border-radius: 999px;
+		object-fit: cover;
+		border: 1px solid var(--line-strong);
+	}
+	.author-name {
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--foreground);
+	}
+
+	.author-actions {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	/* ---------- Article body column ---------- */
+	.article-content-wrap {
+		padding-block: 30px 64px;
+		padding-inline: 0;
+		min-width: 0;
+	}
+
+	@media (min-width: 768px) {
+		.article-content-wrap {
+			padding-block: 36px 80px;
+		}
+	}
+
+	.article-cover-wrap {
+		margin-bottom: 28px;
+		border-radius: 10px;
+		overflow: hidden;
+		border: 1px solid var(--border);
+		background: var(--card);
+	}
+	.article-cover-img {
+		width: 100%;
+		max-height: 400px;
+		object-fit: cover;
+	}
+
+	/* Scaled reading size (controlled from the right rail) */
+	.ah-prose {
+		font-size: var(--reading-font-size, 16.5px);
+	}
+
+	/* ---------- Reading resume notice ---------- */
+	.reading-resume {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin-bottom: 22px;
+		padding: 9px 12px;
+		border: 1px solid var(--accent-line);
+		border-radius: 8px;
+		background: var(--accent-wash);
+		font-size: 12.5px;
+		line-height: 1.5;
+		color: var(--fg-body);
+	}
+	.reading-resume[hidden] {
+		display: none;
+	}
+	.reading-resume-icon {
+		color: var(--primary);
+		flex-shrink: 0;
+	}
+	.reading-resume-text {
+		margin: 0;
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.reading-resume-go {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		flex-shrink: 0;
+		font-size: 12px;
+		font-weight: 600;
+		color: var(--primary);
+		border-bottom: 1px solid transparent;
+	}
+	.reading-resume-arrow {
+		transition: transform 0.15s ease;
+	}
+	.reading-resume-go:hover .reading-resume-arrow {
+		transform: translateX(2px);
+	}
+	.reading-resume-go:hover {
+		border-bottom-color: var(--primary);
+	}
+	.reading-resume-close {
+		flex-shrink: 0;
+		width: 22px;
+		height: 22px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		border: 0;
+		background: transparent;
+		color: var(--fg-label);
+		font-size: 15px;
+		line-height: 1;
+		cursor: pointer;
+		border-radius: 5px;
+		transition: background-color 0.15s ease, color 0.15s ease;
+	}
+	.reading-resume-close:hover {
+		background: var(--hover);
+		color: var(--foreground);
+	}
+
+	/* ---------- Mobile / compact TOC ---------- */
+	.mobile-toc {
+		margin-bottom: 24px;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--card);
+		padding: 10px 14px;
+	}
+	@media (min-width: 1120px) {
+		.mobile-toc {
+			display: none;
+		}
+	}
+	.mobile-toc summary {
+		list-style: none;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		font-size: 12px;
+		color: var(--fg-body);
+		cursor: pointer;
+		user-select: none;
+	}
+	.mobile-toc summary::-webkit-details-marker {
+		display: none;
+	}
+	.mobile-toc-label {
+		letter-spacing: 0.04em;
+	}
+	.mobile-toc-count {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 18px;
+		height: 16px;
+		padding: 0 5px;
+		border-radius: 4px;
+		border: 1px solid var(--border);
+		font-size: 10px;
+		line-height: 1;
+		color: var(--fg-label);
+	}
+	.mobile-toc-chev {
+		margin-left: auto;
+		color: var(--fg-faint);
+		transition: transform 0.15s ease;
+	}
+	.mobile-toc[open] .mobile-toc-chev {
+		transform: rotate(180deg);
+	}
+	.mobile-toc ul {
+		list-style: none;
+		margin: 10px 0 4px;
+		padding: 8px 0 0;
+		border-top: 1px solid var(--border);
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		font-size: 13px;
+	}
+	.mobile-toc li.is-d3 {
+		padding-left: 14px;
+	}
+	.mobile-toc li.is-d4 {
+		padding-left: 28px;
+		font-size: 12.5px;
+	}
+	.mobile-toc a {
+		display: flex;
+		align-items: baseline;
+		color: var(--fg-muted);
+	}
+	.mobile-toc-badge {
+		flex: 0 0 auto;
+		min-width: 1.7em;
+		margin-right: 4px;
+		font-size: 0.9em;
+		color: var(--primary);
+		opacity: 0.8;
+	}
+	.mobile-toc a:hover {
+		color: var(--primary);
+	}
+
+	/* ---------- Series Box ---------- */
+	.series-box {
+		margin-top: 44px;
+		padding: 22px 24px;
+		border-radius: 10px;
+		border: 1px solid var(--border);
+		background: var(--card);
+	}
+	.series-box-head {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin-bottom: 14px;
+	}
+	.series-box-title {
+		margin: 0;
+		font-size: 1.05rem;
+		font-weight: 700;
+		color: var(--foreground);
+	}
+	.series-box-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: 1fr;
+		gap: 8px;
+	}
+	@media (min-width: 640px) {
+		.series-box-list {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 8px 20px;
+		}
+	}
+	.series-box-list li {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		font-size: 13.5px;
+	}
+	.series-idx {
+		font-size: 11px;
+		color: var(--fg-faint);
+		flex-shrink: 0;
+	}
+	.series-current-title {
+		color: var(--foreground);
+		font-weight: 600;
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px;
+	}
+	.series-item-link {
+		color: var(--fg-muted);
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		transition: color 0.14s ease;
+	}
+	.series-item-link:hover {
+		color: var(--primary);
+	}
+
+	/* ---------- Article Footer Action Bar ---------- */
+	.share-component {
+		margin-top: 32px;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 10px;
+	}
+
+	/* ---------- License & Share Bar ---------- */
+	.license-box {
+		position: relative;
+		isolation: isolate;
+		overflow: hidden;
+		margin-top: 32px;
+		padding: 18px 20px;
+		border-radius: 9px;
+		border: 1px solid var(--border);
+		background: rgba(255, 255, 255, 0.018);
+	}
+	.license-eyebrow,
+	.license-head,
+	.license-url,
+	.license-meta {
+		position: relative;
+		z-index: 1;
+	}
+
+	/* Single large watermark matching the article's protocol (mirrors original License.astro). */
+	.license-watermark {
+		position: absolute;
+		right: 20px;
+		top: 50%;
+		transform: translateY(-50%);
+		z-index: 0;
+		color: var(--foreground);
+		opacity: 0.065;
+		pointer-events: none;
+		user-select: none;
+	}
+	.license-mark {
+		display: block;
+		width: clamp(112px, 12vw, 156px);
+		height: clamp(112px, 12vw, 156px);
+	}
+	.license-mark svg {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+
+	.license-url {
+		display: block;
+		margin: 0 0 10px;
+		font-size: 11.5px;
+		line-height: 1.5;
+		color: var(--primary);
+		text-decoration: underline;
+		text-decoration-thickness: 1px;
+		text-underline-offset: 3px;
+		overflow-wrap: anywhere;
+	}
+	.license-url:hover {
+		color: var(--primary-hover);
+	}
+	.license-eyebrow {
+		margin: 0 0 8px;
+	}
+	.license-head {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 14px;
+		margin-bottom: 10px;
+	}
+	.license-title {
+		font-size: 14px;
+		font-weight: 600;
+		line-height: 1.45;
+		color: var(--foreground);
+	}
+	.license-copy {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		flex-shrink: 0;
+		padding: 6px 10px;
+		border-radius: 6px;
+		border: 1px solid var(--border);
+		background: transparent;
+		font-family: var(--font-mono);
+		font-size: 11px;
+		line-height: 1;
+		color: var(--fg-muted);
+		cursor: pointer;
+		transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+	}
+	.license-copy:hover {
+		border-color: var(--accent-line);
+		background: var(--accent-wash);
+		color: var(--primary);
+	}
+	.license-meta {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px 18px;
+		font-size: 12px;
+		color: var(--fg-label);
+	}
+	.license-meta a {
+		color: var(--primary);
+	}
+
+	/* ---------- Pager ---------- */
+	.post-pager {
+		margin-top: 24px;
+		display: grid;
+		grid-template-columns: 1fr;
+		gap: 12px;
+	}
+	@media (min-width: 640px) {
+		.post-pager {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+	.pager-card {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding: 16px 18px;
+		border-radius: 9px;
+		border: 1px solid var(--border);
+		background: var(--card);
+		transition: border-color 0.15s ease, background-color 0.15s ease;
+	}
+	.pager-card:hover {
+		border-color: var(--line-strong);
+		background: #141311;
+	}
+	.pager-card.is-right {
+		text-align: right;
+	}
+	.pager-dir {
+		font-size: 10.5px;
+		letter-spacing: 0.08em;
+		color: var(--fg-label);
+	}
+	.pager-title {
+		font-size: 14px;
+		font-weight: 600;
+		color: var(--foreground);
+		line-height: 1.38;
+	}
+	.pager-card:hover .pager-title {
+		color: var(--primary);
+	}
+
+	/* ---------- Right sticky rail (目录 + reading controls) ---------- */
+	.right-rail {
+		display: none;
+		min-width: 0;
+	}
+	@media (min-width: 1120px) {
+		.right-rail {
+			display: block;
+			border-left: 1px solid var(--border);
+		}
+	}
+
+	.right-rail-sticky {
+		position: sticky;
+		top: var(--nav-height);
+		max-height: calc(100vh - var(--nav-height));
+		overflow-y: auto;
+		padding: 24px 18px 32px 22px;
+		display: flex;
+		flex-direction: column;
+		gap: 22px;
+	}
+
+	.reading-progress-track {
+		height: 2px;
+		border-radius: 2px;
+		background: var(--border);
+		overflow: hidden;
+	}
+	.reading-progress-bar {
+		display: block;
+		width: 100%;
+		height: 100%;
+		background: var(--primary);
+		transform: scaleX(0);
+		transform-origin: left center;
+		transition: transform 0.12s linear;
+	}
+	.reading-progress-text {
+		margin: 8px 0 0;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		font-size: 10.5px;
+		letter-spacing: 0.06em;
+		color: var(--fg-faint);
+	}
+
+	.reading-tools {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+		padding-bottom: 18px;
+		border-bottom: 1px solid var(--border);
+	}
+
+	.rail-heading {
+		margin: 0 0 10px;
+		font-size: 11px;
+		font-weight: 500;
+		letter-spacing: 0.08em;
+		color: var(--fg-label);
+	}
+
+	.toc-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		margin-bottom: 10px;
+	}
+	.toc-head .rail-heading {
+		margin: 0;
+	}
+	.toc-head-actions {
+		display: flex;
+		align-items: center;
+		gap: 5px;
+		margin-left: auto;
+	}
+
+	/* SVG reading-progress ring next to the TOC heading */
+	.toc-head-ring {
+		width: 15px;
+		height: 15px;
+		flex-shrink: 0;
+		transform: rotate(-90deg);
+	}
+	.toc-head-ring-track {
+		stroke: var(--border);
+		stroke-width: 8;
+	}
+	.toc-head-ring-value {
+		stroke: var(--primary);
+		stroke-width: 8;
+		stroke-linecap: round;
+		stroke-dasharray: 100;
+		stroke-dashoffset: 100;
+		transition: stroke-dashoffset 0.12s linear;
+	}
+
+	.toc-icon-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 22px;
+		height: 22px;
+		padding: 0;
+		border: 1px solid var(--border);
+		border-radius: 5px;
+		background: transparent;
+		color: var(--fg-label);
+		line-height: 1;
+		cursor: pointer;
+		transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+	}
+	.toc-icon-btn:hover {
+		border-color: var(--line-strong);
+		background: var(--hover);
+		color: var(--foreground);
+	}
+
+	.toc-toggle {
+		padding: 3px 7px;
+		border: 1px solid var(--border);
+		border-radius: 5px;
+		background: transparent;
+		color: var(--fg-label);
+		font-size: 10.5px;
+		line-height: 1.4;
+		cursor: pointer;
+		transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+	}
+	.toc-toggle:hover,
+	.toc-toggle[aria-pressed="true"] {
+		border-color: var(--line-strong);
+		background: var(--hover);
+		color: var(--foreground);
+	}
+
+	.toc-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+		max-height: 46vh;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		scrollbar-width: thin;
+		border-left: 1px solid var(--border);
+	}
+
+	.toc-item {
+		min-width: 0;
+	}
+	.toc-row {
+		display: flex;
+		align-items: flex-start;
+		min-width: 0;
+		border-radius: 6px;
+	}
+	.toc-row:hover {
+		background: var(--hover);
+	}
+	.toc-item.is-d3 .toc-row {
+		padding-left: 0.6em;
+	}
+	.toc-item.is-d4 .toc-row {
+		padding-left: 1.2em;
+	}
+	.toc-item.is-d5 .toc-row {
+		padding-left: 1.8em;
+	}
+	.toc-item.is-d6 .toc-row {
+		padding-left: 2.4em;
+	}
+
+	/* Per-branch fold arrow (does not navigate) */
+	.toc-branch-toggle,
+	.toc-branch-space {
+		flex: 0 0 16px;
+		width: 16px;
+		height: 16px;
+		margin-top: 0.3em;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0;
+		border: 0;
+		border-radius: 4px;
+		background: transparent;
+		color: var(--fg-label);
+		cursor: pointer;
+	}
+	.toc-branch-toggle:hover {
+		background: var(--hover);
+		color: var(--primary);
+	}
+	.toc-branch-toggle svg {
+		width: 11px;
+		height: 11px;
+		transition: transform 0.15s ease;
+	}
+	.toc-branch-toggle.is-expanded svg,
+	.toc-branch-toggle[aria-expanded="true"] svg {
+		transform: rotate(90deg);
+	}
+
+	.toc-item a {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.35em;
+		flex: 1;
+		min-width: 0;
+		padding: 0.3em 0.4em 0.32em 0.35em;
+		margin-left: -1px;
+		border-left: 2px solid transparent;
+		border-radius: 0 4px 4px 0;
+		font-size: 0.82em;
+		line-height: 1.45;
+		color: var(--fg-muted);
+		transition: color 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+	}
+	.toc-item.is-d3 a {
+		font-size: 0.78em;
+	}
+	.toc-item.is-d4 a,
+	.toc-item.is-d5 a {
+		font-size: 0.75em;
+		color: var(--fg-subtle);
+	}
+	.toc-item.is-d6 a {
+		font-size: 0.72em;
+		color: var(--fg-faint);
+	}
+	.toc-marker {
+		flex: 0 0 auto;
+		min-width: 1.3em;
+		font-variant-numeric: tabular-nums;
+		font-size: 0.92em;
+		line-height: inherit;
+		color: var(--fg-faint);
+	}
+	.toc-marker.is-numbered {
+		color: var(--primary);
+		opacity: 0.8;
+	}
+	.toc-text {
+		flex: 1 1 auto;
+		min-width: 0;
+		overflow-wrap: anywhere;
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		overflow: hidden;
+	}
+	.toc-item.is-branch-hidden {
+		display: none;
+	}
+	.toc-item a:hover {
+		color: var(--foreground);
+	}
+	/* Current heading: full-row accent wash + left purple indicator */
+	.toc-item a.is-active {
+		color: var(--foreground);
+		font-weight: 550;
+		background: var(--accent-wash);
+		border-left-color: var(--primary);
+	}
+	.toc-item a.is-active .toc-marker {
+		color: var(--primary);
+		opacity: 1;
+	}
+
+	.toc-empty {
+		margin: 0;
+		padding: 2px 0 2px 12px;
+		border-left: 1px solid var(--border);
+		font-size: 0.75rem;
+		line-height: 1.6;
+		color: var(--fg-faint);
+	}
+
+	/* ---------- Floating TOC (float mode + narrow screens) ---------- */
+	.toc-float {
+		position: fixed;
+		right: 16px;
+		bottom: 84px;
+		z-index: 60;
+		display: none;
+	}
+	.article-view[data-toc-layout="float"] .toc-float {
+		display: block;
+	}
+	@media (max-width: 1119.98px) {
+		.article-view .toc-float {
+			display: block;
+		}
+	}
+
+	.toc-float-btn {
+		position: relative;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 48px;
+		height: 48px;
+		padding: 0;
+		border-radius: 50%;
+		border: 1px solid var(--line-strong);
+		background: rgba(16, 15, 14, 0.94);
+		color: var(--primary);
+		cursor: pointer;
+		box-shadow: 0 14px 34px rgba(0, 0, 0, 0.6);
+		backdrop-filter: blur(10px);
+		-webkit-backdrop-filter: blur(10px);
+		transition: border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+	}
+	.toc-float-btn:hover {
+		border-color: var(--accent-line);
+		color: var(--primary-hover);
+	}
+	.toc-float-btn.is-active {
+		border-color: var(--accent-line);
+		background: var(--accent-panel);
+	}
+	.toc-progress-ring {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		transform: rotate(-90deg);
+		pointer-events: none;
+	}
+	.toc-progress-ring circle {
+		stroke: var(--primary);
+		stroke-width: 4;
+		fill: none;
+		stroke-dasharray: 100;
+		stroke-dashoffset: 100;
+		stroke-linecap: round;
+		transition: stroke-dashoffset 0.12s linear;
+	}
+	.toc-float-icon {
+		position: relative;
+		z-index: 1;
+	}
+
+	.toc-float-panel {
+		position: absolute;
+		right: 0;
+		bottom: 58px;
+		display: flex;
+		flex-direction: column;
+		width: min(320px, calc(100vw - 32px));
+		max-height: min(64vh, 520px);
+		padding: 10px 12px 12px;
+		border: 1px solid var(--line-strong);
+		border-radius: 12px;
+		background: var(--band);
+		color: var(--fg-body);
+		box-shadow: 0 22px 54px rgba(0, 0, 0, 0.66);
+	}
+	.toc-float-panel[hidden] {
+		display: none;
+	}
+	.toc-float-head {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		padding-bottom: 8px;
+		border-bottom: 1px solid var(--border);
+	}
+	.toc-float-title {
+		margin-right: auto;
+		font-size: 12px;
+		letter-spacing: 0.06em;
+		color: var(--fg-body);
+	}
+	.toc-float-tools {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 8px 0;
+	}
+	.toc-float-pct {
+		font-size: 10.5px;
+		letter-spacing: 0.06em;
+		color: var(--fg-label);
+	}
+	.toc-float-body {
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+	.toc-float-body .toc-list {
+		max-height: min(52vh, 400px);
+		border-left: 0;
+		font-size: 13px;
+	}
+	.toc-float-mode-panel {
+		display: none;
+	}
+	@media (min-width: 1120px) {
+		.toc-float-mode-panel {
+			display: inline-flex;
+		}
+	}
+	/* In float mode the rail TOC collapses; the ball takes over. */
+	.article-view[data-toc-layout="float"] .toc-block {
+		display: none;
+	}
+
+	.toc-float-hint {
+		display: none;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 6px;
+	}
+	.article-view[data-toc-layout="float"] .toc-float-hint {
+		display: flex;
+	}
+	.toc-float-hint-text {
+		margin: 0;
+		font-size: 0.7rem;
+		line-height: 1.6;
+		color: var(--fg-faint);
+	}
+	.toc-hint-btn {
+		padding: 4px 8px;
+		border: 1px solid var(--border);
+		border-radius: 5px;
+		background: transparent;
+		font-size: 0.68rem;
+		line-height: 1.4;
+		color: var(--fg-label);
+		cursor: pointer;
+		transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+	}
+	.toc-hint-btn:hover {
+		border-color: var(--accent-line);
+		background: var(--accent-wash);
+		color: var(--primary);
+	}
+
+	.rail-controls {
+		padding-top: 18px;
+		border-top: 1px solid var(--border);
+	}
+
+	.font-size-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		flex-wrap: wrap;
+	}
+	.control-label {
+		font-size: 12px;
+		color: var(--fg-subtle);
+	}
+	.font-size-controls {
+		display: flex;
+		align-items: center;
+		gap: 5px;
+		flex: 1;
+		min-width: 0;
+	}
+	.font-size-range {
+		flex: 1;
+		width: 100%;
+		min-width: 52px;
+		accent-color: var(--primary);
+		cursor: pointer;
+	}
+	.font-size-btns {
+		display: flex;
+		align-items: center;
+		gap: 5px;
+	}
+	.font-size-btn {
+		min-width: 30px;
+		height: 25px;
+		padding: 0 6px;
+		border-radius: 6px;
+		border: 1px solid var(--border);
+		background: transparent;
+		color: var(--fg-muted);
+		font-family: var(--font-mono);
+		font-size: 11.5px;
+		line-height: 1;
+		cursor: pointer;
+		transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+	}
+	.font-size-btn:hover {
+		border-color: var(--line-strong);
+		background: var(--hover);
+		color: var(--foreground);
+	}
+	.font-size-reset {
+		min-width: 36px;
+		color: var(--fg-label);
+	}
+
+	.rail-action-list {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 6px;
+	}
+	.rail-action {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 7px 9px;
+		border-radius: 7px;
+		border: 1px solid var(--border);
+		background: transparent;
+		font-size: 11.5px;
+		line-height: 1.2;
+		color: var(--fg-muted);
+		cursor: pointer;
+		white-space: nowrap;
+		transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+	}
+	.rail-action svg {
+		flex-shrink: 0;
+		opacity: 0.8;
+	}
+	.rail-action:hover,
+	.rail-action.is-copied {
+		border-color: var(--line-strong);
+		background: var(--hover);
+		color: var(--foreground);
+	}
+
+	/* ---------- Generated section permalinks ---------- */
+	:global(.chapter-copy) {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		vertical-align: middle;
+		margin-inline-start: 0.35rem;
+		padding: 0.3rem;
+		border: 0;
+		border-radius: 0.35rem;
+		background: transparent;
+		color: var(--fg-faint);
+		line-height: 1;
+		cursor: pointer;
+		opacity: 0;
+		transition:
+			opacity 0.15s ease,
+			color 0.15s ease,
+			background-color 0.15s ease;
+	}
+
+	:global(.chapter-copy svg) {
+		display: block;
+		pointer-events: none;
+	}
+
+	:global(:is(h1, h2, h3, h4, h5, h6):is(:hover, :focus-within) .chapter-copy),
+	:global(.chapter-copy:focus-visible),
+	:global(.chapter-copy[data-state]) {
+		opacity: 1;
+	}
+
+	:global(.chapter-copy:hover) {
+		color: var(--primary);
+		background: var(--hover);
+	}
+
+	:global(.chapter-copy[data-state])::after {
+		content: "已复制";
+		position: absolute;
+		inset-inline-start: 100%;
+		top: 50%;
+		transform: translateY(-50%);
+		margin-inline-start: 6px;
+		padding: 3px 7px;
+		border: 1px solid var(--border);
+		border-radius: 5px;
+		background: var(--card);
+		color: var(--fg-muted);
+		font-size: 11px;
+		line-height: 1.4;
+		white-space: nowrap;
+		pointer-events: none;
+	}
+
+	:global(.chapter-copy[data-state="failed"])::after {
+		content: "复制失败";
+	}
+
+	@media (hover: none) {
+		:global(.chapter-copy) {
+			opacity: 1;
+		}
+	}
+
+	/* ---------- Image recovery ---------- */
+	:global(.image-recovery-frame) {
+		display: block;
+		position: relative;
+		max-width: 100%;
+		min-height: 7rem;
+		overflow: hidden;
+		margin-inline: auto;
+		border-radius: 0.75rem;
+	}
+
+	:global(.image-load-failed) {
+		opacity: 0 !important;
+		pointer-events: none;
+	}
+
+	:global(.image-recovery-panel) {
+		position: absolute;
+		inset: 0;
+		z-index: 30;
+		display: flex;
+		flex-wrap: wrap;
+		align-content: center;
+		align-items: center;
+		justify-content: center;
+		gap: 0.5rem 1rem;
+		padding: 0.75rem;
+		border: 1px dashed var(--line-strong);
+		border-radius: inherit;
+		background: var(--card);
+		color: var(--primary);
+		font-size: 13px;
+		line-height: 1.5;
+	}
+
+	:global(.image-recovery-panel [role="status"]) {
+		width: 100%;
+		text-align: center;
+	}
+
+	:global(.image-recovery-panel button) {
+		padding: 0.3rem 0.7rem;
+		border: 1px solid var(--border);
+		border-radius: 0.4rem;
+		background: transparent;
+		color: var(--fg-body);
+		font-size: 12px;
+		line-height: 1.4;
+		cursor: pointer;
+	}
+
+	:global(.image-recovery-panel button:disabled) {
+		opacity: 0.6;
+		cursor: wait;
+	}
+
+	:global(.image-recovery-panel a) {
+		color: var(--primary);
+		font-size: 12px;
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+
+	:global(.image-recovery-panel :is(a, button):focus-visible) {
+		outline: 2px solid var(--primary);
+		outline-offset: 3px;
+	}
+
+	/* ---------- Print preparation notice ---------- */
+	:global(.article-print-notice) {
+		position: fixed;
+		z-index: 70;
+		bottom: 1.5rem;
+		left: 50%;
+		transform: translateX(-50%);
+		width: max-content;
+		max-width: calc(100vw - 2rem);
+		margin: 0;
+		padding: 0.75rem 1rem;
+		border: 1px solid var(--line-strong);
+		border-radius: 0.75rem;
+		background: var(--card);
+		color: var(--fg-body);
+		font-size: 13px;
+		line-height: 1.5;
+		box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+	}
+
+	@media print {
+		:global(.article-print-notice),
+		:global(.chapter-copy),
+		:global(.image-recovery-panel) {
+			display: none !important;
+		}
+
+		.toc-float,
+		.license-watermark {
+			display: none !important;
+		}
+
+		:global(.image-recovery-frame) {
+			aspect-ratio: auto !important;
+			min-height: 0;
+			overflow: visible;
+		}
+	}
+</style>

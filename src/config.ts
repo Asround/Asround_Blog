@@ -1,722 +1,142 @@
-import type {
-	AnnouncementConfig,
-	CommentConfig,
-	ExpressiveCodeConfig,
-	FooterConfig,
-	FullscreenWallpaperConfig,
-	LicenseConfig,
-	MusicPlayerConfig,
-	NavBarConfig,
-	PermalinkConfig,
-	ProfileConfig,
-	SakuraConfig,
-	ShareConfig,
-	SidebarLayoutConfig,
-	SiteConfig,
-} from "./types/config";
-import { LinkPreset } from "./types/config";
+// 站点配置 — 完全对应原博客 Asround_blog 的真实配置与文案，无新增虚构内容。
 
-// 移除i18n导入以避免循环依赖
+export const PAGE_SIZE = 8;
 
-// 定义站点语言
-const SITE_LANG = "zh_CN"; // 语言代码，例如：'en', 'zh_CN', 'ja' 等。
-const SITE_TIMEZONE = 8; //设置你的网站时区 from -12 to 12 default in UTC+8
-
-// 本次前端优化的集中配置：可独立关闭功能，无需修改文章或目录结构。
-export const frontendConfig = {
-	search: {
-		deduplicate: true, // 旧索引的前端去重保护
-		excludeLegacyFromIndex: true, // 正式索引仅收录文章的主要入口
-		matchCaseOption: true, // 顶栏和归档均提供“匹配大小写”选项，默认不勾选
-		highlightMatches: true, // 高亮标题、摘要及命中的标签
-	},
-	reading: {
-		enable: true,
-		defaultFontSize: 16,
-		minFontSize: 14,
-		maxFontSize: 22,
-		step: 1,
-		sidebar: true, // 桌面常驻阅读控制栏
-		sidebarWidth: 40, // 窄图标工具条（px）
-		tocWidth: 260, // 常驻目录宽度（px）
-		tocGap: 12, // 正文、目录和右侧工具条之间的间隔（px）
-		defaultTocOpen: true, // 文章目录默认展开，可通过右侧按钮收起
-		tocProgressRing: true, // 目录开关显示阅读进度圆环
-		autoOutsideToc: true, // 外侧空间足够时，目录自动常驻在正文之外
-		defaultTocMode: "panel" as "panel" | "float",
-		collapseLeftSidebar: true, // 仅文章页默认收起左侧栏
-		balanceArticleWithSidebar: true, // 左栏优先利用框架外空白，正文仅在左侧预留实际占位
-		leftSidebarEdge: 38, // 左栏距屏幕左边缘的最小距离（px），给收起箭头留出空间
-		resume: true, // 长文提示上次阅读章节，仅点击后恢复；本地保存 90 天，最多 30 篇
-		series: true, // 在文章末尾显示 data/reading-series.ts 中明确编排的专题阅读
-	},
-	themeTransitionEffect: "circle" as "circle" | "fade", // 圆形展开/收起；fade 恢复颜色渐变
-	themeTransitionMs: 300, // 动效时长；0 为即时切换
-	themeCaptureTimeoutMs: 250, // 快照准备超时则立即切换，避免加载阶段长时间等待
-	archiveFilters: true,
-	categoryLabels: {
-		"Learning Resource Sharing": "学习资料",
-		"Random Notes": "随笔",
-		Tutorial: "教程",
-	} as Record<string, string>,
-	resourceEntry: {
-		enable: true,
-		category: "Learning Resource Sharing",
-		label: "课程资料",
-	},
-	chronologicalFeeds: true,
-};
-
-export const siteConfig: SiteConfig = {
+export const site = {
 	title: "Asround",
 	subtitle: "桂香尘处减，练影月前空。",
-	siteURL: "https://asround-blog.pages.dev/", // 请替换为你的站点URL，以斜杠结尾
-	siteStartDate: "2026-02-08", // 站点开始运行日期，用于站点统计组件计算运行天数
+	description: "桂香尘处减，练影月前空。",
+	url: "https://asround-blog.pages.dev/",
+	lang: "zh-CN",
+	startDate: "2026-02-08",
+	author: "Asround",
+	logoDark: "/assets/home/default-logo-dark.svg",
+};
 
-	timeZone: SITE_TIMEZONE,
-
-	lang: SITE_LANG,
-
-	themeColor: {
-		hue: 305, // 主题色的默认色相，范围从 0 到 360。例如：红色：0，青色：200，蓝绿色：250，粉色：345
-		fixed: false, // 对访问者隐藏主题色选择器
-	},
-
-	// 特色页面开关配置（关闭未使用的页面有助于提升 SEO，关闭后请记得在 navbarConfig 中移除对应链接）
-	featurePages: {
-		anime: false, // 番剧页面开关
-		diary: true, // 日记页面开关
-		friends: true, // 友链页面开关
-		projects: false, // 项目页面开关
-		skills: false, // 技能页面开关
-		timeline: false, // 时间线页面开关
-		albums: true, // 相册页面开关
-		devices: true, // 设备页面开关
-	},
-
-	// 顶栏标题配置
-	navbarTitle: {
-		// 显示模式："text-icon" 显示图标+文本，"logo" 仅显示Logo
-		mode: "logo",
-		// 顶栏标题文本
-		text: "Asround",
-		// 顶栏标题图标路径，默认使用 public/assets/home/home.png
-		icon: "assets/home/home.svg",
-		// 网站 Logo 的明暗版本；切换主题时仅切换图片显示。
-		logo: "assets/home/default-logo.svg",
-		logoDark: "assets/home/default-logo-dark.svg",
-	},
-
-	// 页面自动缩放配置
-	pageScaling: {
-		enable: true, // 是否开启自动缩放
-		targetWidth: 2000, // 目标宽度，低于此宽度时开始缩放
-	},
-
-	bangumi: {
-		userId: "your-bangumi-id", // 在此处设置你的Bangumi用户ID，可以设置为 "sai" 测试
-		fetchOnDev: false, // 是否在开发环境下获取 Bangumi 数据（默认 false），获取前先执行 pnpm build 构建 json 文件
-	},
-
-	bilibili: {
-		vmid: "your-bilibili-vmid", // 在此处设置你的Bilibili用户ID (vmid)，例如 "1129280784"
-		fetchOnDev: false, // 是否在开发环境下获取 Bilibili 数据（默认 false）
-		SESSDATA: "", // Bilibili SESSDATA（可选，用于获取观看进度，从浏览器cookie中获取）
-		coverMirror: "", // 封面图片镜像源（可选，如果需要使用镜像源，例如 "https://images.weserv.nl/?url="）
-		useWebp: true, // 是否使用WebP格式（默认 true）
-	},
-
-	anime: {
-		mode: "local", // 番剧页面模式："bangumi" 使用Bangumi API，"local" 使用本地配置，"bilibili" 使用Bilibili API
-	},
-
-	// 文章列表布局配置
-	postListLayout: {
-		// 默认布局模式："list" 列表模式（单列布局），"grid" 网格模式（双列布局）
-		// 注意：如果侧边栏配置启用了"both"双侧边栏，则无法使用文章列表"grid"网格（双列）布局
-		defaultMode: "list",
-		// 是否允许用户切换布局
-		allowSwitch: true,
-	},
-
-	// 标签样式配置
-	tagStyle: {
-		// 是否使用新样式（悬停高亮样式）还是旧样式（外框常亮样式）
-		useNewStyle: false,
-	},
-
-	// 壁纸模式配置
-	wallpaperMode: {
-		// 默认壁纸模式：banner=顶部横幅，fullscreen=全屏壁纸，none=无壁纸
-		defaultMode: "banner",
-		// 整体布局方案切换按钮显示设置（默认："desktop"）
-		// "off" = 不显示
-		// "mobile" = 仅在移动端显示
-		// "desktop" = 仅在桌面端显示
-		// "both" = 在所有设备上显示
-		showModeSwitchOnMobile: "desktop",
-	},
-
-	banner: {
-		// 支持单张图片或图片数组，当数组长度 > 1 时自动启用轮播
-		src: {
-			desktop: [
-				"/assets/desktop-banner/1.webp",
-				"/assets/desktop-banner/2.webp",
-				"/assets/desktop-banner/3.webp",
-				// "/assets/desktop-banner/4.webp",
-				// "/assets/desktop-banner/5.webp",
-				// "/assets/desktop-banner/6.webp",
-			], // 桌面横幅图片
-			mobile: [
-				"/assets/mobile-banner/1.webp",
-				"/assets/mobile-banner/2.webp",
-				"/assets/mobile-banner/3.webp",
-				// "/assets/mobile-banner/4.webp",
-				// "/assets/mobile-banner/5.webp",
-				// "/assets/mobile-banner/6.webp",
-			], // 移动横幅图片
-		}, // 使用本地横幅图片
-
-		position: "center", // 等同于 object-position，仅支持 'top', 'center', 'bottom'。默认为 'center'
-
-		carousel: {
-			enable: true, // 为 true 时：为多张图片启用轮播。为 false 时：从数组中随机显示一张图片
-			interval: 3, // 轮播间隔时间（秒）
-		},
-
-		waves: {
-			enable: true, // 是否启用水波纹效果（注意：此功能性能开销较大）
-			performanceMode: false, // 性能模式：减少动画复杂度(性能提升40%)
-			mobileDisable: false, // 移动端禁用
-		},
-
-		// PicFlow API支持(智能图片API)
-		imageApi: {
-			enable: false, // 启用图片API
-			url: "http://domain.com/api_v2.php?format=text&count=4", // API地址，返回每行一个图片链接的文本
-		},
-		// 这里需要使用PicFlow API的Text返回类型,所以我们需要format=text参数
-		// 项目地址:https://github.com/matsuzaka-yuki/PicFlow-API
-		// 请自行搭建API
-
-		homeText: {
-			enable: true, // 在主页显示自定义文本
-			title: "Asround", // 主页横幅主标题
-
-			subtitle: [
-				"杯子碰到一起，不是梦破碎的声音",
-				"但愿我生产愿望的能力，胜于我实现愿望的能力",
-				"大海没有时间，与沙子交谈，它永远忙于谱写浪涛",
-				"花儿是眼里的一个季节，芬芳是心中的一个季节",
-				"太阳即使在忧愁的时候，也要披上光明的衣裳",
-			],
-			typewriter: {
-				enable: true, // 启用副标题打字机效果
-
-				speed: 70, // 打字速度（毫秒）
-				deleteSpeed: 40, // 删除速度（毫秒）
-				pauseTime: 2000, // 完全显示后的暂停时间（毫秒）
-			},
-		},
-
-		credit: {
-			enable: false, // 显示横幅图片来源文本
-
-			text: "Describe", // 要显示的来源文本
-			url: "", // （可选）原始艺术品或艺术家页面的 URL 链接
-		},
-
-		navbar: {
-			transparentMode: "semifull", // 导航栏透明模式："semi" 半透明加圆角，"full" 完全透明，"semifull" 动态透明
-		},
-	},
-	toc: {
-		enable: true, // 启用目录功能
-		mode: "float", // 目录显示模式："float" 悬浮按钮模式，"sidebar" 侧边栏模式
-		depth: 6, // 目录收录的最大标题层级
-		defaultExpandedDepth: 3, // 悬浮与移动目录默认展开到 H3，更深层级按需展开
-		useJapaneseBadge: false, // 使用日语假名标记（あいうえお...）代替数字，开启后会将 1、2、3... 改为 あ、い、う...
-	},
-	showCoverInContent: true, // 在文章内容页显示文章封面
-	generateOgImages: false, // 启用生成OpenGraph图片功能,注意开启后要渲染很长时间，不建议本地调试的时候开启
-	favicon: [
-		// 留空以使用默认 favicon
-		{
-			src: "/favicon/favicon-dark.svg", // 图标文件路径
-			theme: "dark", // 可选，指定主题 'light' | 'dark'
-			sizes: "32x32", // 可选，图标大小
-		},
-		{
-			src: "/favicon/favicon-light.svg", // 图标文件路径
-			theme: "light", // 可选，指定主题 'light' | 'dark'
-			sizes: "32x32", // 可选，图标大小
-		},
+export const banner = {
+	title: "Asround",
+	subtitles: [
+		"杯子碰到一起，不是梦破碎的声音",
+		"但愿我生产愿望的能力，胜于我实现愿望的能力",
+		"大海没有时间，与沙子交谈，它永远忙于谱写浪涛",
+		"花儿是眼里的一个季节，芬芳是心中的一个季节",
+		"太阳即使在忧愁的时候，也要披上光明的衣裳",
 	],
-
-	// 字体配置
-	font: {
-		// 注意：自定义字体需要在 src/styles/main.css 中引入字体文件
-		// 开发预览使用完整 WOFF2；构建时仅对静态字体做子集化，可变字体保留全部字形和变化轴。
-		asciiFont: {
-			// 英文字体 - 优先级最高
-			// 英文字体通过 CSS 限定 ASCII 范围；可变字体保留完整文件，避免丢失字重变化。
-			fontFamily: "TikTokSans-VariableFont_opsz,slnt,wdth,wght",
-			fontWeight: "400",
-			localFonts: ["TikTokSans-VariableFont_opsz,slnt,wdth,wght.ttf"],
-			enableCompress: true, // 启用字体子集优化，减少字体文件大小
-		},
-		cjkFont: {
-			// 中日韩字体 - 作为回退字体
-			fontFamily: "方正黑体-简体",
-			fontWeight: "500",
-			localFonts: ["方正黑体-简体.TTF"],
-			enableCompress: true, // 启用字体子集优化，减少字体文件大小
-		},
-	},
-	showLastModified: true, // 控制“上次编辑”卡片显示的开关
-};
-export const fullscreenWallpaperConfig: FullscreenWallpaperConfig = {
-	src: {
-		desktop: [
-			"/assets/desktop-banner/1.webp",
-			"/assets/desktop-banner/2.webp",
-			"/assets/desktop-banner/3.webp",
-			// "/assets/desktop-banner/4.webp",
-			// "/assets/desktop-banner/5.webp",
-			// "/assets/desktop-banner/6.webp",
-		], // 桌面横幅图片
-		mobile: [
-			"/assets/mobile-banner/1.webp",
-			"/assets/mobile-banner/2.webp",
-			"/assets/mobile-banner/3.webp",
-			// "/assets/mobile-banner/4.webp",
-			// "/assets/mobile-banner/5.webp",
-			// "/assets/mobile-banner/6.webp",
-		], // 移动横幅图片
-	}, // 使用本地横幅图片
-	position: "center", // 壁纸位置，等同于 object-position
-	carousel: {
-		enable: true, // 启用轮播
-		interval: 5, // 轮播间隔时间（秒）
-	},
-	zIndex: -1, // 层级，确保壁纸在背景层
-	opacity: 0.1, // 壁纸透明度, 0.01几乎不可见, 0和1效果相同, 清晰度高
-	blur: 0, // 背景模糊程度 (0为不模糊, 数值越大模糊程度越高, 10已较模糊)
-};
-
-export const navBarConfig: NavBarConfig = {
-	links: [
-		LinkPreset.Home,
-		LinkPreset.Archive,
-		// 支持自定义导航栏链接，支持多级菜单
-		{
-			name: "Links",
-			url: "/links/",
-			icon: "material-symbols:link",
-			children: [
-				{
-					name: "GitHub",
-					url: "https://github.com/Asround",
-					external: true,
-					icon: "fa7-brands:github",
-				},
-				{
-					name: "Bilibili",
-					url: "https://space.bilibili.com/396602889",
-					external: true,
-					icon: "fa7-brands:bilibili",
-				},
-				{
-					name: "知乎",
-					url: "https://www.zhihu.com/people/74-33-14-69-84",
-					external: true,
-					icon: "simple-icons:zhihu",
-				},
-			],
-		},
-		{
-			name: "My",
-			url: "/content/",
-			icon: "material-symbols:person",
-			children: [
-				// {
-				// 	name: "Anime",
-				// 	url: "/anime/",
-				// 	icon: "material-symbols:movie",
-				// },
-				{
-					name: "Diary",
-					url: "/diary/",
-					icon: "material-symbols:book",
-				},
-				{
-					name: "Gallery",
-					url: "/albums/",
-					icon: "material-symbols:photo-library",
-				},
-				{
-					name: "Devices",
-					url: "devices/",
-					icon: "material-symbols:devices",
-					external: false,
-				},
-			],
-		},
-		{
-			name: "About",
-			url: "/content/",
-			icon: "material-symbols:info",
-			children: [
-				{
-					name: "About",
-					url: "/about/",
-					icon: "material-symbols:person",
-				},
-				{
-					name: "Friends",
-					url: "/friends/",
-					icon: "material-symbols:group",
-				},
-			],
-		},
-		// {
-		// 	name: "Others",
-		// 	url: "#",
-		// 	icon: "material-symbols:more-horiz",
-		// 	children: [
-		// 		{
-		// 			name: "Projects",
-		// 			url: "/projects/",
-		// 			icon: "material-symbols:work",
-		// 		},
-		// 		{
-		// 			name: "Skills",
-		// 			url: "/skills/",
-		// 			icon: "material-symbols:psychology",
-		// 		},
-		// 		{
-		// 			name: "Timeline",
-		// 			url: "/timeline/",
-		// 			icon: "material-symbols:timeline",
-		// 		},
-		// 	],
-		// },
+	desktop: [
+		"/assets/desktop-banner/1.webp",
+		"/assets/desktop-banner/2.webp",
+		"/assets/desktop-banner/3.webp",
 	],
+	mobile: [
+		"/assets/mobile-banner/1.webp",
+		"/assets/mobile-banner/2.webp",
+		"/assets/mobile-banner/3.webp",
+	],
+	carouselIntervalSec: 5,
+	typewriter: {
+		speed: 70,
+		deleteSpeed: 40,
+		pauseTime: 2000,
+	},
 };
 
-export const profileConfig: ProfileConfig = {
-	avatar: "assets/images/malenia.webp", // 相对于 /src 目录。如果以 '/' 开头，则相对于 /public 目录
+export interface NavItem {
+	name: string;
+	href?: string;
+	external?: boolean;
+	desktopOnly?: boolean;
+	children?: {
+		name: string;
+		href: string;
+		external?: boolean;
+	}[];
+}
+
+// 严格对应原站顶栏：主页 / 归档 / 课程资料 / 链接▾ / 我的▾ / 关于▾
+export const navLinks: NavItem[] = [
+	{ name: "主页", href: "/" },
+	{ name: "归档", href: "/archive/" },
+	{
+		name: "课程资料",
+		href: "/archive/?category=Learning%20Resource%20Sharing",
+		desktopOnly: true,
+	},
+	{
+		name: "链接",
+		children: [
+			{ name: "GitHub", href: "https://github.com/Asround", external: true },
+			{ name: "Bilibili", href: "https://space.bilibili.com/396602889", external: true },
+			{ name: "知乎", href: "https://www.zhihu.com/people/74-33-14-69-84", external: true },
+		],
+	},
+	{
+		name: "我的",
+		children: [
+			{ name: "随记", href: "/diary/" },
+			{ name: "相册", href: "/albums/" },
+			{ name: "我的设备", href: "/devices/" },
+		],
+	},
+	{
+		name: "关于",
+		children: [
+			{ name: "关于我", href: "/about/" },
+			{ name: "友链", href: "/friends/" },
+		],
+	},
+];
+
+export const profile = {
 	name: "Asround",
 	bio: "桂香尘处减，练影月前空。",
-	typewriter: {
-		enable: true, // 启用个人简介打字机效果
-		speed: 80, // 打字速度（毫秒）
-	},
 	links: [
-		{
-			name: "GitHub",
-			icon: "fa7-brands:github",
-			url: "https://github.com/Asround",
-		},
-		{
-			name: "Bilibili",
-			icon: "fa7-brands:bilibili",
-			url: "https://space.bilibili.com/396602889",
-		},
-		{
-			name: "Zhihu",
-			icon: "simple-icons:zhihu",
-			url: "https://www.zhihu.com/people/74-33-14-69-84",
-		},
-		// {
-		// 	name: "Gitee",
-		// 	icon: "mdi:git",
-		// 	url: "https://gitee.com/matsuzakayuki",
-		// },
-		// {
-		// 	name: "Codeberg",
-		// 	icon: "simple-icons:codeberg",
-		// 	url: "https://codeberg.org",
-		// },
-		// {
-		// 	name: "Discord",
-		// 	icon: "fa7-brands:discord",
-		// 	url: "https://discord.gg/MqW6TcQtVM",
-		// },
+		{ name: "GitHub", href: "https://github.com/Asround", icon: "github" },
+		{ name: "Bilibili", href: "https://space.bilibili.com/396602889", icon: "bilibili" },
+		{ name: "知乎", href: "https://www.zhihu.com/people/74-33-14-69-84", icon: "zhihu" },
 	],
 };
 
-export const licenseConfig: LicenseConfig = {
-	enable: true,
+export const announcement = {
+	title: "公告",
+	content: "欢迎阅读我的博客，希望这里有对你有价值的东西！",
+	closable: true,
+	link: {
+		enable: true,
+		text: "Learn More",
+		url: "/about/",
+	},
+};
+
+export const categoryLabels: Record<string, string> = {
+	"Learning Resource Sharing": "学习资料",
+	"Random Notes": "随笔",
+	Tutorial: "教程",
+};
+
+export function categoryLabel(name?: string | null): string {
+	if (!name || !name.trim()) return "未分类";
+	const key = name.trim();
+	return categoryLabels[key] ?? key;
+}
+
+export const license = {
 	name: "CC BY-NC-SA 4.0",
 	url: "https://creativecommons.org/licenses/by-nc-sa/4.0/",
 };
 
-// Permalink 固定链接配置
-export const permalinkConfig: PermalinkConfig = {
-	enable: false, // 是否启用全局 permalink 功能，关闭时使用默认的文件名作为链接
-	/**
-	 * permalink 格式模板
-	 * 支持的占位符：
-	 * - %year% : 4位年份 (2024)
-	 * - %monthnum% : 2位月份 (01-12)
-	 * - %day% : 2位日期 (01-31)
-	 * - %hour% : 2位小时 (00-23)
-	 * - %minute% : 2位分钟 (00-59)
-	 * - %second% : 2位秒数 (00-59)
-	 * - %post_id% : 文章序号（按发布时间升序排列，最早的文章为1）
-	 * - %postname% : 文章文件名（slug）
-	 * - %category% : 分类名（无分类时为 "uncategorized"）
-	 *
-	 * 示例：
-	 * - "%year%-%monthnum%-%postname%" => "/2024-12-my-post/"
-	 * - "%post_id%-%postname%" => "/42-my-post/"
-	 * - "%category%-%postname%" => "/tech-my-post/"
-	 *
-	 * 注意：不支持斜杠 "/"，所有生成的链接都在根目录下
-	 */
-	format: "%postname%", // 默认使用文件名
+export const giscus = {
+	enable: true,
+	repo: "Asround/Asround_Blog_Comments",
+	repoId: "R_kgDOVLxCwg",
+	category: "文章评论",
+	categoryId: "DIC_kwDOVLxCws4DIk0E",
+	lang: "zh-CN",
 };
 
-export const expressiveCodeConfig: ExpressiveCodeConfig = {
-	// 注意：某些样式（如背景颜色）已被覆盖，请参阅 astro.config.mjs 文件。
-	// 请选择深色主题，因为此博客主题目前仅支持深色背景
-	theme: "github-dark",
+export const musicPlayer = {
+	enable: true,
+	metingApi: "https://api.injahow.cn/meting/?server=:server&type=:type&id=:id&r=:r",
+	id: "17742058095",
+	server: "netease",
+	type: "playlist",
 };
-
-export const commentConfig: CommentConfig = {
-	enable: true, // 设为 false 可立即停用评论，不影响远端讨论数据。
-	provider: "giscus",
-	giscus: {
-		repo: "Asround/Asround_Blog_Comments",
-		repoId: "R_kgDOVLxCwg", // 仓库公开 ID，不是访问令牌。
-		category: "文章评论",
-		categoryId: "DIC_kwDOVLxCws4DIk0E",
-		themeStylesheet: "/giscus.css", // 随组件加载博客双配色；仅手动清空时使用官方样式
-	},
-	twikoo: {
-		envId: "https://twikoo.vercel.app",
-		lang: SITE_LANG,
-	},
-};
-
-export const shareConfig: ShareConfig = {
-	enable: true, // 启用分享功能
-};
-
-export const announcementConfig: AnnouncementConfig = {
-	title: "", // 公告标题，填空使用i18n字符串Key.announcement
-	content: "欢迎阅读我的博客，希望这里有对你有价值的东西！", // 公告内容
-	closable: true, // 允许用户关闭公告
-	link: {
-		enable: true, // 启用链接
-		text: "Learn More", // 链接文本
-		url: "/about/", // 链接 URL
-		external: false, // 内部链接
-	},
-};
-
-export const musicPlayerConfig: MusicPlayerConfig = {
-	enable: true, // 启用音乐播放器功能
-	mode: "meting", // 音乐播放器模式，可选 "local" 或 "meting"
-	meting_api:
-		"https://api.injahow.cn/meting/?server=:server&type=:type&id=:id&auth=:auth&r=:r", // Meting API 地址
-	id: "17742058095", // 歌单ID
-	server: "netease", // 音乐源服务器。有的meting的api源支持更多平台,一般来说,netease=网易云音乐, tencent=QQ音乐, kugou=酷狗音乐, xiami=虾米音乐, baidu=百度音乐
-	type: "playlist", // 播单类型
-};
-// 歌单链接: https://music.163.com/#/playlist?id=17742058095
-
-export const footerConfig: FooterConfig = {
-	enable: false, // 是否启用Footer HTML注入功能
-	customHtml: "", // HTML格式的自定义页脚信息，例如备案号等，默认留空
-	// 也可以直接编辑 FooterConfig.html 文件来添加备案号等自定义内容
-	// 注意：若 customHtml 不为空，则使用 customHtml 中的内容；若 customHtml 留空，则使用 FooterConfig.html 文件中的内容
-	// FooterConfig.html 可能会在未来的某个版本弃用
-};
-
-/**
- * 侧边栏布局配置
- * 用于控制侧边栏组件的显示、排序、动画和响应式行为
- * sidebar: 控制组件所在的侧边栏（left 或 right）。注意：移动端通常不显示右侧栏内容。若组件设置在 right，请确保 layout.position 为 "both"。
- */
-export const sidebarLayoutConfig: SidebarLayoutConfig = {
-	// 侧边栏组件属性配置列表
-	properties: [
-		{
-			// 组件类型：用户资料组件
-			type: "profile",
-			// 组件位置："top" 表示固定在顶部
-			position: "top",
-			// CSS 类名，用于应用样式和动画
-			class: "onload-animation",
-			// 动画延迟时间（毫秒），用于错开动画效果
-			animationDelay: 0,
-		},
-		{
-			// 组件类型：公告组件
-			type: "announcement",
-			// 组件位置："top" 表示固定在顶部
-			position: "top",
-			// CSS 类名
-			class: "onload-animation",
-			// 动画延迟时间
-			animationDelay: 50,
-		},
-		{
-			// 组件类型：分类组件
-			type: "categories",
-			// 组件位置："sticky" 表示粘性定位，可滚动
-			position: "sticky",
-			// CSS 类名
-			class: "onload-animation",
-			// 动画延迟时间
-			animationDelay: 150,
-			// 响应式配置
-			responsive: {
-				// 折叠阈值：当分类数量超过5个时自动折叠
-				collapseThreshold: 5,
-			},
-		},
-		{
-			// 组件类型：标签组件
-			type: "tags",
-			// 组件位置："sticky" 表示粘性定位
-			position: "top",
-			// CSS 类名
-			class: "onload-animation",
-			// 动画延迟时间
-			animationDelay: 250,
-			// 响应式配置
-			responsive: {
-				// 折叠阈值：当标签数量超过20个时自动折叠
-				collapseThreshold: 20,
-			},
-		},
-		{
-			// 组件类型：站点统计组件
-			type: "site-stats",
-			// 组件位置
-			position: "top",
-			// CSS 类名
-			class: "onload-animation",
-			// 动画延迟时间
-			animationDelay: 200,
-		},
-		{
-			// 组件类型：日历组件(移动端不显示)
-			type: "calendar",
-			// 组件位置
-			position: "top",
-			// CSS 类名
-			class: "onload-animation",
-			// 动画延迟时间
-			animationDelay: 250,
-		},
-	],
-
-	// 侧栏组件布局配置
-	components: {
-		left: ["profile", "announcement", "categories", "tags"],
-		// right: ["site-stats", "calendar"],
-		right: [], // 右侧边栏暂不启用, 将更多内容留给正文展示，避免过于拥挤
-		drawer: ["profile", "announcement", "categories", "tags"],
-	},
-
-	// 默认动画配置
-	defaultAnimation: {
-		// 是否启用默认动画
-		enable: true,
-		// 基础延迟时间（毫秒）
-		baseDelay: 0,
-		// 递增延迟时间（毫秒），每个组件依次增加的延迟
-		increment: 50,
-	},
-
-	// 响应式布局配置
-	responsive: {
-		// 断点配置（像素值）
-		breakpoints: {
-			// 移动端断点：屏幕宽度小于768px
-			mobile: 768,
-			// 平板端断点：屏幕宽度小于1280px
-			tablet: 1280,
-			// 桌面端断点：屏幕宽度大于等于1280px
-			desktop: 1280,
-		},
-	},
-};
-
-export const sakuraConfig: SakuraConfig = {
-	enable: false, // 默认关闭樱花特效
-	sakuraNum: 21, // 樱花数量
-	limitTimes: -1, // 樱花越界限制次数，-1为无限循环
-	size: {
-		min: 0.5, // 樱花最小尺寸倍数
-		max: 1.1, // 樱花最大尺寸倍数
-	},
-	opacity: {
-		min: 0.3, // 樱花最小不透明度
-		max: 0.9, // 樱花最大不透明度
-	},
-	speed: {
-		horizontal: {
-			min: -1.7, // 水平移动速度最小值
-			max: -1.2, // 水平移动速度最大值
-		},
-		vertical: {
-			min: 1.5, // 垂直移动速度最小值
-			max: 2.2, // 垂直移动速度最大值
-		},
-		rotation: 0.03, // 旋转速度
-		fadeSpeed: 0.03, // 消失速度，不应大于最小不透明度
-	},
-	zIndex: 100, // 层级，确保樱花在合适的层级显示
-};
-
-// Pio 看板娘配置
-export const pioConfig: import("./types/config").PioConfig = {
-	enable: false, // 暂不启用看板娘
-	models: ["/pio/models/pio/model.json"], // 默认模型路径
-	position: "left", // 模型位置
-	width: 280, // 默认宽度
-	height: 250, // 默认高度
-	mode: "draggable", // 默认为可拖拽模式
-	hiddenOnMobile: true, // 默认在移动设备上隐藏
-	dialog: {
-		welcome: "Welcome to Mizuki Website!", // 欢迎词
-		touch: [
-			"What are you doing?",
-			"Stop touching me!",
-			"HENTAI!",
-			"Don't bully me like that!",
-		], // 触摸提示
-		home: "Click here to go back to homepage!", // 首页提示
-		skin: ["Want to see my new outfit?", "The new outfit looks great~"], // 换装提示
-		close: "QWQ See you next time~", // 关闭提示
-		link: "https://github.com/matsuzaka-yuki/Mizuki", // 关于链接
-	},
-};
-
-// 导出所有配置的统一接口
-export const widgetConfigs = {
-	profile: profileConfig,
-	announcement: announcementConfig,
-	music: musicPlayerConfig,
-	layout: sidebarLayoutConfig,
-	sakura: sakuraConfig,
-	fullscreenWallpaper: fullscreenWallpaperConfig,
-	pio: pioConfig, // 添加 pio 配置
-	share: shareConfig, // 添加分享配置
-} as const;
-
-export const umamiConfig = {
-	enabled: false, // 是否显示Umami统计
-	apiKey: import.meta.env.UMAMI_API_KEY || "api_xxxxxxxx", // API密钥优先从环境变量读取，否则使用配置文件中的值
-	baseUrl: "https://api.umami.is", // Umami Cloud API地址
-	scripts: `
-<script defer src="XXXX.XXX" data-website-id="ABCD1234"></script>
-  `.trim(), // 上面填你要插入的Script,不用再去Layout中插入
-} as const;
-

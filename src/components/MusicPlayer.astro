@@ -1,0 +1,2054 @@
+---
+import { musicPlayer } from "../config";
+---
+
+{
+	musicPlayer.enable && (
+		<div
+			id="music-player"
+			class="music-player no-print mode-mini repeat-all"
+			transition:persist="music-player"
+			data-api={musicPlayer.metingApi}
+			data-server={musicPlayer.server}
+			data-type={musicPlayer.type}
+			data-id={musicPlayer.id}
+			data-pagefind-ignore="all"
+		>
+			{/* Error / status toast (dark, red hairline) */}
+			<div class="mp-toast" id="mp-toast" role="status" aria-live="polite" hidden>
+				<svg
+					class="mp-toast-ic"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.9"
+					stroke-linecap="round"
+					aria-hidden="true"
+				>
+					<circle cx="12" cy="12" r="9" />
+					<path d="M12 7.8v5" />
+					<path d="M12 16.2h.01" />
+				</svg>
+				<span class="mp-toast-text" id="mp-toast-text"></span>
+				<button
+					type="button"
+					class="mp-toast-close"
+					id="mp-toast-close"
+					aria-label="关闭提示"
+					title="关闭提示"
+				>
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+						<path d="M6 6l12 12" />
+						<path d="M18 6 6 18" />
+					</svg>
+				</button>
+			</div>
+
+			{/* Playlist drawer — anchored right above the expanded panel */}
+			<section class="mp-playlist" id="mp-playlist" aria-label="播放列表">
+				<header class="mp-playlist-head">
+					<h3 class="mp-playlist-title">
+						播放列表 <span class="mp-playlist-count" id="mp-playlist-count">(0)</span>
+					</h3>
+					<button
+						type="button"
+						class="mp-icon-btn"
+						id="mp-playlist-close"
+						aria-label="关闭播放列表"
+						title="关闭播放列表"
+					>
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+							<path d="M6 6l12 12" />
+							<path d="M18 6 6 18" />
+						</svg>
+					</button>
+				</header>
+				<div class="mp-playlist-scroll">
+					<ol class="mp-playlist-list" id="mp-playlist-list"></ol>
+				</div>
+			</section>
+
+			{/* Hidden orb state */}
+			<button
+				type="button"
+				class="mp-orb"
+				id="mp-orb"
+				aria-label="显示音乐播放器"
+				title="显示音乐播放器"
+			>
+				<span class="mp-orb-waves" aria-hidden="true"><i></i><i></i><i></i></span>
+				<svg
+					class="mp-orb-note"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.9"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+				>
+					<path d="M9 17.5V6.4l10-2v11.1" />
+					<circle cx="6.5" cy="17.5" r="2.5" />
+					<circle cx="16.5" cy="15.5" r="2.5" />
+				</svg>
+				<svg
+					class="mp-ic mp-ic-spin"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					aria-hidden="true"
+				>
+					<path d="M12 3a9 9 0 1 0 9 9" />
+				</svg>
+			</button>
+
+			{/* Mini pill state (default) */}
+			<div class="mp-mini" id="mp-mini">
+				<button
+					type="button"
+					class="mp-mini-cover"
+					id="mp-mini-cover"
+					aria-label="播放或暂停"
+					title="播放 / 暂停"
+				>
+					<img
+						class="mp-cover-img"
+						id="mp-mini-img"
+						src="/favicon/favicon-dark.svg"
+						alt=""
+						width="38"
+						height="38"
+						loading="lazy"
+						decoding="async"
+					/>
+					<span class="mp-cover-veil" aria-hidden="true">
+						<svg class="mp-ic mp-ic-play" viewBox="0 0 24 24" fill="currentColor">
+							<path d="M9 5.5 18.5 12 9 18.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+						</svg>
+						<svg class="mp-ic mp-ic-pause" viewBox="0 0 24 24" fill="currentColor">
+							<rect x="8" y="5.5" width="3.2" height="13" rx="1.1" />
+							<rect x="12.8" y="5.5" width="3.2" height="13" rx="1.1" />
+						</svg>
+						<svg class="mp-ic mp-ic-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+							<path d="M12 3a9 9 0 1 0 9 9" />
+						</svg>
+					</span>
+				</button>
+
+				<button
+					type="button"
+					class="mp-mini-info"
+					id="mp-mini-info"
+					aria-label="展开播放器"
+					title="展开播放器"
+				>
+					<span class="mp-mini-title" id="mp-mini-title">加载歌单…</span>
+					<span class="mp-mini-artist" id="mp-mini-artist">网易云音乐</span>
+				</button>
+
+				<div class="mp-mini-actions">
+					<button type="button" class="mp-icon-btn" id="mp-mini-prev" aria-label="上一首" title="上一首">
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M19 5v14" />
+							<path d="M15 6 6 12l9 6Z" fill="currentColor" />
+						</svg>
+					</button>
+					<button type="button" class="mp-icon-btn" id="mp-mini-next" aria-label="下一首" title="下一首">
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M5 5v14" />
+							<path d="m9 6 9 6-9 6Z" fill="currentColor" />
+						</svg>
+					</button>
+					<button type="button" class="mp-icon-btn" id="mp-mini-hide" aria-label="隐藏播放器" title="隐藏为圆球">
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M10.7 6.2A9.6 9.6 0 0 1 12 6c5 0 9 4.5 9 6a11 11 0 0 1-2.2 2.8" />
+							<path d="M6.6 6.9C4.3 8.4 3 10.4 3 12c0 1.5 4 6 9 6a9.7 9.7 0 0 0 4.4-1" />
+							<path d="M3 3l18 18" />
+							<path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+						</svg>
+					</button>
+					<button type="button" class="mp-icon-btn" id="mp-mini-expand" aria-label="展开播放器" title="展开播放器">
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="m18 15-6-6-6 6" />
+						</svg>
+					</button>
+				</div>
+			</div>
+
+			{/* Expanded panel state */}
+			<div class="mp-panel" id="mp-panel">
+				<div class="mp-head">
+					<div class="mp-cover" id="mp-cover">
+						<img
+							class="mp-cover-img"
+							id="mp-panel-img"
+							src="/favicon/favicon-dark.svg"
+							alt=""
+							width="52"
+							height="52"
+							loading="lazy"
+							decoding="async"
+						/>
+						<span class="mp-cover-veil" aria-hidden="true">
+							<svg class="mp-ic mp-ic-play" viewBox="0 0 24 24" fill="currentColor">
+								<path d="M9 5.5 18.5 12 9 18.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+							</svg>
+							<svg class="mp-ic mp-ic-pause" viewBox="0 0 24 24" fill="currentColor">
+								<rect x="8" y="5.5" width="3.2" height="13" rx="1.1" />
+								<rect x="12.8" y="5.5" width="3.2" height="13" rx="1.1" />
+							</svg>
+							<svg class="mp-ic mp-ic-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+								<path d="M12 3a9 9 0 1 0 9 9" />
+							</svg>
+						</span>
+					</div>
+
+					<div class="mp-meta">
+						<div class="mp-title" id="mp-title">加载歌单…</div>
+						<div class="mp-artist" id="mp-artist">网易云音乐</div>
+						<div class="mp-time">
+							<span id="mp-cur">0:00</span><span class="mp-time-sep">/</span><span id="mp-dur">0:00</span>
+						</div>
+					</div>
+
+					<div class="mp-head-actions">
+						<button type="button" class="mp-icon-btn" id="mp-hide" aria-label="隐藏播放器" title="隐藏为圆球">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<path d="M10.7 6.2A9.6 9.6 0 0 1 12 6c5 0 9 4.5 9 6a11 11 0 0 1-2.2 2.8" />
+								<path d="M6.6 6.9C4.3 8.4 3 10.4 3 12c0 1.5 4 6 9 6a9.7 9.7 0 0 0 4.4-1" />
+								<path d="M3 3l18 18" />
+								<path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+							</svg>
+						</button>
+						<button
+							type="button"
+							class="mp-icon-btn"
+							id="mp-queue"
+							aria-label="展开歌单"
+							aria-expanded="false"
+							title="展开 / 收起歌单"
+						>
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<path d="M21 15V6" />
+								<circle cx="18.5" cy="15.5" r="2.5" />
+								<path d="M12 12H3" />
+								<path d="M16 6H3" />
+								<path d="M12 18H3" />
+							</svg>
+						</button>
+					</div>
+				</div>
+
+				<div
+					class="mp-progress"
+					id="mp-progress"
+					role="slider"
+					tabindex="0"
+					aria-label="播放进度"
+					aria-valuemin="0"
+					aria-valuemax="100"
+					aria-valuenow="0"
+					aria-valuetext="0:00 / 0:00"
+				>
+					<div class="mp-progress-fill" id="mp-progress-fill"></div>
+					<div class="mp-progress-knob"></div>
+				</div>
+
+				<div class="mp-controls">
+					<button
+						type="button"
+						class="mp-icon-btn mp-icon-btn-lg"
+						id="mp-shuffle"
+						aria-label="随机播放：关"
+						aria-pressed="false"
+						title="随机播放：关"
+					>
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M16 3h5v5" />
+							<path d="M4 20 21 3" />
+							<path d="M21 16v5h-5" />
+							<path d="m15 15 6 6" />
+							<path d="m4 4 5 5" />
+						</svg>
+					</button>
+
+					<button
+						type="button"
+						class="mp-icon-btn mp-icon-btn-lg"
+						id="mp-prev"
+						aria-label="上一首"
+						title="上一首"
+					>
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M19 5v14" />
+							<path d="M15 6 6 12l9 6Z" fill="currentColor" />
+						</svg>
+					</button>
+
+					<button type="button" class="mp-play" id="mp-play" aria-label="播放" title="播放">
+						<svg class="mp-ic mp-ic-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+							<path d="M9 5.5 18.5 12 9 18.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+						</svg>
+						<svg class="mp-ic mp-ic-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+							<rect x="8" y="5.5" width="3.2" height="13" rx="1.1" />
+							<rect x="12.8" y="5.5" width="3.2" height="13" rx="1.1" />
+						</svg>
+						<svg class="mp-ic mp-ic-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+							<path d="M12 3a9 9 0 1 0 9 9" />
+						</svg>
+					</button>
+
+					<button
+						type="button"
+						class="mp-icon-btn mp-icon-btn-lg"
+						id="mp-next"
+						aria-label="下一首"
+						title="下一首"
+					>
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M5 5v14" />
+							<path d="m9 6 9 6-9 6Z" fill="currentColor" />
+						</svg>
+					</button>
+
+					<button
+						type="button"
+						class="mp-icon-btn mp-icon-btn-lg"
+						id="mp-repeat"
+						aria-label="循环模式：列表循环"
+						title="循环模式：列表循环"
+					>
+						<svg
+							class="mp-repeat-ic mp-repeat-ic-off"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.8"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="m17 2 4 4-4 4" />
+							<path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+							<path d="m7 22-4-4 4-4" />
+							<path d="M21 13v1a4 4 0 0 1-4 4H3" />
+							<path d="M3 3 21 21" />
+						</svg>
+						<svg
+							class="mp-repeat-ic mp-repeat-ic-all"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.8"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="m17 2 4 4-4 4" />
+							<path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+							<path d="m7 22-4-4 4-4" />
+							<path d="M21 13v1a4 4 0 0 1-4 4H3" />
+						</svg>
+						<svg
+							class="mp-repeat-ic mp-repeat-ic-one"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.8"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="m17 2 4 4-4 4" />
+							<path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+							<path d="m7 22-4-4 4-4" />
+							<path d="M21 13v1a4 4 0 0 1-4 4H3" />
+							<path d="M11.4 10.6h.9v3.6" />
+						</svg>
+					</button>
+				</div>
+
+				<div class="mp-bottom">
+					<button
+						type="button"
+						class="mp-icon-btn"
+						id="mp-mute"
+						data-vol="high"
+						aria-label="静音"
+						title="静音"
+					>
+						<svg class="v-mute" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M11 5 6 9H3v6h3l5 4z" />
+							<path d="m16 9 5 6" />
+							<path d="m21 9-5 6" />
+						</svg>
+						<svg class="v-low" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M11 5 6 9H3v6h3l5 4z" />
+							<path d="M16 9.2a4 4 0 0 1 0 5.6" />
+						</svg>
+						<svg class="v-high" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M11 5 6 9H3v6h3l5 4z" />
+							<path d="M16 9.2a4 4 0 0 1 0 5.6" />
+							<path d="M19.4 6.4a8 8 0 0 1 0 11.2" />
+						</svg>
+					</button>
+
+					<div
+						class="mp-volume"
+						id="mp-volume"
+						role="slider"
+						tabindex="0"
+						aria-label="音量"
+						aria-valuemin="0"
+						aria-valuemax="100"
+						aria-valuenow="70"
+					>
+						<div class="mp-volume-fill" id="mp-volume-fill"></div>
+						<div class="mp-volume-knob"></div>
+					</div>
+
+					<button
+						type="button"
+						class="mp-icon-btn"
+						id="mp-collapse"
+						aria-label="收起播放器"
+						title="收起为迷你条"
+					>
+						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="m6 9 6 6 6-6" />
+						</svg>
+					</button>
+				</div>
+			</div>
+
+			<audio id="mp-audio" preload="auto"></audio>
+		</div>
+	)
+}
+
+<script>
+	interface Track {
+		title: string;
+		artist: string;
+		cover: string;
+		url: string;
+		duration: number;
+	}
+
+	type RepeatMode = 0 | 1 | 2;
+	type Mode = "orb" | "mini" | "panel";
+
+	const STORAGE_VOLUME = "asround_mp_volume";
+	const FALLBACK_COVER = "/favicon/favicon-dark.svg";
+	const DEFAULT_VOLUME = 0.7;
+	const API_TIMEOUT_MS = 15000;
+	const TOAST_MS = 3500;
+	const SEEK_STEP = 5;
+	const VOLUME_STEP = 0.05;
+	const REPEAT_LABELS = ["关闭循环", "单曲循环", "列表循环"] as const;
+
+	const boot = (): void => {
+		const root = document.getElementById("music-player");
+		if (!root || root.dataset.mpInitialized === "1") return;
+		root.dataset.mpInitialized = "1";
+
+		const must = <T extends Element>(selector: string): T => {
+			const el = root.querySelector<T>(selector);
+			if (!el) throw new Error(`music-player: missing ${selector}`);
+			return el;
+		};
+
+		const audio = must<HTMLAudioElement>("#mp-audio");
+		const orb = must<HTMLButtonElement>("#mp-orb");
+		const miniCover = must<HTMLButtonElement>("#mp-mini-cover");
+		const miniInfo = must<HTMLButtonElement>("#mp-mini-info");
+		const miniImg = must<HTMLImageElement>("#mp-mini-img");
+		const miniTitle = must<HTMLElement>("#mp-mini-title");
+		const miniArtist = must<HTMLElement>("#mp-mini-artist");
+		const miniPrev = must<HTMLButtonElement>("#mp-mini-prev");
+		const miniNext = must<HTMLButtonElement>("#mp-mini-next");
+		const miniHide = must<HTMLButtonElement>("#mp-mini-hide");
+		const miniExpand = must<HTMLButtonElement>("#mp-mini-expand");
+		const panelImg = must<HTMLImageElement>("#mp-panel-img");
+		const titleEl = must<HTMLElement>("#mp-title");
+		const artistEl = must<HTMLElement>("#mp-artist");
+		const curEl = must<HTMLElement>("#mp-cur");
+		const durEl = must<HTMLElement>("#mp-dur");
+		const progress = must<HTMLElement>("#mp-progress");
+		const playBtn = must<HTMLButtonElement>("#mp-play");
+		const prevBtn = must<HTMLButtonElement>("#mp-prev");
+		const nextBtn = must<HTMLButtonElement>("#mp-next");
+		const shuffleBtn = must<HTMLButtonElement>("#mp-shuffle");
+		const repeatBtn = must<HTMLButtonElement>("#mp-repeat");
+		const muteBtn = must<HTMLButtonElement>("#mp-mute");
+		const volume = must<HTMLElement>("#mp-volume");
+		const hideBtn = must<HTMLButtonElement>("#mp-hide");
+		const queueBtn = must<HTMLButtonElement>("#mp-queue");
+		const collapseBtn = must<HTMLButtonElement>("#mp-collapse");
+		const listEl = must<HTMLOListElement>("#mp-playlist-list");
+		const countEl = must<HTMLElement>("#mp-playlist-count");
+		const playlistClose = must<HTMLButtonElement>("#mp-playlist-close");
+		const toastEl = must<HTMLElement>("#mp-toast");
+		const toastText = must<HTMLElement>("#mp-toast-text");
+		const toastClose = must<HTMLButtonElement>("#mp-toast-close");
+
+		const state = {
+			playlist: [] as Track[],
+			index: 0,
+			volume: DEFAULT_VOLUME,
+			muted: false,
+			shuffle: false,
+			repeat: 2 as RepeatMode,
+			playing: false,
+			loading: false,
+			wantPlay: false,
+			blocked: false,
+			failures: 0,
+			requested: false,
+			seeking: false,
+			volumeDragging: false,
+		};
+
+		let mode: Mode = "mini";
+		let playlistOpen = false;
+		let toastTimer = 0;
+		let recoveryTimer = 0;
+		let loadWatchdog = 0;
+		let volumeRaf = 0;
+		let lastVolumeX = 0;
+
+		/* ---------------- helpers ---------------- */
+
+		const clamp = (value: number, min: number, max: number): number =>
+			Math.min(max, Math.max(min, value));
+
+		const formatTime = (seconds: number): string => {
+			if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+			const mins = Math.floor(seconds / 60);
+			const secs = Math.floor(seconds % 60);
+			return `${mins}:${secs.toString().padStart(2, "0")}`;
+		};
+
+		const currentDuration = (): number => {
+			if (Number.isFinite(audio.duration) && audio.duration > 0) return audio.duration;
+			const track = state.playlist[state.index];
+			return track && Number.isFinite(track.duration) ? track.duration : 0;
+		};
+
+		/* ---------------- toast ---------------- */
+
+		const hideToast = (): void => {
+			window.clearTimeout(toastTimer);
+			toastEl.hidden = true;
+		};
+
+		const showToast = (message: string): void => {
+			toastText.textContent = message;
+			toastEl.hidden = false;
+			window.clearTimeout(toastTimer);
+			toastTimer = window.setTimeout(hideToast, TOAST_MS);
+		};
+
+		toastClose.addEventListener("click", hideToast);
+
+		/* ---------------- mode / panel ---------------- */
+
+		const setMode = (next: Mode): void => {
+			mode = next;
+			root.classList.toggle("mode-orb", next === "orb");
+			root.classList.toggle("mode-mini", next === "mini");
+			root.classList.toggle("mode-panel", next === "panel");
+			if (next !== "panel") setPlaylistOpen(false);
+		};
+
+		const setPlaylistOpen = (open: boolean): void => {
+			playlistOpen = open;
+			root.classList.toggle("show-playlist", open);
+			queueBtn.classList.toggle("is-active", open);
+			queueBtn.setAttribute("aria-expanded", String(open));
+			queueBtn.setAttribute("aria-label", open ? "收起歌单" : "展开歌单");
+		};
+
+		/* ---------------- rendering ---------------- */
+
+		const setPlaying = (on: boolean): void => {
+			state.playing = on;
+			root.classList.toggle("is-playing", on);
+			const label = on ? "暂停" : "播放";
+			playBtn.setAttribute("aria-label", label);
+			playBtn.title = label;
+			miniCover.setAttribute("aria-label", on ? "暂停音乐" : "播放音乐");
+			miniCover.title = on ? "暂停" : "播放";
+		};
+
+		const setLoading = (on: boolean): void => {
+			state.loading = on;
+			root.classList.toggle("is-loading", on);
+			playBtn.disabled = on;
+		};
+
+		const setCover = (img: HTMLImageElement, src: string): void => {
+			const next = src || FALLBACK_COVER;
+			if (img.getAttribute("src") === next) return;
+			img.onerror = () => {
+				img.onerror = null;
+				img.src = FALLBACK_COVER;
+			};
+			img.src = next;
+		};
+
+		const renderTrack = (track: Track): void => {
+			miniTitle.textContent = track.title;
+			miniArtist.textContent = track.artist;
+			titleEl.textContent = track.title;
+			artistEl.textContent = track.artist;
+			setCover(miniImg, track.cover);
+			setCover(panelImg, track.cover);
+		};
+
+		const renderProgress = (): void => {
+			const total = currentDuration();
+			const current = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+			const ratio = total > 0 ? clamp(current / total, 0, 1) : 0;
+			const percent = `${(ratio * 100).toFixed(2)}%`;
+			progress.style.setProperty("--mp-progress", percent);
+			progress.setAttribute("aria-valuenow", String(Math.round(ratio * 100)));
+			progress.setAttribute("aria-valuetext", `${formatTime(current)} / ${formatTime(total)}`);
+			curEl.textContent = formatTime(current);
+			durEl.textContent = formatTime(total);
+		};
+
+		const renderVolume = (): void => {
+			const effective = state.muted ? 0 : state.volume;
+			const percent = `${Math.round(effective * 100)}%`;
+			volume.style.setProperty("--mp-volume", percent);
+			volume.setAttribute("aria-valuenow", String(Math.round(effective * 100)));
+			const level = state.muted || state.volume === 0 ? "mute" : state.volume < 0.5 ? "low" : "high";
+			muteBtn.dataset.vol = level;
+			const label = state.muted ? "取消静音" : "静音";
+			muteBtn.setAttribute("aria-label", label);
+			muteBtn.title = label;
+			audio.muted = state.muted;
+			audio.volume = state.volume;
+		};
+
+		const saveVolume = (): void => {
+			try {
+				localStorage.setItem(STORAGE_VOLUME, state.volume.toFixed(3));
+			} catch {
+				/* storage unavailable */
+			}
+		};
+
+		const loadVolume = (): void => {
+			try {
+				const raw = localStorage.getItem(STORAGE_VOLUME);
+				if (raw === null) return;
+				const parsed = Number(raw);
+				if (Number.isFinite(parsed)) state.volume = clamp(parsed, 0, 1);
+			} catch {
+				/* storage unavailable */
+			}
+		};
+
+		/* ---------------- playlist ---------------- */
+
+		const renderPlaylistActive = (): void => {
+			listEl.querySelectorAll<HTMLElement>(".mp-track").forEach((row) => {
+				const isCurrent = Number(row.dataset.trackIndex) === state.index;
+				row.classList.toggle("is-current", isCurrent);
+				if (isCurrent) row.setAttribute("aria-current", "true");
+				else row.removeAttribute("aria-current");
+			});
+		};
+
+		const renderPlaylistEmpty = (message: string): void => {
+			listEl.textContent = "";
+			countEl.textContent = `(${state.playlist.length})`;
+			const empty = document.createElement("li");
+			empty.className = "mp-playlist-empty";
+			empty.textContent = message;
+			listEl.appendChild(empty);
+		};
+
+		const renderPlaylist = (): void => {
+			if (!state.playlist.length) {
+				renderPlaylistEmpty("歌单加载中…");
+				return;
+			}
+
+			listEl.textContent = "";
+			countEl.textContent = `(${state.playlist.length})`;
+
+			const fragment = document.createDocumentFragment();
+			state.playlist.forEach((track, index) => {
+				const li = document.createElement("li");
+				li.className = "mp-track";
+				li.dataset.trackIndex = String(index);
+
+				const btn = document.createElement("button");
+				btn.type = "button";
+				btn.className = "mp-track-btn";
+				btn.dataset.trackIndex = String(index);
+				btn.setAttribute("aria-label", `播放 ${track.title} - ${track.artist}`);
+				btn.innerHTML =
+					'<span class="mp-track-idx"><span class="mp-track-num"></span>' +
+					'<span class="mp-track-bars" aria-hidden="true"><i></i><i></i><i></i></span></span>' +
+					'<img class="mp-track-cover" alt="" width="30" height="30" loading="lazy" decoding="async" />' +
+					'<span class="mp-track-meta"><span class="mp-track-title"></span>' +
+					'<span class="mp-track-artist"></span></span>';
+
+				const num = btn.querySelector<HTMLElement>(".mp-track-num");
+				if (num) num.textContent = String(index + 1);
+				const cover = btn.querySelector<HTMLImageElement>(".mp-track-cover");
+				if (cover) {
+					cover.onerror = () => {
+						cover.onerror = null;
+						cover.src = FALLBACK_COVER;
+					};
+					cover.src = track.cover || FALLBACK_COVER;
+				}
+				const t = btn.querySelector<HTMLElement>(".mp-track-title");
+				if (t) t.textContent = track.title;
+				const a = btn.querySelector<HTMLElement>(".mp-track-artist");
+				if (a) a.textContent = track.artist;
+
+				li.appendChild(btn);
+				fragment.appendChild(li);
+			});
+			listEl.appendChild(fragment);
+			renderPlaylistActive();
+		};
+
+		/* ---------------- audio ---------------- */
+
+		const tryPlay = (): void => {
+			state.wantPlay = true;
+			const promise = audio.play();
+			if (promise) {
+				promise.catch(() => {
+					state.blocked = true;
+					setPlaying(false);
+				});
+			}
+		};
+
+		const loadTrack = (index: number, autoplay = false): void => {
+			const list = state.playlist;
+			if (!list.length) return;
+			const next = ((index % list.length) + list.length) % list.length;
+			state.index = next;
+			const track = list[next];
+			state.wantPlay = autoplay || state.playing;
+			setLoading(true);
+			window.clearTimeout(loadWatchdog);
+			loadWatchdog = window.setTimeout(() => {
+				if (state.loading) setLoading(false);
+			}, 20000);
+			renderTrack(track);
+			renderPlaylistActive();
+			progress.style.setProperty("--mp-progress", "0%");
+			curEl.textContent = "0:00";
+			durEl.textContent = formatTime(track.duration);
+			audio.src = track.url;
+			audio.load();
+			if (state.wantPlay) tryPlay();
+		};
+
+		const nextIndex = (): number => {
+			const total = state.playlist.length;
+			if (total <= 1) return state.index;
+			if (!state.shuffle) return state.index + 1;
+			let next = state.index;
+			while (next === state.index) next = Math.floor(Math.random() * total);
+			return next;
+		};
+
+		const prevTrack = (): void => {
+			if (state.playlist.length <= 1) return;
+			loadTrack(state.index - 1, true);
+		};
+
+		const nextTrack = (): void => {
+			if (state.playlist.length <= 1) return;
+			loadTrack(nextIndex(), true);
+		};
+
+		const togglePlay = (): void => {
+			if (!state.playlist.length) {
+				if (!state.requested) void fetchPlaylist();
+				return;
+			}
+			if (!audio.src) {
+				loadTrack(state.index, true);
+				return;
+			}
+			if (audio.paused) tryPlay();
+			else {
+				state.wantPlay = false;
+				audio.pause();
+			}
+		};
+
+		const onEnded = (): void => {
+			if (state.repeat === 1) {
+				audio.currentTime = 0;
+				tryPlay();
+				return;
+			}
+			if (state.shuffle || state.repeat === 2) {
+				nextTrack();
+				return;
+			}
+			state.wantPlay = false;
+			setPlaying(false);
+			renderProgress();
+		};
+
+		const onError = (): void => {
+			if (!state.playlist.length) return;
+			window.clearTimeout(loadWatchdog);
+			setLoading(false);
+			state.failures += 1;
+			const shouldContinue = state.wantPlay || state.playing;
+
+			if (state.failures >= state.playlist.length) {
+				state.wantPlay = false;
+				setPlaying(false);
+				audio.pause();
+				showToast("播放列表中暂无可用歌曲");
+				return;
+			}
+
+			showToast("当前曲目加载失败，正在切换下一首");
+			window.clearTimeout(recoveryTimer);
+			recoveryTimer = window.setTimeout(() => {
+				if (state.failures >= state.playlist.length) return;
+				loadTrack(state.index + 1, shouldContinue);
+			}, 900);
+		};
+
+		audio.addEventListener("play", () => {
+			state.blocked = false;
+			setPlaying(true);
+		});
+		audio.addEventListener("playing", () => setLoading(false));
+		audio.addEventListener("canplay", () => {
+			state.failures = 0;
+			window.clearTimeout(loadWatchdog);
+			setLoading(false);
+			renderProgress();
+		});
+		audio.addEventListener("pause", () => setPlaying(false));
+		audio.addEventListener("waiting", () => {
+			if (state.wantPlay) setLoading(true);
+		});
+		audio.addEventListener("loadedmetadata", renderProgress);
+		audio.addEventListener("durationchange", renderProgress);
+		audio.addEventListener("timeupdate", () => {
+			if (!state.seeking) renderProgress();
+		});
+		audio.addEventListener("ended", onEnded);
+		audio.addEventListener("error", onError);
+
+		/* ---------------- meting fetch ---------------- */
+
+		const normalize = (data: unknown): Track[] => {
+			if (!Array.isArray(data)) return [];
+			const tracks: Track[] = [];
+			for (const item of data) {
+				if (!item || typeof item !== "object") continue;
+				const song = item as Record<string, unknown>;
+				const url = typeof song.url === "string" ? song.url : "";
+				if (!/^(https?:|data:)/i.test(url)) continue;
+				let duration = Number(song.duration ?? 0);
+				if (!Number.isFinite(duration) || duration < 0) duration = 0;
+				if (duration > 10000) duration = Math.floor(duration / 1000);
+				const title = String(song.name || song.title || "未知曲目");
+				const artist = String(song.artist || song.author || "未知歌手");
+				const cover = typeof song.pic === "string" ? song.pic : typeof song.cover === "string" ? song.cover : "";
+				tracks.push({ title, artist, cover, url, duration });
+			}
+			return tracks;
+		};
+
+		const fetchPlaylist = async (): Promise<void> => {
+			if (state.requested) return;
+			state.requested = true;
+			setLoading(true);
+
+			const template = root.dataset.api ?? "";
+			const apiUrl = template
+				.replace(":server", root.dataset.server ?? "netease")
+				.replace(":type", root.dataset.type ?? "playlist")
+				.replace(":id", root.dataset.id ?? "")
+				.replace(":auth", "")
+				.replace(":r", String(Date.now()));
+
+			const controller = new AbortController();
+			const timer = window.setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+
+			try {
+				const response = await fetch(apiUrl, { signal: controller.signal, credentials: "omit" });
+				if (!response.ok) throw new Error(`meting ${response.status}`);
+				const list = normalize(await response.json());
+				if (!list.length) throw new Error("empty playlist");
+				state.playlist = list;
+				state.failures = 0;
+				renderPlaylist();
+				setLoading(false);
+				loadTrack(0, false);
+			} catch {
+				state.requested = false;
+				setLoading(false);
+				renderPlaylistEmpty("歌单加载失败，点击封面重试");
+				miniTitle.textContent = "歌单加载失败";
+				miniArtist.textContent = "点击封面重试";
+				titleEl.textContent = "歌单加载失败";
+				artistEl.textContent = "点击封面重试";
+				showToast("音乐接口请求失败，请稍后重试");
+			} finally {
+				window.clearTimeout(timer);
+			}
+		};
+
+		/* ---------------- progress ---------------- */
+
+		const seekToRatio = (ratio: number): void => {
+			const total = currentDuration();
+			if (!total) return;
+			audio.currentTime = clamp(ratio, 0, 1) * total;
+			renderProgress();
+		};
+
+		const ratioFromPointer = (el: HTMLElement, clientX: number): number => {
+			const rect = el.getBoundingClientRect();
+			if (!rect.width) return 0;
+			return clamp((clientX - rect.left) / rect.width, 0, 1);
+		};
+
+		progress.addEventListener("pointerdown", (event) => {
+			if (!currentDuration()) return;
+			event.preventDefault();
+			state.seeking = true;
+			progress.classList.add("is-dragging");
+			progress.setPointerCapture(event.pointerId);
+			seekToRatio(ratioFromPointer(progress, event.clientX));
+		});
+
+		progress.addEventListener("pointermove", (event) => {
+			if (!state.seeking) return;
+			event.preventDefault();
+			seekToRatio(ratioFromPointer(progress, event.clientX));
+		});
+
+		const endSeek = (event: PointerEvent): void => {
+			if (!state.seeking) return;
+			state.seeking = false;
+			progress.classList.remove("is-dragging");
+			try {
+				progress.releasePointerCapture(event.pointerId);
+			} catch {
+				/* pointer already released */
+			}
+		};
+
+		progress.addEventListener("pointerup", endSeek);
+		progress.addEventListener("pointercancel", endSeek);
+
+		progress.addEventListener("keydown", (event) => {
+			const total = currentDuration();
+			if (!total) return;
+			let next = audio.currentTime;
+			if (event.key === "ArrowRight") next += SEEK_STEP;
+			else if (event.key === "ArrowLeft") next -= SEEK_STEP;
+			else if (event.key === "Home") next = 0;
+			else if (event.key === "End") next = total;
+			else return;
+			event.preventDefault();
+			audio.currentTime = clamp(next, 0, total);
+			renderProgress();
+		});
+
+		/* ---------------- volume ---------------- */
+
+		volume.addEventListener("pointerdown", (event) => {
+			event.preventDefault();
+			state.volumeDragging = true;
+			volume.classList.add("is-dragging");
+			volume.setPointerCapture(event.pointerId);
+			state.muted = false;
+			state.volume = ratioFromPointer(volume, event.clientX);
+			renderVolume();
+		});
+
+		volume.addEventListener("pointermove", (event) => {
+			if (!state.volumeDragging) return;
+			event.preventDefault();
+			lastVolumeX = event.clientX;
+			if (volumeRaf) return;
+			volumeRaf = requestAnimationFrame(() => {
+				volumeRaf = 0;
+				state.muted = false;
+				state.volume = ratioFromPointer(volume, lastVolumeX);
+				renderVolume();
+			});
+		});
+
+		const endVolumeDrag = (event: PointerEvent): void => {
+			if (!state.volumeDragging) return;
+			state.volumeDragging = false;
+			volume.classList.remove("is-dragging");
+			try {
+				volume.releasePointerCapture(event.pointerId);
+			} catch {
+				/* pointer already released */
+			}
+			if (volumeRaf) {
+				cancelAnimationFrame(volumeRaf);
+				volumeRaf = 0;
+			}
+			saveVolume();
+		};
+
+		volume.addEventListener("pointerup", endVolumeDrag);
+		volume.addEventListener("pointercancel", endVolumeDrag);
+
+		volume.addEventListener("keydown", (event) => {
+			let next = state.volume;
+			if (event.key === "ArrowRight" || event.key === "ArrowUp") next += VOLUME_STEP;
+			else if (event.key === "ArrowLeft" || event.key === "ArrowDown") next -= VOLUME_STEP;
+			else if (event.key === "Home") next = 0;
+			else if (event.key === "End") next = 1;
+			else return;
+			event.preventDefault();
+			state.muted = false;
+			state.volume = clamp(next, 0, 1);
+			renderVolume();
+			saveVolume();
+		});
+
+		muteBtn.addEventListener("click", () => {
+			state.muted = !state.muted;
+			renderVolume();
+		});
+
+		/* ---------------- shuffle / repeat ---------------- */
+
+		const applyShuffle = (): void => {
+			shuffleBtn.classList.toggle("is-active", state.shuffle);
+			shuffleBtn.setAttribute("aria-pressed", String(state.shuffle));
+			const label = state.shuffle ? "随机播放：开" : "随机播放：关";
+			shuffleBtn.setAttribute("aria-label", label);
+			shuffleBtn.title = label;
+		};
+
+		const applyRepeat = (): void => {
+			root.classList.remove("repeat-off", "repeat-one", "repeat-all");
+			root.classList.add(state.repeat === 0 ? "repeat-off" : state.repeat === 1 ? "repeat-one" : "repeat-all");
+			repeatBtn.classList.toggle("is-active", state.repeat !== 0);
+			const label = `循环模式：${REPEAT_LABELS[state.repeat]}`;
+			repeatBtn.setAttribute("aria-label", label);
+			repeatBtn.title = label;
+		};
+
+		shuffleBtn.addEventListener("click", () => {
+			state.shuffle = !state.shuffle;
+			if (state.shuffle) state.repeat = 0;
+			applyShuffle();
+			applyRepeat();
+		});
+
+		repeatBtn.addEventListener("click", () => {
+			state.repeat = (((state.repeat + 1) % 3) as RepeatMode);
+			if (state.repeat !== 0) state.shuffle = false;
+			applyShuffle();
+			applyRepeat();
+		});
+
+		/* ---------------- buttons ---------------- */
+
+		playBtn.addEventListener("click", togglePlay);
+		miniCover.addEventListener("click", togglePlay);
+		prevBtn.addEventListener("click", prevTrack);
+		nextBtn.addEventListener("click", nextTrack);
+		miniPrev.addEventListener("click", prevTrack);
+		miniNext.addEventListener("click", nextTrack);
+
+		orb.addEventListener("click", () => setMode("mini"));
+		miniExpand.addEventListener("click", () => setMode("panel"));
+		miniInfo.addEventListener("click", () => setMode("panel"));
+		miniHide.addEventListener("click", () => setMode("orb"));
+		hideBtn.addEventListener("click", () => setMode("orb"));
+		collapseBtn.addEventListener("click", () => setMode("mini"));
+
+		queueBtn.addEventListener("click", () => {
+			if (mode !== "panel") setMode("panel");
+			setPlaylistOpen(!playlistOpen);
+		});
+		playlistClose.addEventListener("click", () => setPlaylistOpen(false));
+
+		listEl.addEventListener("click", (event) => {
+			const target = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-track-index]");
+			if (!target) return;
+			const index = Number(target.dataset.trackIndex);
+			if (!Number.isInteger(index) || index < 0) return;
+			loadTrack(index, true);
+		});
+
+		/* ---------------- autoplay recovery ---------------- */
+
+		const resumeOnInteraction = (): void => {
+			if (!state.blocked || !state.wantPlay) return;
+			if (!audio.src || !audio.paused) return;
+			const promise = audio.play();
+			if (promise) {
+				promise
+					.then(() => {
+						state.blocked = false;
+					})
+					.catch(() => {
+						/* still blocked */
+					});
+			}
+		};
+
+		document.addEventListener("pointerdown", resumeOnInteraction, true);
+		document.addEventListener("keydown", resumeOnInteraction, true);
+
+		/* ---------------- init ---------------- */
+
+		loadVolume();
+		audio.preload = "auto";
+		audio.muted = false;
+		renderVolume();
+		saveVolume();
+		setMode("mini");
+		setPlaylistOpen(false);
+		setPlaying(false);
+		setLoading(false);
+		applyShuffle();
+		applyRepeat();
+		renderPlaylist();
+		renderProgress();
+		void fetchPlaylist();
+	};
+
+	boot();
+
+	const bootKey = "__asroundMusicPlayerBootBound";
+	const flags = window as unknown as Record<string, boolean | undefined>;
+	if (!flags[bootKey]) {
+		flags[bootKey] = true;
+		document.addEventListener("astro:page-load", boot);
+	}
+</script>
+
+<style is:global>
+	/* =========================================================
+	   Obsidian music player — hairline borders, #111 surfaces,
+	   accent violet (#c396f5) used sparingly.
+	   ========================================================= */
+	.music-player {
+		position: fixed;
+		right: 16px;
+		bottom: 16px;
+		z-index: 46;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 8px;
+
+		--mp-panel-bg: rgba(16, 15, 14, 0.94);
+		--mp-panel-bg-solid: #100f0e;
+		--mp-line: var(--border, rgba(255, 255, 255, 0.08));
+		--mp-line-strong: var(--line-strong, rgba(255, 255, 255, 0.13));
+		--mp-accent: var(--primary, #c396f5);
+		--mp-accent-soft: rgba(195, 150, 245, 0.12);
+		--mp-fg: var(--foreground, #f4f3f1);
+		--mp-fg-muted: var(--fg-muted, rgba(244, 243, 241, 0.6));
+		--mp-fg-label: var(--fg-label, rgba(244, 243, 241, 0.48));
+
+		color: var(--mp-fg);
+		user-select: none;
+		-webkit-user-select: none;
+	}
+
+	/* :where() keeps the reset at zero extra specificity so the component
+	   rules below (orb / mini cover / play button …) always win. */
+	.music-player :where(button) {
+		font: inherit;
+		color: inherit;
+		background: none;
+		border: 0;
+		padding: 0;
+		cursor: pointer;
+	}
+
+	.music-player :where(svg) {
+		width: 16px;
+		height: 16px;
+	}
+
+	.music-player :focus-visible {
+		outline: 2px solid var(--mp-accent);
+		outline-offset: 2px;
+	}
+
+	/* ---------------- generic icon button ---------------- */
+
+	.mp-icon-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 26px;
+		height: 26px;
+		border-radius: 7px;
+		border: 1px solid transparent;
+		color: var(--mp-fg-muted);
+		transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+	}
+
+	.mp-icon-btn:hover {
+		color: var(--mp-fg);
+		background: rgba(255, 255, 255, 0.06);
+		border-color: var(--mp-line);
+	}
+
+	.mp-icon-btn.is-active {
+		color: var(--mp-accent);
+		background: var(--mp-accent-soft);
+		border-color: rgba(195, 150, 245, 0.28);
+	}
+
+	.mp-icon-btn-lg {
+		width: 30px;
+		height: 30px;
+		border-radius: 8px;
+	}
+
+	/* ---------------- shared cover ---------------- */
+
+	.mp-cover-img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		animation: mp-rotate 9s linear infinite;
+		animation-play-state: paused;
+	}
+
+	.music-player.is-playing .mp-cover-img {
+		animation-play-state: running;
+	}
+
+	.mp-cover-veil {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		background: rgba(0, 0, 0, 0.46);
+		color: #fff;
+		opacity: 0;
+		transition: opacity 0.15s ease;
+	}
+
+	.mp-cover-veil svg {
+		width: 14px;
+		height: 14px;
+	}
+
+	.mp-mini-cover:hover .mp-cover-veil,
+	.mp-cover:hover .mp-cover-veil {
+		opacity: 1;
+	}
+
+	/* ---------------- icon state machine ---------------- */
+
+	.music-player .mp-ic-play,
+	.music-player .mp-ic-pause,
+	.music-player .mp-ic-spin {
+		display: none;
+	}
+
+	.music-player:not(.is-playing):not(.is-loading) .mp-ic-play {
+		display: block;
+	}
+
+	.music-player.is-playing:not(.is-loading) .mp-ic-pause {
+		display: block;
+	}
+
+	.music-player.is-loading .mp-ic-spin {
+		display: block;
+		animation: mp-rotate 0.9s linear infinite;
+	}
+
+	/* ---------------- hidden orb ---------------- */
+
+	.mp-orb {
+		position: relative;
+		display: none;
+		align-items: center;
+		justify-content: center;
+		width: 44px;
+		height: 44px;
+		border-radius: 999px;
+		border: 1px solid var(--mp-line-strong);
+		color: var(--mp-accent);
+		background: var(--mp-panel-bg);
+		-webkit-backdrop-filter: blur(12px);
+		backdrop-filter: blur(12px);
+		box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55), 0 0 0 3px rgba(195, 150, 245, 0.06);
+		transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+	}
+
+	.music-player.mode-orb .mp-orb {
+		display: inline-flex;
+		animation: mp-pop 0.22s ease-out;
+	}
+
+	.mp-orb:hover {
+		transform: translateY(-1px);
+		border-color: var(--accent-line, rgba(195, 150, 245, 0.38));
+		box-shadow: 0 14px 34px rgba(0, 0, 0, 0.6), 0 0 0 5px rgba(195, 150, 245, 0.08);
+	}
+
+	.mp-orb:active {
+		transform: translateY(0) scale(0.96);
+	}
+
+	.mp-orb-note {
+		width: 18px;
+		height: 18px;
+	}
+
+	.music-player.is-playing .mp-orb-note {
+		display: none;
+	}
+
+	.mp-orb-waves {
+		display: none;
+		align-items: flex-end;
+		gap: 3px;
+		height: 14px;
+	}
+
+	.music-player.is-playing .mp-orb-waves {
+		display: inline-flex;
+	}
+
+	.music-player.is-loading .mp-orb-waves {
+		display: none;
+	}
+
+	.mp-orb-waves i {
+		width: 2px;
+		height: 12px;
+		border-radius: 999px;
+		background: currentColor;
+		transform-origin: bottom;
+		animation: mp-wave 1.1s ease-in-out infinite;
+	}
+
+	.mp-orb-waves i:nth-child(2) {
+		animation-delay: 0.16s;
+	}
+
+	.mp-orb-waves i:nth-child(3) {
+		animation-delay: 0.32s;
+	}
+
+	/* ---------------- mini pill ---------------- */
+
+	.mp-mini {
+		display: none;
+		align-items: center;
+		gap: 8px;
+		width: min(276px, calc(100vw - 24px));
+		padding: 7px 9px 7px 8px;
+		border-radius: 999px;
+		border: 1px solid var(--mp-line);
+		background: var(--mp-panel-bg);
+		-webkit-backdrop-filter: blur(14px);
+		backdrop-filter: blur(14px);
+		box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+		transition: border-color 0.18s ease, box-shadow 0.18s ease;
+	}
+
+	.music-player.mode-mini .mp-mini {
+		display: flex;
+		animation: mp-rise 0.2s ease-out;
+	}
+
+	.music-player.is-playing.mode-mini .mp-mini {
+		border-color: rgba(195, 150, 245, 0.24);
+	}
+
+	.mp-mini-cover {
+		position: relative;
+		display: block;
+		flex: none;
+		width: 38px;
+		height: 38px;
+		border-radius: 999px;
+		overflow: hidden;
+		border: 1px solid var(--mp-line-strong);
+		background: #0d0d0c;
+	}
+
+	.mp-mini-info {
+		display: flex;
+		flex: 1 1 auto;
+		flex-direction: column;
+		gap: 1px;
+		min-width: 0;
+		text-align: left;
+		border-radius: 6px;
+	}
+
+	.mp-mini-title {
+		display: block;
+		font-size: 12.5px;
+		font-weight: 600;
+		line-height: 1.25;
+		color: var(--mp-fg);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.mp-mini-artist {
+		display: block;
+		font-size: 11px;
+		line-height: 1.25;
+		color: var(--mp-fg-muted);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.mp-mini-actions {
+		display: flex;
+		align-items: center;
+		gap: 1px;
+		flex: none;
+	}
+
+	.mp-mini-actions .mp-icon-btn {
+		width: 23px;
+		height: 23px;
+		border-radius: 6px;
+	}
+
+	.mp-mini-actions .mp-icon-btn svg {
+		width: 14px;
+		height: 14px;
+	}
+
+	/* ---------------- expanded panel ---------------- */
+
+	.mp-panel {
+		display: none;
+		width: min(312px, calc(100vw - 24px));
+		padding: 12px;
+		border-radius: 12px;
+		border: 1px solid var(--mp-line);
+		background: var(--mp-panel-bg);
+		-webkit-backdrop-filter: blur(16px);
+		backdrop-filter: blur(16px);
+		box-shadow: 0 20px 50px rgba(0, 0, 0, 0.62);
+	}
+
+	.music-player.mode-panel .mp-panel {
+		display: block;
+		animation: mp-rise 0.2s ease-out;
+	}
+
+	.mp-head {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.mp-cover {
+		position: relative;
+		flex: none;
+		width: 52px;
+		height: 52px;
+		border-radius: 999px;
+		overflow: hidden;
+		border: 1px solid var(--mp-line-strong);
+		background: #0d0d0c;
+		box-shadow: 0 0 0 3px rgba(195, 150, 245, 0.05);
+		transition: border-color 0.2s ease, box-shadow 0.2s ease;
+	}
+
+	.music-player.is-playing .mp-cover {
+		border-color: rgba(195, 150, 245, 0.34);
+		box-shadow: 0 0 0 3px rgba(195, 150, 245, 0.1);
+	}
+
+	.mp-meta {
+		flex: 1 1 auto;
+		min-width: 0;
+	}
+
+	.mp-title {
+		font-size: 13px;
+		font-weight: 600;
+		line-height: 1.3;
+		color: var(--mp-fg);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.mp-artist {
+		margin-top: 1px;
+		font-size: 11.5px;
+		line-height: 1.3;
+		color: var(--mp-fg-muted);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.mp-time {
+		margin-top: 3px;
+		font-size: 10.5px;
+		line-height: 1.2;
+		color: var(--mp-fg-label);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.mp-time-sep {
+		margin: 0 4px;
+		opacity: 0.6;
+	}
+
+	.mp-head-actions {
+		display: flex;
+		align-items: flex-start;
+		gap: 2px;
+		flex: none;
+	}
+
+	/* ---------------- progress ---------------- */
+
+	.mp-progress {
+		position: relative;
+		height: 4px;
+		margin: 12px 2px 11px;
+		border-radius: 999px;
+		background: rgba(255, 255, 255, 0.09);
+		cursor: pointer;
+		touch-action: none;
+		transition: height 0.15s ease, background 0.15s ease;
+	}
+
+	.mp-progress::before {
+		content: "";
+		position: absolute;
+		inset: -8px 0;
+	}
+
+	.mp-progress:hover,
+	.mp-progress.is-dragging {
+		height: 6px;
+		background: rgba(255, 255, 255, 0.13);
+	}
+
+	.mp-progress-fill {
+		position: absolute;
+		inset: 0 auto 0 0;
+		width: var(--mp-progress, 0%);
+		border-radius: 999px;
+		background: linear-gradient(90deg, rgba(195, 150, 245, 0.72), var(--mp-accent));
+		transition: width 0.08s linear;
+	}
+
+	.mp-progress.is-dragging .mp-progress-fill {
+		transition: none;
+	}
+
+	.mp-progress-knob {
+		position: absolute;
+		top: 50%;
+		left: var(--mp-progress, 0%);
+		width: 9px;
+		height: 9px;
+		margin-left: -4.5px;
+		border-radius: 999px;
+		background: var(--mp-accent);
+		box-shadow: 0 0 0 3px rgba(195, 150, 245, 0.16);
+		transform: translateY(-50%) scale(0);
+		transition: transform 0.15s ease;
+	}
+
+	.mp-progress:hover .mp-progress-knob,
+	.mp-progress.is-dragging .mp-progress-knob {
+		transform: translateY(-50%) scale(1);
+	}
+
+	.mp-progress:focus-visible {
+		outline: 2px solid rgba(195, 150, 245, 0.6);
+		outline-offset: 5px;
+	}
+
+	/* ---------------- controls ---------------- */
+
+	.mp-controls {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 10px;
+		margin-bottom: 11px;
+	}
+
+	.mp-play {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 40px;
+		height: 40px;
+		border-radius: 999px;
+		border: 1px solid rgba(195, 150, 245, 0.5);
+		color: var(--primary-fg, #120c1a);
+		background: var(--mp-accent);
+		box-shadow: 0 6px 18px rgba(195, 150, 245, 0.18);
+		transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease,
+			background 0.15s ease;
+	}
+
+	.mp-play:hover {
+		transform: translateY(-1px);
+		background: var(--primary-hover, #d4abff);
+		box-shadow: 0 8px 22px rgba(195, 150, 245, 0.26);
+	}
+
+	.mp-play:active {
+		transform: translateY(0) scale(0.97);
+	}
+
+	.mp-play:disabled {
+		opacity: 0.62;
+		cursor: default;
+		transform: none;
+		box-shadow: none;
+	}
+
+	.mp-play svg {
+		width: 17px;
+		height: 17px;
+	}
+
+	.mp-play .mp-ic-play {
+		margin-left: 1px;
+	}
+
+	.mp-repeat-ic {
+		display: none;
+	}
+
+	.music-player.repeat-off .mp-repeat-ic-off {
+		display: block;
+		opacity: 0.5;
+	}
+
+	.music-player.repeat-all .mp-repeat-ic-all {
+		display: block;
+	}
+
+	.music-player.repeat-one .mp-repeat-ic-one {
+		display: block;
+	}
+
+	/* ---------------- volume ---------------- */
+
+	.mp-bottom {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.mp-volume {
+		position: relative;
+		flex: 1 1 auto;
+		height: 4px;
+		min-width: 0;
+		border-radius: 999px;
+		background: rgba(255, 255, 255, 0.09);
+		cursor: pointer;
+		touch-action: none;
+		transition: height 0.15s ease, background 0.15s ease;
+	}
+
+	.mp-volume::before {
+		content: "";
+		position: absolute;
+		inset: -8px 0;
+	}
+
+	.mp-volume:hover,
+	.mp-volume.is-dragging {
+		height: 6px;
+		background: rgba(255, 255, 255, 0.13);
+	}
+
+	.mp-volume-fill {
+		position: absolute;
+		inset: 0 auto 0 0;
+		width: var(--mp-volume, 70%);
+		border-radius: 999px;
+		background: var(--mp-accent);
+		opacity: 0.85;
+	}
+
+	.mp-volume-knob {
+		position: absolute;
+		top: 50%;
+		left: var(--mp-volume, 70%);
+		width: 8px;
+		height: 8px;
+		margin-left: -4px;
+		border-radius: 999px;
+		background: var(--mp-accent);
+		transform: translateY(-50%) scale(0);
+		transition: transform 0.15s ease;
+	}
+
+	.mp-volume:hover .mp-volume-knob,
+	.mp-volume.is-dragging .mp-volume-knob {
+		transform: translateY(-50%) scale(1);
+	}
+
+	#mp-mute svg {
+		display: none;
+	}
+
+	#mp-mute[data-vol="mute"] .v-mute,
+	#mp-mute[data-vol="low"] .v-low,
+	#mp-mute[data-vol="high"] .v-high {
+		display: block;
+	}
+
+	#mp-mute[data-vol="mute"] {
+		color: var(--mark-no, #fd736d);
+	}
+
+	/* ---------------- playlist drawer ---------------- */
+
+	.mp-playlist {
+		display: none;
+		flex-direction: column;
+		width: min(312px, calc(100vw - 24px));
+		border-radius: 12px;
+		overflow: hidden;
+		border: 1px solid var(--mp-line);
+		background: var(--mp-panel-bg);
+		-webkit-backdrop-filter: blur(16px);
+		backdrop-filter: blur(16px);
+		box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+	}
+
+	.music-player.show-playlist .mp-playlist {
+		display: flex;
+		animation: mp-rise 0.2s ease-out;
+	}
+
+	.mp-playlist-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 9px 10px 8px 12px;
+		border-bottom: 1px solid var(--mp-line);
+	}
+
+	.mp-playlist-title {
+		margin: 0;
+		font-size: 12px;
+		font-weight: 600;
+		letter-spacing: 0.02em;
+		color: var(--mp-fg);
+	}
+
+	.mp-playlist-count {
+		color: var(--mp-fg-muted);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.mp-playlist-scroll {
+		max-height: 320px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		padding: 4px;
+	}
+
+	.mp-playlist-list {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.mp-track-btn {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		width: 100%;
+		padding: 6px 8px;
+		border-radius: 8px;
+		border: 1px solid transparent;
+		text-align: left;
+		color: var(--mp-fg-muted);
+		transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+	}
+
+	.mp-track-btn:hover {
+		background: rgba(255, 255, 255, 0.055);
+		color: var(--mp-fg);
+	}
+
+	.mp-track.is-current .mp-track-btn {
+		background: rgba(195, 150, 245, 0.1);
+		border-color: rgba(195, 150, 245, 0.22);
+		color: var(--mp-accent);
+	}
+
+	.mp-track-idx {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex: none;
+		width: 18px;
+		font-size: 10.5px;
+		color: var(--mp-fg-label);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.mp-track.is-current .mp-track-idx {
+		color: var(--mp-accent);
+	}
+
+	.mp-track-bars {
+		display: none;
+		align-items: flex-end;
+		gap: 2px;
+		height: 10px;
+	}
+
+	.mp-track.is-current .mp-track-bars {
+		display: inline-flex;
+	}
+
+	.mp-track.is-current .mp-track-num {
+		display: none;
+	}
+
+	.mp-track-bars i {
+		width: 2px;
+		height: 10px;
+		border-radius: 999px;
+		background: currentColor;
+		transform-origin: bottom;
+		animation: mp-wave 1s ease-in-out infinite;
+	}
+
+	.mp-track-bars i:nth-child(2) {
+		animation-delay: 0.18s;
+	}
+
+	.mp-track-bars i:nth-child(3) {
+		animation-delay: 0.36s;
+	}
+
+	.music-player:not(.is-playing) .mp-track.is-current .mp-track-bars i {
+		animation-play-state: paused;
+		opacity: 0.55;
+	}
+
+	.mp-track-cover {
+		flex: none;
+		width: 30px;
+		height: 30px;
+		border-radius: 6px;
+		object-fit: cover;
+		border: 1px solid var(--mp-line);
+		background: #0d0d0c;
+	}
+
+	.mp-track-meta {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+
+	.mp-track-title {
+		font-size: 12px;
+		line-height: 1.3;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.mp-track-artist {
+		font-size: 10.5px;
+		line-height: 1.3;
+		color: var(--mp-fg-muted);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.mp-track.is-current .mp-track-artist {
+		color: rgba(195, 150, 245, 0.72);
+	}
+
+	.mp-playlist-empty {
+		padding: 16px 10px;
+		font-size: 12px;
+		color: var(--mp-fg-muted);
+		text-align: center;
+	}
+
+	/* ---------------- toast ---------------- */
+
+	.mp-toast {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		max-width: min(312px, calc(100vw - 24px));
+		padding: 8px 9px 8px 10px;
+		border-radius: 9px;
+		border: 1px solid rgba(253, 115, 109, 0.42);
+		background: rgba(24, 12, 12, 0.96);
+		color: #ffd9d6;
+		font-size: 11.5px;
+		line-height: 1.4;
+		box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+		-webkit-backdrop-filter: blur(12px);
+		backdrop-filter: blur(12px);
+		animation: mp-rise 0.2s ease-out;
+	}
+
+	.mp-toast-ic {
+		flex: none;
+		width: 14px;
+		height: 14px;
+		color: var(--mark-no, #fd736d);
+	}
+
+	.mp-toast-text {
+		flex: 1 1 auto;
+	}
+
+	.mp-toast-close {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex: none;
+		width: 18px;
+		height: 18px;
+		border-radius: 5px;
+		color: rgba(255, 217, 214, 0.7);
+		transition: color 0.15s ease, background 0.15s ease;
+	}
+
+	.mp-toast-close svg {
+		width: 12px;
+		height: 12px;
+	}
+
+	.mp-toast-close:hover {
+		color: #fff;
+		background: rgba(255, 255, 255, 0.1);
+	}
+
+	/* ---------------- animations ---------------- */
+
+	@keyframes mp-rotate {
+		from {
+			transform: rotate(0deg);
+		}
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
+	@keyframes mp-wave {
+		0%,
+		100% {
+			transform: scaleY(0.35);
+		}
+		50% {
+			transform: scaleY(1);
+		}
+	}
+
+	@keyframes mp-rise {
+		from {
+			opacity: 0;
+			transform: translateY(6px) scale(0.98);
+		}
+		to {
+			opacity: 1;
+			transform: none;
+		}
+	}
+
+	@keyframes mp-pop {
+		from {
+			opacity: 0;
+			transform: scale(0.9);
+		}
+		to {
+			opacity: 1;
+			transform: none;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.music-player .mp-cover-img,
+		.music-player .mp-orb-waves i,
+		.music-player .mp-track-bars i,
+		.music-player .mp-ic-spin {
+			animation: none !important;
+		}
+	}
+
+	@media (max-width: 480px) {
+		.music-player {
+			right: 12px;
+			bottom: 12px;
+		}
+
+		.mp-mini,
+		.mp-panel,
+		.mp-playlist,
+		.mp-toast {
+			max-width: calc(100vw - 24px);
+		}
+
+		.mp-mini,
+		.mp-panel,
+		.mp-playlist {
+			width: calc(100vw - 24px);
+		}
+
+		.mp-playlist-scroll {
+			max-height: min(320px, 46vh);
+		}
+	}
+
+	@media print {
+		.music-player {
+			display: none !important;
+		}
+	}
+</style>

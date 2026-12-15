@@ -1,28 +1,17 @@
 {
+	"extends": "astro/tsconfigs/strict",
+	"include": [".astro/types.d.ts", "**/*"],
+	"exclude": ["dist"],
 	"compilerOptions": {
-		"target": "ESNext",
-		"module": "ESNext",
-		"moduleResolution": "bundler",
-		"jsx": "react-jsx",
-		"jsxImportSource": "react",
 		"baseUrl": ".",
+		"allowJs": true,
 		"strictNullChecks": true,
-		"allowJs": false,
-		"declaration": true,
-		"plugins": [
-			{
-				"name": "@astrojs/ts-plugin"
-			}
-		],
+		"noImplicitAny": false,
 		"paths": {
+			"@/*": ["src/*"],
 			"@components/*": ["src/components/*"],
-			"@assets/*": ["src/assets/*"],
-			"@constants/*": ["src/constants/*"],
-			"@utils/*": ["src/utils/*"],
-			"@i18n/*": ["src/i18n/*"],
 			"@layouts/*": ["src/layouts/*"],
-			"@/*": ["src/*"]
+			"@utils/*": ["src/utils/*"]
 		}
-	},
-	"include": ["src/**/*"]
+	}
 }

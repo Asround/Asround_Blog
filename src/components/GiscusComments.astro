@@ -1,0 +1,474 @@
+---
+import { giscus } from "../config";
+
+interface Props {
+	term: string;
+}
+
+const { term } = Astro.props;
+const discussionsUrl = `https://github.com/${giscus.repo}/discussions`;
+---
+
+{
+	giscus.enable && (
+		<section
+			id="article-comments"
+			class="comments-section no-print"
+			aria-labelledby="comments-heading"
+			data-pagefind-ignore="all"
+			data-comment-provider="giscus"
+			data-term={term}
+			data-repo={giscus.repo}
+			data-repo-id={giscus.repoId}
+			data-category={giscus.category}
+			data-category-id={giscus.categoryId}
+			data-lang={giscus.lang}
+			data-discussions-url={discussionsUrl}
+		>
+			<div class="comments-card">
+				<header class="comments-head">
+					<div class="comments-head-copy">
+						<p class="ah-eyebrow">DISCUSSIONS · 评论交流</p>
+						<h2 id="comments-heading" class="comments-title">
+							评论
+						</h2>
+						<p class="comments-hint">使用 GitHub 账号留言，支持 Markdown、代码和公式。</p>
+					</div>
+					<a
+						class="comments-github"
+						href={discussionsUrl}
+						target="_blank"
+						rel="noopener noreferrer"
+						data-no-swup
+					>
+						<span>GitHub 讨论区</span>
+						<span aria-hidden="true">↗</span>
+					</a>
+				</header>
+
+				<details class="comments-help">
+					<summary>Markdown 与公式写法</summary>
+					<div class="comments-help-body">
+						<p>
+							支持加粗、链接与代码块。代码块用三个反引号包围，并在开头注明语言（如
+							<code>python</code>）。
+						</p>
+						<p>
+							行内公式：<code>{"$`E=mc^2`$"}</code>；行间公式用独占一行的
+							<code>{"$$"}</code> 包围，公式前后留空行。
+						</p>
+						<p>可先点击「预览」确认效果，再发布评论。留言及 GitHub 用户名会公开显示。</p>
+					</div>
+				</details>
+
+				<div class="comments-placeholder" data-comments-placeholder data-state="waiting">
+					<div class="comments-status" data-comments-status role="status" aria-live="polite">
+						滚动到此处时加载评论。
+					</div>
+
+					<p class="comments-draft" data-comments-draft hidden>
+						重新加载会清空尚未发送的留言，请先复制保存。
+					</p>
+
+					<div class="comments-actions" data-comments-actions hidden>
+						<button
+							type="button"
+							class="ah-btn-primary ah-btn-primary-sm comments-retry"
+							data-comments-retry
+						>
+							重新加载
+						</button>
+						<a
+							class="comments-actions-link"
+							href={discussionsUrl}
+							target="_blank"
+							rel="noopener noreferrer"
+						>
+							前往 GitHub 讨论区
+						</a>
+					</div>
+				</div>
+
+				<div
+					id="giscus-host"
+					class="giscus-host is-collapsed"
+					aria-busy="false"
+					aria-hidden="true"
+					inert
+				></div>
+			</div>
+		</section>
+	)
+}
+
+<script>
+	import { mountGiscus, type CommentState } from "../utils/giscus-controller";
+
+	const STATUS: Record<CommentState, string> = {
+		waiting: "滚动到此处时加载评论。",
+		loading: "正在加载评论…",
+		ready: "",
+		slow: "评论加载超时，可能受 GitHub 网络、域名授权或浏览器策略拦截影响，可重新加载或前往 GitHub 讨论区。",
+		warning: "评论服务暂时出现异常，已保留评论区域，可稍后再试。",
+		limited: "评论服务暂时限流，请稍后再试或前往 GitHub 讨论区。",
+		configuration: "评论仓库或分类配置暂不可用，请稍后重试或前往 GitHub 讨论区。",
+		error: "评论服务连接失败或已被浏览器拦截，请重试或前往 GitHub 讨论区。",
+		reload: "评论组件加载失败，请刷新页面后重试。",
+	};
+
+	let teardownCurrent: (() => void) | undefined;
+	let booted = false;
+
+	function teardown() {
+		teardownCurrent?.();
+		teardownCurrent = undefined;
+	}
+
+	function boot() {
+		teardown();
+		booted = true;
+
+		const section = document.getElementById("article-comments");
+		const host = document.getElementById("giscus-host");
+		if (!(section instanceof HTMLElement) || !(host instanceof HTMLElement)) return;
+
+		const placeholderEl = section.querySelector<HTMLElement>("[data-comments-placeholder]");
+		const statusEl = section.querySelector<HTMLElement>("[data-comments-status]");
+		const actionsEl = section.querySelector<HTMLElement>("[data-comments-actions]");
+		const draftEl = section.querySelector<HTMLElement>("[data-comments-draft]");
+		const retryBtn = section.querySelector<HTMLButtonElement>("[data-comments-retry]");
+
+		let state: CommentState = "waiting";
+
+		const render = (next: CommentState, dataReady: boolean) => {
+			state = next;
+			const showHost = dataReady;
+			const showPlaceholder = next !== "ready";
+			const showActions = next !== "waiting" && next !== "loading" && next !== "ready";
+			const keepsEditor = dataReady && (next === "warning" || next === "limited");
+
+			section.dataset.commentState = next;
+			section.dataset.commentReady = showHost ? "true" : "false";
+
+			if (placeholderEl) {
+				placeholderEl.hidden = !showPlaceholder;
+				placeholderEl.dataset.state = next;
+			}
+			if (statusEl) {
+				statusEl.textContent =
+					next === "limited" && dataReady
+						? "评论服务暂时限流，请稍后再试；若未登录，可尝试在下方登录 GitHub。"
+						: STATUS[next];
+			}
+			if (actionsEl) {
+				actionsEl.hidden = !showActions;
+			}
+			if (draftEl) {
+				draftEl.hidden = !keepsEditor;
+			}
+			if (retryBtn) {
+				retryBtn.textContent =
+					next === "reload" ? "刷新页面" : next === "slow" ? "重新加载" : "重试加载";
+			}
+
+			host.classList.toggle("is-ready", showHost);
+			host.classList.toggle("is-collapsed", !showHost);
+			host.setAttribute("aria-busy", next === "loading" ? "true" : "false");
+			host.setAttribute("aria-hidden", showHost ? "false" : "true");
+			host.inert = !showHost;
+		};
+
+		const cfg = {
+			repo: section.dataset.repo || "",
+			repoId: section.dataset.repoId || "",
+			category: section.dataset.category || "",
+			categoryId: section.dataset.categoryId || "",
+			lang: section.dataset.lang || "zh-CN",
+		};
+		const term = section.dataset.term || "/";
+
+		let controller: ReturnType<typeof mountGiscus> | undefined;
+
+		const retry = () => {
+			if (state === "reload") {
+				window.location.reload();
+				return;
+			}
+			controller?.retry();
+		};
+
+		retryBtn?.addEventListener("click", retry);
+		render("waiting", false);
+		controller = mountGiscus(host, cfg, term, render);
+
+		teardownCurrent = () => {
+			retryBtn?.removeEventListener("click", retry);
+			controller?.destroy();
+			controller = undefined;
+			host.classList.remove("is-ready");
+			host.classList.add("is-collapsed");
+			host.setAttribute("aria-busy", "false");
+			host.setAttribute("aria-hidden", "true");
+			host.inert = true;
+		};
+	}
+
+	document.addEventListener("astro:page-load", boot);
+	document.addEventListener("astro:before-swap", teardown);
+
+	// Astro ClientRouter fires astro:page-load on the first page as well. This
+	// load-event fallback keeps non-router pages (and the dev server) working.
+	const fallbackBoot = () => {
+		if (!booted) boot();
+	};
+	if (document.readyState === "complete") fallbackBoot();
+	else window.addEventListener("load", fallbackBoot, { once: true });
+</script>
+
+<style>
+	.comments-section {
+		margin-top: 44px;
+		scroll-margin-top: 88px;
+	}
+
+	.comments-section:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: 4px;
+	}
+
+	.comments-card {
+		padding: 26px;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: #111;
+	}
+
+	.comments-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 16px;
+	}
+
+	.comments-head-copy {
+		min-width: 0;
+	}
+
+	.ah-eyebrow {
+		margin: 0 0 6px;
+	}
+
+	.comments-title {
+		margin: 0;
+		font-size: 1.35rem;
+		font-weight: 700;
+		letter-spacing: -0.02em;
+		line-height: 1.2;
+		color: var(--foreground);
+	}
+
+	.comments-hint {
+		margin: 7px 0 0;
+		font-size: 13.5px;
+		line-height: 1.65;
+		color: var(--fg-muted);
+	}
+
+	.comments-github {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		flex-shrink: 0;
+		padding: 7px 11px;
+		border: 1px solid var(--accent-line);
+		border-radius: 7px;
+		background: var(--accent-wash);
+		color: var(--primary);
+		font-size: 12.5px;
+		font-weight: 600;
+		line-height: 1.2;
+		text-decoration: none;
+		transition:
+			background-color 0.15s ease,
+			border-color 0.15s ease,
+			color 0.15s ease;
+	}
+
+	.comments-github:hover {
+		border-color: var(--primary);
+		background: rgba(195, 150, 245, 0.2);
+		color: var(--primary-hover);
+	}
+
+	.comments-github:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: 3px;
+	}
+
+	.comments-help {
+		margin-top: 18px;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--background);
+	}
+
+	.comments-help summary {
+		padding: 11px 14px;
+		color: var(--primary);
+		font-size: 13px;
+		font-weight: 600;
+		line-height: 1.4;
+		cursor: pointer;
+		list-style-position: inside;
+	}
+
+	.comments-help summary::marker {
+		color: var(--primary);
+	}
+
+	.comments-help summary:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: -2px;
+		border-radius: 7px;
+	}
+
+	.comments-help-body {
+		padding: 0 14px 14px;
+		color: var(--fg-muted);
+		font-size: 12.5px;
+		line-height: 1.8;
+	}
+
+	.comments-help-body p {
+		margin: 0;
+	}
+
+	.comments-help-body p + p {
+		margin-top: 6px;
+	}
+
+	.comments-help-body code {
+		padding: 1px 5px;
+		border: 1px solid var(--accent-line);
+		border-radius: 4px;
+		background: rgba(195, 150, 245, 0.1);
+		color: var(--primary);
+		font-size: 12px;
+		overflow-wrap: anywhere;
+	}
+
+	.comments-placeholder {
+		margin-top: 16px;
+		padding: 16px 18px;
+		border: 1px dashed var(--line-strong);
+		border-radius: 8px;
+		background: var(--background);
+		color: var(--fg-body);
+	}
+
+	.comments-placeholder[data-state="error"],
+	.comments-placeholder[data-state="configuration"],
+	.comments-placeholder[data-state="reload"] {
+		border-color: rgba(253, 115, 109, 0.35);
+		background: #0d0d0c;
+	}
+
+	.comments-placeholder[data-state="slow"],
+	.comments-placeholder[data-state="warning"],
+	.comments-placeholder[data-state="limited"] {
+		border-color: var(--accent-line);
+		background: #0d0d0c;
+	}
+
+	.comments-status {
+		color: var(--fg-body);
+		font-size: 13px;
+		line-height: 1.65;
+	}
+
+	.comments-placeholder[data-state="waiting"] .comments-status,
+	.comments-placeholder[data-state="loading"] .comments-status {
+		color: var(--fg-muted);
+	}
+
+	.comments-draft {
+		margin: 8px 0 0;
+		padding-left: 10px;
+		border-left: 2px solid var(--accent-line);
+		color: var(--fg-muted);
+		font-size: 12px;
+		line-height: 1.65;
+	}
+
+	.comments-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 14px;
+		margin-top: 12px;
+	}
+
+	.comments-retry {
+		font-family: var(--font-base);
+	}
+
+	.comments-actions-link {
+		color: var(--primary);
+		font-size: 12.5px;
+		font-weight: 550;
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+
+	.comments-actions-link:hover {
+		color: var(--primary-hover);
+	}
+
+	.comments-actions-link:focus-visible,
+	.comments-retry:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: 3px;
+	}
+
+	.giscus-host {
+		height: 0;
+		min-height: 0;
+		margin-top: 0;
+		overflow: hidden;
+		opacity: 0;
+		visibility: hidden;
+		pointer-events: none;
+	}
+
+	.giscus-host.is-ready {
+		height: auto;
+		min-height: 0;
+		margin-top: 18px;
+		overflow: visible;
+		opacity: 1;
+		visibility: visible;
+		pointer-events: auto;
+	}
+
+	.giscus-host.is-collapsed {
+		height: 0;
+		min-height: 0;
+		margin-top: 0;
+		overflow: hidden;
+		opacity: 0;
+		visibility: hidden;
+		pointer-events: none;
+	}
+
+	@media (max-width: 640px) {
+		.comments-card {
+			padding: 20px;
+		}
+
+		.comments-github {
+			width: 100%;
+			justify-content: center;
+		}
+	}
+</style>
