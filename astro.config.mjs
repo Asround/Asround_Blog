@@ -3,6 +3,9 @@ import { unified } from "@astrojs/markdown-remark";
 import { pluginCollapsibleSections } from "@expressive-code/plugin-collapsible-sections";
 import { pluginLineNumbers } from "@expressive-code/plugin-line-numbers";
 import { defineConfig } from "astro/config";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { parseFrontmatter } from "@astrojs/markdown-remark";
 import expressiveCode from "astro-expressive-code";
 import rehypeAutolinkHeadings from "rehype-autolink-headings";
 import rehypeComponents from "rehype-components";
@@ -31,6 +34,18 @@ import { remarkMermaid } from "./src/plugins/remark-mermaid.js";
 const TIKTOK_FONT_STACK =
 	"'TikTokSans-VariableFont_opsz,slnt,wdth,wght', '方正黑体-简体', sans-serif";
 const CODE_FONT_STACK = "'JetBrains Mono', '方正黑体-简体', sans-serif";
+
+function listMarkdownFiles(directory) {
+ return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+  const target = path.join(directory, entry.name);
+  return entry.isDirectory() ? listMarkdownFiles(target) : entry.isFile() && entry.name.toLowerCase().endsWith(".md") ? [target] : [];
+ });
+}
+const articleFrontmatter = listMarkdownFiles("./src/content/posts").map((file) => ({
+ file,
+ data: parseFrontmatter(readFileSync(file, "utf8")).frontmatter,
+ slug: path.relative("./src/content/posts", file).replace(/\\/g, "/").replace(/\.md$/i, "").replace(/\/index$/i, "").toLowerCase(),
+}));
 
 export default defineConfig({
 	site: "https://asround-blog.pages.dev/",
@@ -96,24 +111,10 @@ export default defineConfig({
 		sitemap({
 			filter: (page) => {
 				const url = new URL(page);
-				const path = url.pathname;
-				
-				// Exclude /posts/ index page
-				if (path === '/posts/') return false;
-				
-				// For /posts/ article pages, only include lowercase canonical versions
-				// The canonical version is the one with lowercase slug
-				if (path.startsWith('/posts/')) {
-					const slug = path.replace('/posts/', '').replace(/\/$/, '');
-					// If slug has uppercase, it's a legacy duplicate - exclude it
-					// The lowercase version will be included
-					if (/[A-Z]/.test(slug)) {
-						// Check if this is actually a permalink (which shouldn't have /posts/ prefix)
-						// Permalinks are at root level, not under /posts/
-						return false;
-					}
-				}
-				
+				if (url.pathname === "/posts/") return false;
+				if (!url.pathname.startsWith("/posts/")) return true;
+				const slug = url.pathname.slice("/posts/".length).replace(/\/$/, "");
+				if (articleFrontmatter.some(({ slug: sourceSlug, data }) => slug.toLowerCase() === sourceSlug && (data.permalink || data.alias))) return false;
 				return true;
 			},
 		}),
