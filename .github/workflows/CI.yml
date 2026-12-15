@@ -1,0 +1,121 @@
+name: Fuwari-yCENzh CI
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Content, tests and Astro check
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check content, comment config, tests and Astro
+        run: pnpm check:local
+        env:
+          ENABLE_CONTENT_SYNC: false
+
+      - name: Install browsers for regression tests
+        run: pnpm exec playwright-core install --with-deps chromium firefox webkit
+
+      - name: Check comments, reading, search, sharing, chapters, images and print
+        timeout-minutes: 25
+        env:
+          ENABLE_CONTENT_SYNC: false
+          PLAYWRIGHT_CHANNEL: chromium
+        run: node scripts/run-browser-checks.mjs
+
+      - name: Save browser test evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: browser-test-evidence
+          path: .git/prove-it-*
+          include-hidden-files: true
+          retention-days: 7
+
+  build:
+    name: Astro Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run Astro Build
+        run: pnpm astro build
+        env:
+          ENABLE_CONTENT_SYNC: false
+
+      - name: Verify every emitted article and feed image
+        run: node scripts/check-image-integrity.mjs --built=dist
+
+      - name: Generate the production search index
+        run: pnpm exec pagefind --site dist
+
+      - name: Check published article links, chapter anchors and attachments
+        run: node scripts/check-links.mjs --built=dist
+
+      - name: Install Chromium for production checks
+        run: pnpm exec playwright-core install --with-deps chromium
+
+      - name: Check the generated production search and article navigation
+        timeout-minutes: 5
+        env:
+          PLAYWRIGHT_CHANNEL: chromium
+        run: node scripts/test-production-search.mjs
+
+      - name: Measure desktop production performance
+        timeout-minutes: 8
+        env:
+          PLAYWRIGHT_CHANNEL: chromium
+        run: |
+          node scripts/test-performance.mjs
+          node scripts/check-performance.mjs --report=.git/performance-report.json
+
+      - name: Save desktop performance measurements
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: desktop-performance
+          path: .git/performance-report.json
+          include-hidden-files: true
+          retention-days: 14
