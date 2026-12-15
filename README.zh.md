@@ -20,3 +20,6 @@
 
 - 基于原始 [Mizuki](https://github.com/matsuzaka-yuki/mizuki) 模板
 
+## 关于本站
+
+本站最早基于 [Mizuki](https://github.com/matsuzaka-yuki/mizuki) 主题搭建，后来参考 [AI Hero](https://www.aihero.dev/) 的网站风格进行了重构。
