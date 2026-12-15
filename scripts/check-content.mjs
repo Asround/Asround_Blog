@@ -11,7 +11,8 @@ export const projectRoot = fileURLToPath(new URL("../", import.meta.url));
 // 从 Astro 自身的依赖解析 Markdown/YAML，沿用项目安装的解析器，不增加依赖。
 const astroRequire = createRequire(import.meta.resolve("astro/package.json"));
 const markdownRequire = createRequire(astroRequire.resolve("@astrojs/markdown-remark"));
-const { load: loadYAML } = astroRequire("js-yaml");
+const { parse: parseYAML } = astroRequire("yaml");
+const loadYAML = (text) => parseYAML(text, { schema: "yaml-1.1" });
 const { unified } = await import(pathToFileURL(markdownRequire.resolve("unified")).href);
 const { default: remarkParse } = await import(pathToFileURL(markdownRequire.resolve("remark-parse")).href);
 const { slug } = await import(pathToFileURL(astroRequire.resolve("github-slugger")).href);
@@ -162,7 +163,7 @@ export async function auditContent({ documents, root = projectRoot, permalink = 
 		let raw;
 		try { raw = loadYAML(frontmatter[1]); }
 		catch (error) {
-			add("error", "yaml", file, (error.mark?.line ?? 0) + 2, error.reason || error.message);
+			add("error", "yaml", file, (error.linePos?.[0]?.line ?? 0) + 1, error.reason || error.message);
 			continue;
 		}
 		const checked = postSchema.safeParse(raw);

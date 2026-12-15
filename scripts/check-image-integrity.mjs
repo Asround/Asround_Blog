@@ -77,8 +77,8 @@ export async function checkRenderedImages({ base, built, snapshot }) {
 				if (built) html = await readFile(path.join(root, decodeURIComponent(route), "index.html"), "utf8");
 				else { const response = await fetch(new URL(route, base), { signal: AbortSignal.timeout(30000) }); assert.ok(response.ok, `Article HTTP ${response.status}: ${route}`); html = await response.text(); }
 				const document = parse(html);
-				const body = document.querySelectorAll("#post-container .markdown-content img");
-				const cover = document.querySelector("#post-cover img");
+				const body = document.querySelectorAll("#article-prose img");
+				const cover = document.querySelector("#article-content .article-cover-wrap img");
 				const images = cover ? [cover, ...body] : body;
 				assert.equal(images.length, post.references.length, `Image count: ${route}`);
 				for (let index = 0; index < images.length; index++) {
@@ -95,7 +95,7 @@ export async function checkRenderedImages({ base, built, snapshot }) {
 					try {
 						await page.route(/https:\/\/(?:giscus\.app|www\.clarity\.ms|www\.googletagmanager\.com)\//, route => route.abort());
 						await page.goto(new URL(route, base).href, { waitUntil: "domcontentloaded" });
-						await page.locator("#post-container .markdown-content img, #post-cover img").evaluateAll(async images => {
+						await page.locator("#article-prose img, #article-content .article-cover-wrap img").evaluateAll(async images => {
 							for (const image of images) image.loading = "eager";
 							await Promise.all(images.map(image => image.decode()));
 							if (images.some(image => !image.naturalWidth)) throw new Error("Undecodable image");
