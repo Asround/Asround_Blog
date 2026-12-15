@@ -9,9 +9,8 @@
  *     `data-fancybox` value (e.g. `album-<id>`), finite carousel, preload 2.
  *   • Diary — `[data-diary-gallery] a[data-fancybox]`, grouped per diary entry.
  *
- * Legacy `data-pswp-*` markup from the PhotoSwipe era is intercepted in the
- * capture phase so only Fancybox opens (no double lightbox), without having to
- * touch BaseLayout.astro.
+ * Legacy `data-pswp-*` gallery markup is intercepted in the capture phase so
+ * only Fancybox opens (single lightbox handler).
  *
  * Also owns the one-time delegated `.copy-btn` handler and code-block folding,
  * because BaseLayout imports this module and `mermaid-init.ts` only.
@@ -147,7 +146,7 @@ function collectArticleImages(): HTMLImageElement[] {
 }
 
 /* ------------------------------------------------------------------------- */
-/* Legacy (PhotoSwipe-era) galleries                                          */
+/* Legacy dimension-annotated galleries                                       */
 /* ------------------------------------------------------------------------- */
 
 function legacyGroupFor(link: HTMLAnchorElement): HTMLAnchorElement[] {
@@ -204,8 +203,7 @@ function onLightboxClick(event: MouseEvent) {
 	const target = event.target;
 	if (!(target instanceof Element)) return;
 
-	// Fancybox only rewrites the src of content images, so the legacy PhotoSwipe
-	// handlers must be suppressed before they reach the link/target.
+	// Intercept legacy dimension-annotated gallery anchors so Fancybox handles them directly.
 	const legacyLink = target.closest<HTMLAnchorElement>(LEGACY_LINK_SELECTOR);
 	if (legacyLink) {
 		event.preventDefault();

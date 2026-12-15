@@ -1353,19 +1353,21 @@ try {
 		);
 		await screenshot("22c-codeblock-collapsed.png");
 
-		// Favicon alignment check (matches original site: dark/light SVG only, no Mizuki .ico)
+		// Favicon alignment check (Decision 23: unified dark SVG only, no light favicon or Mizuki .ico)
 		const faviconCheck = await page.evaluate(() => {
 			const links = [...document.querySelectorAll('link[rel*="icon"]')].map((el) => ({
 				rel: el.getAttribute("rel"),
 				href: el.getAttribute("href"),
 				media: el.getAttribute("media"),
 			}));
-			const hasDark = links.some((l) => l.href === "/favicon/favicon-dark.svg" && l.media === "(prefers-color-scheme: dark)");
-			const hasLight = links.some((l) => l.href === "/favicon/favicon-light.svg" && l.media === "(prefers-color-scheme: light)");
+			const hasDark = links.some((l) => l.href === "/favicon/favicon-dark.svg" && !l.media);
+			const hasLight = links.some(
+				(l) => (l.href || "").includes("favicon-light") || (l.media || "").includes("light"),
+			);
 			const hasIco = links.some((l) => (l.href || "").includes(".ico"));
 			return { hasDark, hasLight, hasIco, links };
 		});
-		expect("网站 Favicon 与原项目一致（仅 dark/light SVG，无 Mizuki .ico）", faviconCheck.hasDark && faviconCheck.hasLight && !faviconCheck.hasIco, JSON.stringify(faviconCheck.links));
+		expect("网站 Favicon 遵循固定暗色（仅 favicon-dark.svg，无亮色与 .ico）", faviconCheck.hasDark && !faviconCheck.hasLight && !faviconCheck.hasIco, JSON.stringify(faviconCheck.links));
 
 		// Check a real language-tagged code block (```py in /print-Edge/) for Shiki syntax highlighting + "py" badge
 		await page.goto(`${origin}/print-Edge/`, { waitUntil: "load" });
