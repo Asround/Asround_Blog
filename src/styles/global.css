@@ -10,11 +10,11 @@
 	font-weight: 300 900;
 	font-style: normal;
 	font-display: swap;
-	unicode-range: U+0000-007F;
+	unicode-range: U+0000-00FF, U+2018-201F;
 }
 
 /* Alias for canvas consumers that pass the family name without quotes.
-   Same TikTok Sans file and same ASCII range — not another typeface. */
+   Same TikTok Sans file and same Latin-1 + smart-quotes range — not another typeface. */
 @font-face {
 	font-family: "TikTokSans-VariableFont_opsz";
 	src:
@@ -23,7 +23,7 @@
 	font-weight: 300 900;
 	font-style: normal;
 	font-display: swap;
-	unicode-range: U+0000-007F;
+	unicode-range: U+0000-00FF, U+2018-201F;
 }
 
 @font-face {
@@ -152,6 +152,13 @@ pre,
 .expressive-code .gutter,
 .expressive-code .gutter * {
 	font-family: var(--font-code) !important;
+}
+
+.expressive-code button,
+.expressive-code button *,
+.expressive-code .header,
+.expressive-code .title {
+	font-family: var(--font-base) !important;
 }
 
 [hidden] {

@@ -94,6 +94,7 @@ const searchI18n = {
 	}
 
 	let pagefindModule: any = null;
+	let pagefindFailed = false;
 	let fallbackIndex: FallbackItem[] | null = null;
 	let activeIdx = -1;
 	let searchToken = 0;
@@ -148,13 +149,14 @@ const searchI18n = {
 				fallbackIndex = [];
 			}
 		}
-		if (!pagefindModule) {
+		if (!pagefindModule && !pagefindFailed) {
 			try {
 				const pfPath = "/pagefind/pagefind.js";
 				pagefindModule = await import(/* @vite-ignore */ pfPath);
 				await pagefindModule.init?.();
 			} catch {
 				pagefindModule = null;
+				pagefindFailed = true;
 			}
 		}
 	}

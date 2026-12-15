@@ -443,9 +443,10 @@ try {
 		await screenshot("01-about-blockquote-font.png");
 
 		// Expressive Code blocks only exist on pages with fenced code, so prove
-		// code/pre/h* stay locked on a tutorial page as well.
+		// code/pre/h* and Expressive Code control buttons stay locked on a tutorial page as well.
 		const CODE_PAGE = "/csv_to_xlsx/";
 		await page.goto(`${origin}${CODE_PAGE}`, { waitUntil: "load" });
+		await wait(300);
 		const codeFonts = await page.evaluate(() => {
 			const read = (selector) => {
 				const el = document.querySelector(selector);
@@ -461,6 +462,11 @@ try {
 					button: read("button"),
 					nav: read("nav"),
 					footer: read("footer"),
+					copyBtn: read(".expressive-code .copy-btn"),
+					collapseBtn: read(".expressive-code .collapse-toggle-btn"),
+					fontSizeBtn: read(".font-size-btn"),
+					tocToggle: read(".toc-toggle"),
+					railAction: read(".rail-action"),
 				},
 				code: {
 					code: read(".ah-prose pre code"),
@@ -1791,9 +1797,267 @@ try {
 		}
 	});
 
-	/* ---------------- Check 9 — error guard ------------------------------- */
+	/* ---------------- Check 9 — Phase 4-B visual, mobile & runtime fixes --- */
 
-	await runStep(9, "No page errors / no local console errors", async () => {
+	await runStep(9, "Phase 4-B fixes: outdated notice, TOC dedup, footer, mobile code, GitHub 403, SPA recovery & Latin-1", async () => {
+		// 1) D-54 outdated notice + D-49 TOC numbering deduplication
+		const ZTRANS = "/posts/2026-01-10_z-trans_parameter-derivation-method/";
+		await page.goto(`${origin}${ZTRANS}`, { waitUntil: "load" });
+		await wait(300);
+		const ztransInfo = await page.evaluate(() => {
+			const notice = document.querySelector("[data-outdated-notice]");
+			const noticeVisible = notice ? getComputedStyle(notice).display !== "none" : false;
+			const noticeText = notice?.textContent?.trim() || "";
+			const tocItems = [...document.querySelectorAll("#desktop-toc-list .toc-item a")].map((a) => ({
+				text: a.querySelector(".toc-text")?.textContent?.trim() || "",
+				marker: a.querySelector(".toc-marker")?.textContent?.trim() || "",
+				fullText: a.textContent?.replace(/\s+/g, " ").trim() || "",
+			}));
+			const firstManual = tocItems.find((item) => /^1\.\s*/.test(item.text));
+			const fonts = [...document.fonts]
+				.filter((f) => f.family.includes("TikTokSans-VariableFont_opsz"))
+				.map((f) => ({ family: f.family, unicodeRange: f.unicodeRange, status: f.status }));
+			return { noticeVisible, noticeText, firstManual, tocCount: tocItems.length, fonts };
+		});
+		expect(
+			"D-54: 每篇文章显示过时提醒卡片（无时间阈值）",
+			ztransInfo.noticeVisible && ztransInfo.noticeText.includes("可能已经过时"),
+			ztransInfo.noticeText.slice(0, 80),
+		);
+		expect(
+			"D-49: 标题自带『1. 』序号时 TOC 不再叠加重复自动编号",
+			Boolean(ztransInfo.firstManual) && ztransInfo.firstManual.marker === "" && !/^1\.\s*1\./.test(ztransInfo.firstManual.fullText),
+			JSON.stringify(ztransInfo.firstManual),
+		);
+		expect(
+			"D-47: TikTok Sans unicode-range 扩展覆盖 Latin-1 (U+0000-00FF) 与弯引号 (U+2018-201F)",
+			ztransInfo.fonts.length > 0 &&
+				ztransInfo.fonts.every((f) => /U\+0+-0*FF/i.test(f.unicodeRange) && /2018-201F/i.test(f.unicodeRange)),
+			JSON.stringify(ztransInfo.fonts),
+		);
+		await screenshot("30-toc-dedup-and-outdated.png");
+
+		// 2) D-39 Desktop footer vs MusicPlayer non-overlap + D-50 coverPosition
+		await page.goto(`${origin}/`, { waitUntil: "load" });
+		await wait(300);
+		await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+		await wait(250);
+		const desktopFooterCheck = await page.evaluate(() => {
+			const topPillCount = document.querySelectorAll(".site-footer .top-pill").length;
+			const footerLeft = document.querySelector(".site-footer .footer-left")?.getBoundingClientRect();
+			const mp = document.getElementById("music-player")?.getBoundingClientRect();
+			const overlaps =
+				Boolean(footerLeft && mp && mp.width > 0 && mp.height > 0) &&
+				!(
+					footerLeft.right <= mp.left ||
+					footerLeft.left >= mp.right ||
+					footerLeft.bottom <= mp.top ||
+					footerLeft.top >= mp.bottom
+				);
+			return {
+				topPillCount,
+				overlaps,
+				footerBottom: footerLeft ? Math.round(footerLeft.bottom) : null,
+				mpTop: mp ? Math.round(mp.top) : null,
+			};
+		});
+		expect(
+			"D-39 (桌面端): 已删除页脚重复 .top-pill 且页脚文字不与音乐播放器重叠",
+			desktopFooterCheck.topPillCount === 0 && !desktopFooterCheck.overlaps,
+			JSON.stringify(desktopFooterCheck),
+		);
+
+		// D-50: coverPosition on PDF-decrypt article cover
+		await page.goto(`${origin}/PDF-decrypt/`, { waitUntil: "load" });
+		await wait(200);
+		const coverPos = await page.evaluate(() => {
+			const img = document.querySelector(".article-cover-img");
+			return img ? getComputedStyle(img).objectPosition : null;
+		});
+		expect(
+			"D-50: 带字封面 coverPosition 生效（PDF-decrypt 为 left center / 0% 50%）",
+			coverPos === "0% 50%",
+			String(coverPos),
+		);
+
+		// D-52: fallback search-index.json cleaned of LaTeX commands
+		const searchIndexCheck = await page.evaluate(async () => {
+			const res = await fetch("/search-index.json");
+			const items = await res.json();
+			const mathItem = items.find((item) => String(item.url || "").includes("Normal-distribution"));
+			const hasRawLatex = /\\frac|\$\$/.test(mathItem?.excerpt || "");
+			return { ok: res.ok && Boolean(mathItem) && !hasRawLatex, excerpt: (mathItem?.excerpt || "").slice(0, 120) };
+		});
+		expect(
+			"D-52: 降级搜索索引摘要已清理明显 LaTeX 命令（无 \\frac / $$）",
+			searchIndexCheck.ok,
+			searchIndexCheck.excerpt,
+		);
+
+		// 3) Mobile 390×844 checks: D-39 footer, D-41 code scroll, D-48 meta line
+		{
+			const mCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+			const mPage = await mCtx.newPage();
+			mPage.setDefaultTimeout(25_000);
+			watchPage(mPage);
+			try {
+				// Mobile footer overlap check
+				await mPage.goto(`${origin}/`, { waitUntil: "load" });
+				await wait(350);
+				await mPage.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+				await wait(250);
+				const mobileFooter = await mPage.evaluate(() => {
+					const footerLeft = document.querySelector(".site-footer .footer-left")?.getBoundingClientRect();
+					const mp = document.getElementById("music-player")?.getBoundingClientRect();
+					const overlaps =
+						Boolean(footerLeft && mp && mp.width > 0 && mp.height > 0) &&
+						!(footerLeft.bottom <= mp.top || footerLeft.top >= mp.bottom);
+					return {
+						overlaps,
+						footerBottom: footerLeft ? Math.round(footerLeft.bottom) : null,
+						mpTop: mp ? Math.round(mp.top) : null,
+					};
+				});
+				expect(
+					"D-39 (390px 移动端): 页脚文字位于固定音乐播放器上方，无重叠",
+					!mobileFooter.overlaps,
+					JSON.stringify(mobileFooter),
+				);
+				const mobileFooterShot = join(SHOTS, "31-mobile-footer-no-overlap.png");
+				await mPage.screenshot({ path: mobileFooterShot });
+				shots.push("31-mobile-footer-no-overlap.png");
+				console.log("  📷 31-mobile-footer-no-overlap.png");
+
+				// Mobile D-48 article meta line (no orphan ·) & D-41 mobile code scroll
+				await mPage.goto(`${origin}/csv_to_xlsx/`, { waitUntil: "load" });
+				await wait(350);
+				const mobileArticle = await mPage.evaluate(() => {
+					const metaLine = document.querySelector(".article-meta-line");
+					const dotSeparators = [...(metaLine?.children ?? [])].filter(
+						(el) => (el.textContent || "").trim() === "·",
+					).length;
+					const metaItems = metaLine?.querySelectorAll(".article-meta-item").length ?? 0;
+					const pre = document.querySelector(".ah-prose .expressive-code .frame > pre");
+					const codeLine = document.querySelector(".ah-prose .expressive-code .ec-line .code");
+					const preCs = pre ? getComputedStyle(pre) : null;
+					const codeCs = codeLine ? getComputedStyle(codeLine) : null;
+					return {
+						dotSeparators,
+						metaItems,
+						preOverflowX: preCs?.overflowX || "",
+						codeWhiteSpace: codeCs?.whiteSpace || "",
+						codeWordBreak: codeCs?.wordBreak || "",
+						preScrollWidth: pre?.scrollWidth ?? 0,
+						preClientWidth: pre?.clientWidth ?? 0,
+					};
+				});
+				expect(
+					"D-48 (390px 移动端): 文章头元信息不含孤立分隔点 ·",
+					mobileArticle.dotSeparators === 0 && mobileArticle.metaItems >= 3,
+					JSON.stringify({ dotSeparators: mobileArticle.dotSeparators, metaItems: mobileArticle.metaItems }),
+				);
+				expect(
+					"D-41 (390px 移动端): 代码块采用横向滚动且不从单词中间硬折断",
+					mobileArticle.preOverflowX === "auto" &&
+						mobileArticle.codeWhiteSpace === "pre" &&
+						mobileArticle.codeWordBreak === "normal" &&
+						mobileArticle.preScrollWidth >= mobileArticle.preClientWidth,
+					JSON.stringify(mobileArticle),
+				);
+				await mPage.locator(".ah-prose .expressive-code").first().scrollIntoViewIfNeeded();
+				await wait(250);
+				const mobileCodeShot = join(SHOTS, "32-mobile-code-scroll.png");
+				await mPage.screenshot({ path: mobileCodeShot });
+				shots.push("32-mobile-code-scroll.png");
+				console.log("  📷 32-mobile-code-scroll.png");
+			} finally {
+				await mCtx.close();
+			}
+		}
+
+		// 4) D-40 GitHub card 403 / error state hides fake 00K / Waiting... data
+		{
+			const ghCtx = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
+			await ghCtx.route(/^https:\/\/api\.github\.com\/repos\/.*/i, (route) => {
+				route.fulfill({
+					status: 403,
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ message: "API rate limit exceeded" }),
+				});
+			});
+			const ghPage = await ghCtx.newPage();
+			ghPage.setDefaultTimeout(25_000);
+			watchPage(ghPage);
+			try {
+				await ghPage.goto(`${origin}/about/`, { waitUntil: "load" });
+				await ghPage.waitForSelector(".card-github.fetch-error", { timeout: 10_000 });
+				await wait(200);
+				const ghInfo = await ghPage.evaluate(() => {
+					const card = document.querySelector(".card-github.fetch-error");
+					const infobar = card?.querySelector(".gc-infobar");
+					const avatar = card?.querySelector(".gc-avatar");
+					const desc = card?.querySelector(".gc-description")?.textContent?.trim() || "";
+					const visibleText = card instanceof HTMLElement ? card.innerText : "";
+					const infobarText = infobar?.textContent?.trim() || "";
+					return {
+						infobarDisplay: infobar ? getComputedStyle(infobar).display : "",
+						avatarDisplay: avatar ? getComputedStyle(avatar).display : "",
+						desc,
+						infobarText,
+						hasFakeValues: /00K|0K|Waiting\.\.\./.test(visibleText) || /00K|0K|Waiting\.\.\./.test(infobarText),
+					};
+				});
+				expect(
+					"D-40: GitHub 卡片 403 失败后隐藏 .gc-infobar / .gc-avatar 且无 00K / Waiting... 假数据",
+					ghInfo.infobarDisplay === "none" && ghInfo.avatarDisplay === "none" && !ghInfo.hasFakeValues,
+					JSON.stringify(ghInfo),
+				);
+				await ghPage.locator(".card-github.fetch-error").first().scrollIntoViewIfNeeded();
+				const ghShot = join(SHOTS, "33-github-card-403.png");
+				await ghPage.locator(".card-github.fetch-error").first().screenshot({ path: ghShot });
+				shots.push("33-github-card-403.png");
+				console.log("  📷 33-github-card-403.png");
+			} finally {
+				await ghCtx.close();
+			}
+		}
+
+		// 5) D-42 image-recovery.ts SPA ClientRouter lifecycle
+		await page.goto(`${origin}/`, { waitUntil: "load" });
+		await wait(250);
+		await page.locator('.post-title-link[href="/STA/"]').first().click();
+		await page.waitForURL((url) => url.pathname === "/STA/");
+		await wait(300);
+		const spaRecovery = await page.evaluate(async () => {
+			const prose = document.querySelector("#post-container .ah-prose");
+			if (!prose) return { ok: false, reason: "no prose" };
+			const img = document.createElement("img");
+			img.src = "/__prove-it/spa-broken.png";
+			img.alt = "SPA broken image";
+			prose.prepend(img);
+			await new Promise((resolve) => {
+				if (img.complete) return resolve();
+				img.addEventListener("error", resolve, { once: true });
+				img.addEventListener("load", resolve, { once: true });
+				setTimeout(resolve, 3000);
+			});
+			// Also dispatch astro:page-load to prove idempotent rescan works on already-failed images
+			document.dispatchEvent(new Event("astro:page-load"));
+			await new Promise((r) => setTimeout(r, 120));
+			const panels = document.querySelectorAll(".image-recovery-panel").length;
+			const hasRetry = Boolean(document.querySelector(".image-recovery-panel button.image-recovery-retry"));
+			return { ok: panels === 1 && hasRetry, panels, hasRetry };
+		});
+		expect(
+			"D-42: ClientRouter SPA 跳转后图片恢复监听与 astro:page-load 幂等重扫正常生效",
+			spaRecovery.ok,
+			JSON.stringify(spaRecovery),
+		);
+	});
+
+	/* ---------------- Check 10 — error guard ------------------------------ */
+
+	await runStep(10, "No page errors / no local console errors", async () => {
 		expect(
 			"全程没有 pageerror 或本地 console error",
 			browserErrors.length === 0,

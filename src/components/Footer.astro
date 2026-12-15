@@ -1,7 +1,5 @@
 ---
 import { profile } from "../config";
-import I18nKey from "../i18n/i18nKey";
-import { i18n } from "../i18n/translation";
 
 const currentYear = new Date().getFullYear();
 ---
@@ -22,15 +20,6 @@ const currentYear = new Date().getFullYear();
 				Powered by <a href="https://astro.build" target="_blank" rel="noopener noreferrer">Astro</a>
 			</p>
 		</div>
-
-		<button
-			type="button"
-			class="top-pill font-mono"
-			onclick="window.scrollTo({ top: 0, behavior: 'smooth' })"
-			aria-label={i18n(I18nKey.backToTop)}
-		>
-			<span>↑ TOP</span>
-		</button>
 	</div>
 </footer>
 
@@ -42,12 +31,20 @@ const currentYear = new Date().getFullYear();
 
 	.footer-inner {
 		padding-top: 26px;
-		padding-bottom: 28px;
+		/* Reserve safe bottom clearance above the fixed bottom-right music player
+		   (mini height ~56px + 16px bottom offset) so footer text never overlaps it. */
+		padding-bottom: 92px;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: 16px;
+	}
+
+	@media (max-width: 480px) {
+		.footer-inner {
+			padding-bottom: 96px;
+		}
 	}
 
 	.footer-line {
@@ -76,21 +73,5 @@ const currentYear = new Date().getFullYear();
 		color: var(--primary-hover);
 		text-decoration: underline;
 		text-underline-offset: 3px;
-	}
-
-	.top-pill {
-		padding: 6px 12px;
-		border-radius: 7px;
-		border: 1px solid var(--border);
-		background: transparent;
-		color: var(--fg-muted);
-		font-size: 11.5px;
-		cursor: pointer;
-		transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
-	}
-	.top-pill:hover {
-		border-color: var(--line-strong);
-		background: var(--hover);
-		color: var(--foreground);
 	}
 </style>

@@ -595,6 +595,8 @@
 /* ---- Custom copy button: hidden until hover / keyboard focus ---- */
 .ah-prose .expressive-code .copy-btn {
 	all: initial;
+	font-family: var(--font-base) !important;
+	box-sizing: border-box;
 	position: absolute;
 	top: 0.55em;
 	right: 0.55em;
@@ -702,6 +704,8 @@
 
 .ah-prose .expressive-code .collapse-toggle-btn {
 	all: initial;
+	font-family: var(--font-base) !important;
+	box-sizing: border-box;
 	position: absolute;
 	top: 0.55em;
 	right: 3.15em;
@@ -810,6 +814,36 @@
 	}
 }
 
+/* Mobile code blocks: horizontal scroll with intact tokens instead of mid-word breaks. */
+@media (max-width: 640px) {
+	.ah-prose .expressive-code .frame > pre {
+		overflow-x: auto !important;
+		-webkit-overflow-scrolling: touch;
+		font-size: 0.84em;
+	}
+
+	.ah-prose .expressive-code .frame > pre > code {
+		display: block;
+		width: max-content;
+		min-width: 100%;
+	}
+
+	.ah-prose .expressive-code .ec-line {
+		display: flex;
+	}
+
+	.ah-prose .expressive-code .ec-line .gutter .ln {
+		padding-inline: 0.55em 0.65em;
+	}
+
+	.ah-prose .expressive-code .ec-line .code,
+	.ah-prose .expressive-code .ec-line .code * {
+		white-space: pre !important;
+		word-break: normal !important;
+		overflow-wrap: normal !important;
+	}
+}
+
 /* =========================================================
    Admonition icons — semantic, colour-matched mask icons
    ========================================================= */
@@ -896,6 +930,15 @@
 	pointer-events: all;
 	opacity: 1;
 	border-color: rgba(253, 115, 109, 0.4);
+}
+
+.card-github.fetch-error .gc-infobar,
+.card-github.fetch-error .gc-avatar {
+	display: none !important;
+}
+
+.card-github.fetch-error .gc-description {
+	margin-bottom: 0;
 }
 
 @keyframes gc-pulse {

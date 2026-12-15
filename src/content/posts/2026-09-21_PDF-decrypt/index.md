@@ -11,6 +11,7 @@ author: Asround
 draft: false
 date: 2026-09-21
 image: "./cover.webp"
+coverPosition: "left center"
 pubDate: 2026-09-21
 permalink: "PDF-decrypt"
 ---

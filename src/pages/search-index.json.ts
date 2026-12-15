@@ -6,17 +6,21 @@ import { getChronologicalPosts, getPostUrl, removeFileExtension } from "../utils
 const EXCERPT_LENGTH = 400;
 const SEARCH_TEXT_LENGTH = 3000;
 
-/** Strip Markdown/HTML noise while keeping a readable plain-text search body. */
+/** Strip Markdown/HTML/LaTeX noise while keeping a readable plain-text search body. */
 function cleanSearchText(body: string): string {
 	return body
 		.replace(/```[\s\S]*?```/g, " ")
 		.replace(/~~~[\s\S]*?~~~/g, " ")
+		.replace(/\$\$[\s\S]*?\$\$/g, " ")
+		.replace(/\$(?:\\.|[^$\n\\])+\$/g, " ")
+		.replace(/\\(?:begin|end)\{[^}]*\}/g, " ")
+		.replace(/\\[a-zA-Z]+/g, " ")
 		.replace(/`[^`]*`/g, " ")
 		.replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
 		.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
 		.replace(/<[^>]+>/g, " ")
 		.replace(/&(?:nbsp|amp|lt|gt|quot|#39);/gi, " ")
-		.replace(/[#>*_`~|-]/g, " ")
+		.replace(/[#>*_`~|{}^\\-]/g, " ")
 		.replace(/\s+/g, " ")
 		.trim();
 }

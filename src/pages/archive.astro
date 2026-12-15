@@ -25,12 +25,16 @@ function cleanSearchText(body: string): string {
 	return body
 		.replace(/```[\s\S]*?```/g, " ")
 		.replace(/~~~[\s\S]*?~~~/g, " ")
+		.replace(/\$\$[\s\S]*?\$\$/g, " ")
+		.replace(/\$(?:\\.|[^$\n\\])+\$/g, " ")
+		.replace(/\\(?:begin|end)\{[^}]*\}/g, " ")
+		.replace(/\\[a-zA-Z]+/g, " ")
 		.replace(/`[^`]*`/g, " ")
 		.replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
 		.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
 		.replace(/<[^>]+>/g, " ")
 		.replace(/&(?:nbsp|amp|lt|gt|quot|#39);/gi, " ")
-		.replace(/[#>*_`~|-]/g, " ")
+		.replace(/[#>*_`~|{}^\\-]/g, " ")
 		.replace(/\s+/g, " ")
 		.trim();
 }
@@ -723,7 +727,7 @@ const archiveI18n = {
 		font-size: 13px;
 	}
 	.ah-search-field input::placeholder {
-		color: var(--fg-faint);
+		color: var(--fg-label);
 	}
 
 	.ah-case-toggle {
@@ -861,7 +865,7 @@ const archiveI18n = {
 		display: none;
 	}
 	.tag-pill-count {
-		color: var(--fg-faint);
+		color: var(--fg-label);
 		font-size: 10.5px;
 	}
 	.ah-tag-pill.is-active .tag-pill-count {
@@ -1112,7 +1116,7 @@ const archiveI18n = {
 		border: 1px solid transparent;
 		border-radius: 3px;
 		background: transparent;
-		color: var(--fg-faint);
+		color: var(--fg-label);
 		font-size: 10.5px;
 		line-height: 1.5;
 		cursor: pointer;

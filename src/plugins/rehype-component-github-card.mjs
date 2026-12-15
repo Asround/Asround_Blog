@@ -86,6 +86,10 @@ export function GithubCardComponent(properties, children) {
         c?.classList.add("fetch-error");
         const d = document.getElementById('${cardUuid}-description');
         if (d) d.innerText = "无法加载 GitHub 仓库信息，请点击前往仓库主页。";
+        for (const suffix of ['stars', 'forks', 'license', 'language']) {
+          const el = document.getElementById('${cardUuid}-' + suffix);
+          if (el) el.innerText = "";
+        }
         console.warn("[GITHUB-CARD] (Error) Loading card for ${repo} | ${cardUuid}.", err);
       })
     `,

@@ -166,6 +166,14 @@ const posterI18n = {
 	import { copyText } from "../utils/clipboard";
 	import { limitCanvasLines, wrapCanvasText as getLines } from "../utils/poster-text";
 
+	/*
+	 * Canvas 2D parses comma-separated font-family lists directly, so the
+	 * unquoted variable-font name below is split into "TikTokSans-VariableFont_opsz"
+	 * (plus ignored tokens) and resolved via the dedicated `@font-face` alias
+	 * `font-family: "TikTokSans-VariableFont_opsz"` declared in `src/styles/global.css`.
+	 * Do NOT remove that alias in global.css without updating this string and re-verifying
+	 * poster rendering in `scripts/prove-it.mjs`.
+	 */
 	const FONT_FAMILY = 'TikTokSans-VariableFont_opsz,slnt,wdth,wght, 方正黑体-简体, sans-serif';
 	const ACCENT = "#c396f5";
 	const SCALE = 2;

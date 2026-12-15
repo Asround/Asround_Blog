@@ -150,9 +150,13 @@ document.addEventListener(
 	true,
 );
 
-function init(): void {
+function clearTimers(): void {
 	for (const timer of timers) window.clearTimeout(timer);
 	timers.clear();
+}
+
+function init(): void {
+	clearTimers();
 
 	// Restore any stale recovery markup before rescanning.
 	for (const panel of document.querySelectorAll(".image-recovery-panel")) panel.remove();
@@ -170,5 +174,13 @@ function init(): void {
 }
 
 init();
+
+const boundKey = "__asroundImageRecoveryBound";
+const flags = window as unknown as Record<string, boolean | undefined>;
+if (!flags[boundKey]) {
+	flags[boundKey] = true;
+	document.addEventListener("astro:page-load", init);
+	document.addEventListener("astro:before-swap", clearTimers);
+}
 
 export {};
