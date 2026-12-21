@@ -18,7 +18,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { createReadStream, existsSync, mkdirSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, createReadStream, existsSync, mkdirSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -2091,9 +2091,173 @@ try {
 		);
 	});
 
-	/* ---------------- Check 10 — error guard ------------------------------ */
+	/* ---------------- Check 10 — Diary page -------------------------------- */
 
-	await runStep(10, "No page errors / no local console errors", async () => {
+	await runStep(10, "Diary: 12 entries, auto ids, East-8 time, images, Fancybox, responsive screenshots", async () => {
+		const diaryShotsDir = "C:/Users/Asround/AppData/Local/Temp/diary-refactor";
+		mkdirSync(diaryShotsDir, { recursive: true });
+		const errorsBeforeDiary = browserErrors.length;
+		const response = await page.goto(`${origin}/diary/`, { waitUntil: "load" });
+		await page.waitForSelector(".diary-card");
+		expect("GET /diary/ 返回 200", response?.status() === 200, `status=${response?.status()}`);
+
+		// Force lazy diary images to load so every image can be verified complete.
+		const loadedImages = await page.evaluate(async () => {
+			const images = [...document.querySelectorAll(".diary-images img")];
+			for (const img of images) img.loading = "eager";
+			await Promise.all(
+				images.map((img) =>
+					img.complete
+						? Promise.resolve()
+						: new Promise((resolve) => {
+							img.addEventListener("load", resolve, { once: true });
+							img.addEventListener("error", resolve, { once: true });
+							setTimeout(resolve, 5000);
+						}),
+				),
+			);
+			return images.map((img) => ({
+				src: img.getAttribute("src"),
+				complete: img.complete,
+				width: img.naturalWidth,
+				height: img.naturalHeight,
+				alt: img.getAttribute("alt") || "",
+			}));
+		});
+		await wait(150);
+
+		const diaryInfo = await page.evaluate(() => {
+			const cards = [...document.querySelectorAll(".diary-card")];
+			const ids = cards.map((card) => card.querySelector(".diary-id")?.textContent?.trim() || "");
+			const dates = cards.map((card) => card.querySelector("time.diary-date")?.textContent?.trim() || "");
+			const dateTimes = cards.map((card) => card.querySelector("time.diary-date")?.getAttribute("datetime") || "");
+			const relative = cards.map((card) => card.querySelector("[data-relative-time]")?.textContent?.trim() || "");
+			const text = document.querySelector(".diary-text");
+			const anchor = document.querySelector('.diary-text a[href="/posts/26-03-06_personal-computer/"]');
+			const overflow = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth;
+			return {
+				cards: cards.length,
+				ids,
+				dates,
+				dateTimes,
+				relative,
+				hasAnchor: Boolean(anchor),
+				fontSize: text ? parseFloat(getComputedStyle(text).fontSize) : 0,
+				overflow,
+			};
+		});
+
+		expect("随记页渲染 12 条随记", diaryInfo.cards === 12, `cards=${diaryInfo.cards}`);
+		expect(
+			"自动编号最新为 #12、最早为 #01 且倒序完整",
+			diaryInfo.ids.join(",") === "#12,#11,#10,#09,#08,#07,#06,#05,#04,#03,#02,#01",
+			diaryInfo.ids.join(","),
+		);
+		expect(
+			"时间统一带东八区 +08:00 偏移",
+			diaryInfo.dateTimes.length === 12 && diaryInfo.dateTimes.every((value) => value.endsWith("+08:00")),
+			JSON.stringify(diaryInfo.dateTimes.slice(0, 2)),
+		);
+		expect(
+			"首条时间按 Asia/Shanghai 显示为 2026年12月15日 23:00",
+			diaryInfo.dates[0]?.includes("2026") && diaryInfo.dates[0]?.includes("12") && diaryInfo.dates[0]?.includes("15") && diaryInfo.dates[0]?.includes("23:00"),
+			diaryInfo.dates[0],
+		);
+		expect(
+			"末条时间显示为 2026-02-08 12:30（东八区）",
+			diaryInfo.dates.at(-1)?.includes("2026") && diaryInfo.dates.at(-1)?.includes("12:30"),
+			diaryInfo.dates.at(-1),
+		);
+		expect(
+			"相对时间已填充且非占位符",
+			diaryInfo.relative.length === 12 && diaryInfo.relative.every((value) => value && value !== "…"),
+			JSON.stringify(diaryInfo.relative.slice(0, 2)),
+		);
+		expect("id 2 的 Markdown 链接渲染正确", diaryInfo.hasAnchor);
+		expect(
+			"全部 12 张配图加载完成且 naturalWidth > 0，alt 非空",
+			loadedImages.length === 12 && loadedImages.every((img) => img.complete && img.width > 0 && img.height > 0 && img.alt.trim().length > 0),
+			JSON.stringify(loadedImages.filter((img) => !img.complete || img.width === 0 || !img.alt.trim()).slice(0, 2)),
+		);
+		expect("桌面端 1440×900 无横向溢出", diaryInfo.overflow <= 0, `${diaryInfo.overflow}px`);
+
+		const desktopShot = await screenshot("34-diary-desktop.png");
+		copyFileSync(desktopShot, join(diaryShotsDir, "diary-desktop.png"));
+
+		// Fancybox lightbox open/close
+		const firstGalleryLink = page.locator(".diary-images a[data-fancybox]").first();
+		await firstGalleryLink.scrollIntoViewIfNeeded();
+		await firstGalleryLink.click();
+		await page.waitForSelector(".fancybox__container", { timeout: 6000 });
+		await page
+			.waitForFunction(
+				() => {
+					const img = document.querySelector(".fancybox__container img");
+					return Boolean(img && img.complete && img.naturalWidth > 0);
+				},
+				{ timeout: 6000 },
+			)
+			.catch(() => {});
+		await wait(350);
+		const lightboxOpen = await page.evaluate(() => {
+			const container = document.querySelector(".fancybox__container");
+			const img = container?.querySelector("img");
+			const rect = container?.getBoundingClientRect();
+			const style = container ? getComputedStyle(container) : null;
+			return {
+				open: Boolean(container),
+				visible: Boolean(rect && rect.width > 0 && rect.height > 0 && style && style.display !== "none" && style.visibility !== "hidden"),
+				imageLoaded: Boolean(img && img.complete && img.naturalWidth > 0),
+				hasPswp: Boolean(document.querySelector(".pswp--open")),
+			};
+		});
+		expect(
+			"点击随记图片由 Fancybox 打开灯箱并加载原图（无 PhotoSwipe 冲突）",
+			lightboxOpen.open && lightboxOpen.visible && lightboxOpen.imageLoaded && !lightboxOpen.hasPswp,
+			JSON.stringify(lightboxOpen),
+		);
+		const lightboxShot = await screenshot("35-diary-lightbox.png");
+		copyFileSync(lightboxShot, join(diaryShotsDir, "diary-lightbox.png"));
+		await page.keyboard.press("Escape");
+		await wait(450);
+		const lightboxClosed = await page.evaluate(() => {
+			const container = document.querySelector(".fancybox__container");
+			if (!container || !container.isConnected) return true;
+			const rect = container.getBoundingClientRect();
+			const style = getComputedStyle(container);
+			return rect.width === 0 || rect.height === 0 || style.display === "none" || style.visibility === "hidden";
+		});
+		expect("Escape 可正常关闭随记 Fancybox 灯箱", lightboxClosed);
+
+		// Mobile 390×844
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(`${origin}/diary/`, { waitUntil: "load" });
+		await page.waitForSelector(".diary-card");
+		await wait(250);
+		const mobileInfo = await page.evaluate(() => ({
+			innerWidth: window.innerWidth,
+			overflow: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth,
+			cards: document.querySelectorAll(".diary-card").length,
+		}));
+		expect(
+			"移动端 390×844 渲染 12 条且 0px 横向溢出",
+			mobileInfo.innerWidth === 390 && mobileInfo.cards === 12 && mobileInfo.overflow <= 0,
+			JSON.stringify(mobileInfo),
+		);
+		const mobileShot = await screenshot("36-diary-mobile.png");
+		copyFileSync(mobileShot, join(diaryShotsDir, "diary-mobile.png"));
+		await page.setViewportSize(VIEWPORT);
+
+		expect(
+			"随记页验收全程无新增 pageerror / 本地 console error",
+			browserErrors.length === errorsBeforeDiary,
+			browserErrors.slice(errorsBeforeDiary).map((item) => item.text.slice(0, 120)).join(" | "),
+		);
+	});
+
+	/* ---------------- Check 11 — error guard ------------------------------ */
+
+	await runStep(11, "No page errors / no local console errors", async () => {
 		expect(
 			"全程没有 pageerror 或本地 console error",
 			browserErrors.length === 0,

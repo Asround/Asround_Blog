@@ -1,31 +1,28 @@
 ---
-import fs from "node:fs";
-import path from "node:path";
-import sharp from "sharp";
-import diaryData from "../data/diary";
+import { site } from "../config";
 import I18nKey from "../i18n/i18nKey";
 import { i18n, i18nFormat } from "../i18n/translation";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import SideBar from "../components/SideBar.astro";
-import { formatDateI18n } from "../utils/date-utils";
+import { resolveDateLocale } from "../utils/date-utils";
+import { DIARY_TIME_ZONE, loadDiaryEntries } from "../utils/diary-loader";
 
-async function getImgDimensions(src: string): Promise<{ w: number; h: number }> {
-	if (!src.startsWith("/")) return { w: 1600, h: 1000 };
-	const filePath = path.join(process.cwd(), "public", src.replace(/^\/+/, ""));
-	if (!fs.existsSync(filePath)) return { w: 1600, h: 1000 };
-	try {
-		const meta = await sharp(filePath).metadata();
-		const oriented = meta.autoOrient;
-		return { w: oriented.width || 1600, h: oriented.height || 1000 };
-	} catch {
-		return { w: 1600, h: 1000 };
-	}
-}
+const diaryDateFormat = new Intl.DateTimeFormat(resolveDateLocale(site.lang), {
+	timeZone: DIARY_TIME_ZONE,
+	year: "numeric",
+	month: "long",
+	day: "numeric",
+});
+const diaryTimeFormat = new Intl.DateTimeFormat("en-GB", {
+	timeZone: DIARY_TIME_ZONE,
+	hour: "2-digit",
+	minute: "2-digit",
+	hourCycle: "h23",
+});
 
 function formatDiaryDateTime(dateString: string): string {
-	const [, rawTime = "00:00:00"] = dateString.split("T");
-	const time = rawTime.slice(0, 5);
-	return `${formatDateI18n(dateString)} ${time}`;
+	const date = new Date(dateString);
+	return `${diaryDateFormat.format(date)} ${diaryTimeFormat.format(date)}`;
 }
 
 const diaryRelativeI18n = {
@@ -34,21 +31,7 @@ const diaryRelativeI18n = {
 	daysAgo: i18n(I18nKey.diaryDaysAgo),
 };
 
-const sortedDiary = [...diaryData].sort(
-	(a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
-);
-
-const entries = await Promise.all(
-	sortedDiary.slice(0, 30).map(async (item) => {
-		const imgs = await Promise.all(
-			(item.images ?? []).map(async (src) => ({
-				src,
-				...(await getImgDimensions(src)),
-			})),
-		);
-		return { item, imgs };
-	}),
-);
+const entries = (await loadDiaryEntries()).slice(0, 30);
 ---
 
 <BaseLayout title={i18n(I18nKey.diary)} description={i18n(I18nKey.diarySubtitle)} canonicalPath="/diary/">
@@ -75,13 +58,13 @@ const entries = await Promise.all(
 			<section class="diary-body" data-diary-i18n={JSON.stringify(diaryRelativeI18n)}>
 				<div class="diary-list">
 					{
-						entries.map(({ item, imgs }, entryIndex) => (
+						entries.map((item, entryIndex) => (
 							<article class="diary-card">
-								<div class="diary-text ah-prose" set:html={item.content} />
+								<div class="diary-text ah-prose" set:html={item.contentHtml} />
 
-								{imgs.length > 0 && (
+								{item.images.length > 0 && (
 									<div class="diary-images" data-diary-gallery>
-										{imgs.map((img, index) => (
+										{item.images.map((img, index) => (
 											<a
 												href={img.src}
 												data-src={img.src}
@@ -93,9 +76,9 @@ const entries = await Promise.all(
 											>
 												<img
 													src={img.src}
-													alt={i18nFormat(I18nKey.diaryImageAlt, { id: item.id, index: index + 1 })}
-													width={img.w}
-													height={img.h}
+													alt={img.alt.trim() || i18nFormat(I18nKey.diaryImageAlt, { id: item.id, index: index + 1 })}
+													width={img.width}
+													height={img.height}
 													loading="lazy"
 												/>
 											</a>
@@ -262,16 +245,17 @@ const entries = await Promise.all(
 		border-color: var(--line-strong);
 	}
 
-	.diary-text {
-		font-size: 1rem;
-		line-height: 1.78;
-		color: var(--fg-body);
-		white-space: pre-line;
+	/* 字号继承 .ah-prose 的 var(--reading-font-size)，正文元素全部用 em 等比缩放。 */
+	.diary-text :global(p) {
+		margin: 0;
+	}
+	.diary-text :global(p + p) {
+		margin-top: 1.05em;
 	}
 	.diary-text :global(a) {
 		color: var(--primary);
 		text-decoration: underline;
-		text-underline-offset: 2px;
+		text-underline-offset: 0.14em;
 	}
 
 	.diary-images {

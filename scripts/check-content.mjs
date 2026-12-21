@@ -312,17 +312,31 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 	try {
 		if (process.argv.slice(2).some((arg) => !["--json", "--strict", "--help"].includes(arg))) throw new Error("未知参数，使用 --help 查看用法");
 		if (process.argv.includes("--help")) {
-			console.log("pnpm check:content [--json] [--strict]\n只读检查全部文章，不启动服务、不构建、不联网、不改写内容。\n默认仅错误导致退出码 1；--strict 也将整理建议视为失败。");
+			console.log("pnpm check:content [--json] [--strict]\n只读检查全部文章与随记，不启动服务、不构建、不联网、不改写内容。\n默认仅错误导致退出码 1；--strict 也将整理建议视为失败。");
 		} else {
 			const result = await auditProject();
-			const errors = result.issues.filter((issue) => issue.level === "error").length;
-			const warnings = result.issues.length - errors;
+			const issues = [...result.issues];
+			let diaryCount = 0;
+			try {
+				const { loadDiaryEntries } = await import("../src/utils/diary-loader.ts");
+				diaryCount = (await loadDiaryEntries({ rootDir: projectRoot })).length;
+			} catch (error) {
+				issues.push({
+					level: "error",
+					code: "diary",
+					file: error && typeof error === "object" && typeof error.file === "string" ? error.file : "src/content/diary",
+					line: error && typeof error === "object" && typeof error.line === "number" ? error.line : 1,
+					message: error && typeof error === "object" && typeof error.detail === "string" ? error.detail : error instanceof Error ? error.message : String(error),
+				});
+			}
+			const errors = issues.filter((issue) => issue.level === "error").length;
+			const warnings = issues.length - errors;
 			if (process.argv.includes("--json")) console.log(JSON.stringify({
-				articleCount: result.articles.length, resourceCount: result.resourceCount, errors, warnings, issues: result.issues,
+				articleCount: result.articles.length, diaryCount, resourceCount: result.resourceCount, errors, warnings, issues,
 			}, null, 2));
 			else {
-				for (const issue of result.issues) console.log(`${issue.level === "error" ? "ERROR" : "WARN"} ${issue.file}:${issue.line} [${issue.code}] ${issue.message}`);
-				console.log(`检查 ${result.articles.length} 篇文章、${result.resourceCount} 个本地资源：${errors} 个错误，${warnings} 条整理建议。`);
+				for (const issue of issues) console.log(`${issue.level === "error" ? "ERROR" : "WARN"} ${issue.file}:${issue.line} [${issue.code}] ${issue.message}`);
+				console.log(`检查 ${result.articles.length} 篇文章、${diaryCount} 条随记、${result.resourceCount} 个本地资源：${errors} 个错误，${warnings} 条整理建议。`);
 			}
 			if (errors || (warnings && process.argv.includes("--strict"))) process.exitCode = 1;
 		}

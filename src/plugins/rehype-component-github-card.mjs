@@ -64,6 +64,7 @@ export function GithubCardComponent(properties, children) {
 		`script#${cardUuid}-script`,
 		{ type: "text/javascript", defer: true },
 		`
+      (() => {
       const cardId = ${cardUuidJs};
       const repoName = ${repoJs};
       fetch("https://api.github.com/repos/" + encodeURIComponent(repoName.split("/")[0]) + "/" + encodeURIComponent(repoName.split("/")[1]), { referrerPolicy: "no-referrer", headers: { Accept: "application/vnd.github+json" } }).then(response => {
@@ -94,7 +95,7 @@ export function GithubCardComponent(properties, children) {
           if (element) element.innerText = "";
         }
       })
-
+      })();
     `,
 	);
 
