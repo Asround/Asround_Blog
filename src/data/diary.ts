@@ -100,6 +100,13 @@ const diaryData: DiaryItem[] = [
 		date: "2026-05-26T23:15:00Z",
 		images: ["/images/diary/2026-05-26/drink.webp"],
 	},
+	{
+		id: 12,
+		content:
+		"重构了博客的视觉风格, 基于 AIHero. <br/> 减少了一些动效, 视觉设计相对更克制和简单. <br/> 本次重构时尝试了 Orca Bot 的工作模式, 主 Bot 为 Claude Opus 5.5, 负责整体风格的设计和计划安排, 以及对项目管理, 并发起 Sub-Agents (含 Gemini Neon, GPT 6.3-Astra, 6.2-sol, Deepseek-v4.1-flash-1017) <br/> 目前体验下来效果不错, 体验极佳, 而且主 Bot 的上下文增长十分可控.",
+		date: "2026-12-15T23:00:00Z",
+		images: ["/images/diary/2026-12-15/blog-new.webp"],
+	}
 ];
 
 // 获取日记统计数据
