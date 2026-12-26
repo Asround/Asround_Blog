@@ -347,16 +347,29 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 					message: error && typeof error === "object" && typeof error.detail === "string" ? error.detail : error instanceof Error ? error.message : String(error),
 				});
 			}
+			let excerptCount = 0;
+			try {
+				const { loadReadingExcerpts } = await import("../src/utils/excerpts-loader.ts");
+				excerptCount = (await loadReadingExcerpts({ rootDir: projectRoot })).total;
+			} catch (error) {
+				issues.push({
+					level: "error",
+					code: "excerpts",
+					file: error && typeof error === "object" && typeof error.file === "string" ? error.file : "src/content/excerpts",
+					line: error && typeof error === "object" && typeof error.line === "number" ? error.line : 1,
+					message: error && typeof error === "object" && typeof error.detail === "string" ? error.detail : error instanceof Error ? error.message : String(error),
+				});
+			}
 			const errors = issues.filter((issue) => issue.level === "error").length;
 			const warnings = issues.length - errors;
 			if (process.argv.includes("--json")) console.log(JSON.stringify({
 				articleCount: result.articles.length, diaryCount,
 				learningResourceCount, learningResourceCounts, learningResourceTags,
-				resourceCount: result.resourceCount, errors, warnings, issues,
+				excerptCount, resourceCount: result.resourceCount, errors, warnings, issues,
 			}, null, 2));
 			else {
 				for (const issue of issues) console.log(`${issue.level === "error" ? "ERROR" : "WARN"} ${issue.file}:${issue.line} [${issue.code}] ${issue.message}`);
-				console.log(`检查 ${result.articles.length} 篇文章、${diaryCount} 条随记、${learningResourceCount} 条学习资源（课程 ${learningResourceCounts.course} / 书籍 ${learningResourceCounts.book} / 文章 ${learningResourceCounts.article}，${learningResourceTags} 个标签）、${result.resourceCount} 个本地资源：${errors} 个错误，${warnings} 条整理建议。`);
+				console.log(`检查 ${result.articles.length} 篇文章、${diaryCount} 条随记、${learningResourceCount} 条学习资源（课程 ${learningResourceCounts.course} / 书籍 ${learningResourceCounts.book} / 文章 ${learningResourceCounts.article}，${learningResourceTags} 个标签）、${excerptCount} 条摘录、${result.resourceCount} 个本地资源：${errors} 个错误，${warnings} 条整理建议。`);
 			}
 			if (errors || (warnings && process.argv.includes("--strict"))) process.exitCode = 1;
 		}

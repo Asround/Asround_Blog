@@ -94,6 +94,21 @@ export const zh_CN: Translation = {
 	[Key.diaryHoursAgo]: "小时前",
 	[Key.diaryDaysAgo]: "天前",
 
+	// 读书摘录页面
+	[Key.excerpts]: "读书摘录",
+	[Key.excerptsSubtitle]: "合上书页后，留在手边的那些句子",
+	[Key.excerptsCount]: "条摘录",
+	[Key.excerptsBooksCount]: "本书",
+	[Key.excerptsFilterAria]: "按书名筛选摘录",
+	[Key.excerptsFilterAll]: "全部",
+	[Key.excerptsCopy]: "复制摘录",
+	[Key.excerptsCopied]: "已复制",
+	[Key.excerptsCopyFailed]: "复制失败",
+	[Key.excerptsEmpty]: "暂无读书摘录",
+	[Key.excerptsEmptyDesc]: "在 src/content/excerpts/ 中记下读到的好句子吧。",
+	[Key.excerptsNoMatch]: "没有找到这本书的摘录",
+	[Key.excerptsResetFilter]: "查看全部摘录",
+
 	// 404页面
 	[Key.notFound]: "404",
 	[Key.notFoundTitle]: "页面未找到",
