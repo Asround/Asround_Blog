@@ -479,6 +479,8 @@ const archiveI18n = {
 			// 保留 ClientRouter 写入的 history.state（导航索引）；传 null 会让路由的
 			// popstate 方向判断失效。
 			window.history.replaceState(window.history.state, "", next);
+			// replaceState 不会触发 popstate，通知顶栏同步高亮。
+			window.dispatchEvent(new CustomEvent("ah:location-change"));
 		}
 
 		function applyFilters(): void {

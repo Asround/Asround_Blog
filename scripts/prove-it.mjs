@@ -6,7 +6,7 @@
  *   1. Font guardrail passes — and actually catches a violation (negative test).
  *   2. Prose font stack + blockquote/heading/math relative scaling with --reading-font-size.
  *   3. Top search modal highlighting / case sensitivity / in-article locator.
- *   4. Archive highlighting / case toggle / category → tag narrowing.
+ *   4. Archive highlighting / case toggle / category → tag narrowing / header nav highlight.
  *   5. Share poster, print prep, chapter permalink copy, TOC, inline image recovery.
  *   6. Homepage, adaptive album layouts, 404 → archive search focus.
  *   7. No pageerror and no local console errors at any point.
@@ -862,6 +862,102 @@ try {
 		);
 
 		await screenshot("13-archive-tag-narrowing.png");
+
+		/* --- Header nav mutual exclusion (Issue #11) ---------------------- */
+		const errorsBeforeNav = browserErrors.length;
+		const navState = () =>
+			page.evaluate(() => {
+				const items = [...document.querySelectorAll(".nav-list a.nav-pill[href]")].map((a) => ({
+					label: (a.textContent || "").trim(),
+					href: a.getAttribute("href") || "",
+					active: a.classList.contains("active"),
+				}));
+				const pick = (label) => items.find((item) => item.label === label);
+				return {
+					archive: pick("归档")?.active ?? null,
+					course: pick("课程资料")?.active ?? null,
+					activeLabels: items.filter((item) => item.active).map((item) => item.label),
+					search: window.location.search,
+					viewport: `${window.innerWidth}x${window.innerHeight}`,
+				};
+			});
+
+		const navShotsDir = "C:/Users/Asround/AppData/Local/Temp/site-tweaks-202612";
+		mkdirSync(navShotsDir, { recursive: true });
+
+		await page.goto(`${origin}/archive/?category=Learning%20Resource%20Sharing`, {
+			waitUntil: "load",
+		});
+		await page.waitForFunction(
+			() =>
+				document
+					.querySelector('.nav-list a.nav-pill[href*="category="]')
+					?.classList.contains("active") === true,
+			null,
+			{ timeout: 15_000 },
+		);
+		await wait(200);
+
+		const courseNav = await navState();
+		expect(
+			"?category=Learning%20Resource%20Sharing 下顶栏『课程资料』带 .active",
+			courseNav.course === true,
+			JSON.stringify(courseNav),
+		);
+		expect(
+			"同路径『归档』同时取消 .active（互斥）",
+			courseNav.archive === false &&
+				courseNav.activeLabels.join(",") === "课程资料",
+			`active=[${courseNav.activeLabels.join(", ")}]`,
+		);
+		const courseNavShot = await screenshot("37-nav-course-active.png");
+		copyFileSync(courseNavShot, join(navShotsDir, "issue11-course-active.png"));
+
+		await page.locator('.category-pill[data-category=""]').click();
+		await page.waitForFunction(() => !/category=/.test(window.location.search), null, {
+			timeout: 10_000,
+		});
+		await wait(200);
+		const allNav = await navState();
+		expect(
+			"点击『全部』后顶栏立刻变为『归档』带 .active",
+			allNav.archive === true && allNav.course === false,
+			JSON.stringify(allNav),
+		);
+		expect(
+			"点击『全部』后『课程资料』不再高亮",
+			allNav.activeLabels.join(",") === "归档",
+			`active=[${allNav.activeLabels.join(", ")}]`,
+		);
+		const archiveNavShot = await screenshot("38-nav-archive-active.png");
+		copyFileSync(archiveNavShot, join(navShotsDir, "issue11-archive-active.png"));
+
+		await page.locator('.category-pill[data-category="Learning Resource Sharing"]').click();
+		await page.waitForFunction(
+			() => /category=Learning\+Resource\+Sharing/.test(window.location.search),
+			null,
+			{ timeout: 10_000 },
+		);
+		await wait(200);
+		const plusNav = await navState();
+		expect(
+			"点击『学习资料』后 URL 变为 + 编码",
+			plusNav.search.includes("category=Learning+Resource+Sharing"),
+			plusNav.search,
+		);
+		expect(
+			"+ 编码与 %20 等价，顶栏立刻恢复『课程资料』高亮",
+			plusNav.course === true && plusNav.archive === false,
+			JSON.stringify(plusNav),
+		);
+		expect(
+			"顶栏高亮联动全程 0 pageerror / 0 本地 console error",
+			browserErrors.length === errorsBeforeNav,
+			browserErrors
+				.slice(errorsBeforeNav)
+				.map((item) => item.text.slice(0, 120))
+				.join(" | "),
+		);
 	});
 
 	/* ---------------- Check 5 — share poster / print / chapter / TOC ------- */
