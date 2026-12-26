@@ -125,10 +125,7 @@ const { items, books, total } = await loadReadingExcerpts();
 												<span class="excerpt-dash" aria-hidden="true">——</span>
 												<span class="excerpt-book">《{item.book}》</span>
 												{item.author && (
-													<>
-														<span class="excerpt-sep" aria-hidden="true">·</span>
-														<span class="excerpt-author">{item.author}</span>
-													</>
+													<span class="excerpt-author">{item.author}</span>
 												)}
 											</cite>
 
@@ -617,13 +614,14 @@ const { items, books, total } = await loadReadingExcerpts();
 		font-weight: 500;
 	}
 
-	.excerpt-sep {
-		color: var(--fg-faint);
-		margin: 0 6px 0 4px;
-	}
-
 	.excerpt-author {
 		color: var(--fg-subtle);
+	}
+
+	.excerpt-author::before {
+		content: "·";
+		color: var(--fg-faint);
+		margin: 0 6px 0 4px;
 	}
 
 	.excerpt-actions {

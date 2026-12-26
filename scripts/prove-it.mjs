@@ -2816,7 +2816,8 @@ try {
 				visibleCount: visibleCards.length,
 				visibleBooks: visibleCards.map((el) => el.dataset.book || ""),
 				activeBook: activePill?.dataset.bookFilter || "",
-				search: decodeURIComponent(window.location.search),
+				bookParam: new URLSearchParams(window.location.search).get("book") ?? "",
+				search: window.location.search,
 			};
 		});
 		expect(
@@ -2824,7 +2825,7 @@ try {
 			filteredState.visibleCount === 5 &&
 				filteredState.visibleBooks.every((book) => book === targetBook) &&
 				filteredState.activeBook === targetBook &&
-				filteredState.search.includes(`book=${targetBook}`),
+				filteredState.bookParam === targetBook,
 			JSON.stringify(filteredState),
 		);
 
@@ -2840,14 +2841,15 @@ try {
 			return {
 				visibleCount: visibleCards.length,
 				activeBook: activePill?.dataset.bookFilter ?? null,
-				search: decodeURIComponent(window.location.search),
+				bookParam: new URLSearchParams(window.location.search).get("book") ?? "",
+				search: window.location.search,
 			};
 		});
 		expect(
 			"切回『全部』pill 后恢复全部 5 条摘录并清除 URL 筛选",
 			restoredState.visibleCount === 5 &&
 				restoredState.activeBook === "" &&
-				!restoredState.search.includes("book="),
+				restoredState.bookParam === "",
 			JSON.stringify(restoredState),
 		);
 
