@@ -114,7 +114,7 @@ export interface NavItem {
 	}[];
 }
 
-// 严格对应原站顶栏：主页 / 归档 / 课程资料 / 链接▾ / 我的▾ / 关于▾
+// 顶栏导航：主页 / 归档 / 课程资料 / 学习分享 / 链接▾ / 我的▾ / 关于▾
 export const navLinks: NavItem[] = [
 	{ name: "主页", i18nKey: I18nKey.home, icon: "home", href: "/" },
 	{ name: "归档", i18nKey: I18nKey.archive, icon: "archive", href: "/archive/" },
@@ -124,6 +124,12 @@ export const navLinks: NavItem[] = [
 		icon: "school",
 		href: "/archive/?category=Learning%20Resource%20Sharing",
 		desktopOnly: true,
+	},
+	{
+		name: "学习分享",
+		i18nKey: I18nKey.resources,
+		icon: "bookmark",
+		href: "/resources/",
 	},
 	{
 		name: "链接",

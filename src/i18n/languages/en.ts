@@ -533,7 +533,20 @@ export const en: Translation = {
 	[Key.mermaidRenderFailed]: "Diagram rendering failed; showing raw source.",
 	[Key.mermaidLoadFailed]: "Failed to load Mermaid library; showing raw source.",
 
-	// 404 / About / Albums / Devices / Diary / Friends / RSS / Atom Extended
+	// 404 / About / Albums / Devices / Diary / Friends / Learning / RSS / Atom Extended
+	[Key.resources]: "Learning",
+	[Key.resourcesSubtitle]: "Curated online courses, books, and technical articles for continuous learning.",
+	[Key.resourcesCountLabel]: "picks",
+	[Key.resourcesFilterCategoryAria]: "Filter by resource category",
+	[Key.resourcesFilterTagAria]: "Filter by topic tag",
+	[Key.resourcesCategoryCourse]: "Courses",
+	[Key.resourcesCategoryBook]: "Books",
+	[Key.resourcesCategoryArticle]: "Articles",
+	[Key.resourcesEmptyCategory]: "Picks for this category are being curated — stay tuned.",
+	[Key.resourcesEmptyFiltered]: "No resources match the current filters.",
+	[Key.resourcesViewAll]: "View all resources",
+	[Key.resourcesResultSummary]: "Showing {visible} of {total}",
+	[Key.resourcesLinksCount]: "{count} links",
 	[Key.notFoundPageTitle]: "404 Page Not Found",
 	[Key.notFoundHeading]: "Page Not Found",
 	[Key.notFoundHelp]: "This link may have moved or been mistyped. Try searching the site below or browse the archive.",
