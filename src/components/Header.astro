@@ -10,13 +10,71 @@ interface Props {
 
 const { currentPath, showLayoutToggle = false } = Astro.props;
 const pathname = currentPath ?? Astro.url.pathname;
+const currentSearchParams = new URLSearchParams(Astro.url.search);
+
+interface HrefInfo {
+	path: string;
+	params: URLSearchParams;
+	hasQuery: boolean;
+}
+
+function parseHref(href?: string | null): HrefInfo | null {
+	if (!href || /^https?:/i.test(href)) return null;
+	const queryIndex = href.indexOf("?");
+	return {
+		path: queryIndex === -1 ? href : href.slice(0, queryIndex),
+		params: new URLSearchParams(queryIndex === -1 ? "" : href.slice(queryIndex + 1)),
+		hasQuery: queryIndex !== -1,
+	};
+}
+
+function pathMatches(hrefPath: string): boolean {
+	const cleanPath = pathname.replace(/\/+$/, "") || "/";
+	const clean = hrefPath.replace(/\/+$/, "");
+	if (clean === "") return cleanPath === "/" || /^\/\d+$/.test(cleanPath);
+	return cleanPath === clean || cleanPath.startsWith(clean + "/");
+}
+
+/* URLSearchParams decodes `%20` and `+` to the same value, and only the
+   keys declared by the href itself are compared (extra filters keep it active). */
+function queryMatches(params: URLSearchParams): boolean {
+	for (const [key, value] of params) {
+		if (!currentSearchParams.getAll(key).includes(value)) return false;
+	}
+	return true;
+}
+
+function rawHrefActive(href?: string | null): boolean {
+	const info = parseHref(href);
+	if (!info || !pathMatches(info.path)) return false;
+	return info.hasQuery ? queryMatches(info.params) : true;
+}
+
+/* Every href declared in the nav, flattened, so the mutual-exclusion pass can
+   see which query-bearing items are active. */
+const allNavHrefs: string[] = navLinks.flatMap((item) =>
+	item.children
+		? item.children.filter((child) => !child.external).map((child) => child.href)
+		: item.href
+			? [item.href]
+			: [],
+);
+
+const activeQueryPaths = new Set<string>();
+for (const href of allNavHrefs) {
+	const info = parseHref(href);
+	if (!info?.hasQuery) continue;
+	if (rawHrefActive(href)) activeQueryPaths.add(info.path.replace(/\/+$/, ""));
+}
 
 function isHrefActive(href?: string): boolean {
-	if (!href || href.includes("?")) return false;
-	if (href === "/") return pathname === "/" || /^\/\d+\/?$/.test(pathname);
-	const clean = href.replace(/\/+$/, "");
-	const cleanPath = pathname.replace(/\/+$/, "");
-	return cleanPath === clean || cleanPath.startsWith(clean + "/");
+	const info = parseHref(href);
+	if (!info) return false;
+	if (info.hasQuery) return rawHrefActive(href);
+	/* A matched query item on the same path (e.g. 课程资料 on /archive/) wins
+	   over its query-less sibling (归档), so only one tab lights up. */
+	if (activeQueryPaths.has(info.path.replace(/\/+$/, ""))) return false;
+	return rawHrefActive(href);
 }
 
 function isGroupActive(children?: { href: string; external?: boolean }[]): boolean {
@@ -496,17 +554,74 @@ function iconSvg(item: Pick<NavItem, "name" | "icon">): string {
 			.addEventListener("change", (event) => {
 				if (event.matches) setDrawer(false);
 			});
+		// Archive filters rewrite the URL with replaceState, so they announce it.
+		window.addEventListener("ah:location-change", () => syncActiveNav());
+		window.addEventListener("popstate", () => syncActiveNav());
 	}
 
 	/* Keep the highlighted nav item in sync with the URL after a page swap. */
 	function syncActiveNav() {
 		const pathname = (window.location.pathname || "/").replace(/\/+$/, "") || "/";
+		const currentParams = new URLSearchParams(window.location.search || "");
 
-		const matches = (href: string | null): boolean => {
-			if (!href || href.includes("?") || /^https?:/i.test(href)) return false;
-			const clean = href.replace(/\/+$/, "");
+		interface HrefInfo {
+			path: string;
+			params: URLSearchParams;
+			hasQuery: boolean;
+		}
+
+		const parseHref = (href: string | null): HrefInfo | null => {
+			if (!href || /^https?:/i.test(href)) return null;
+			const queryIndex = href.indexOf("?");
+			return {
+				path: queryIndex === -1 ? href : href.slice(0, queryIndex),
+				params: new URLSearchParams(queryIndex === -1 ? "" : href.slice(queryIndex + 1)),
+				hasQuery: queryIndex !== -1,
+			};
+		};
+
+		const pathMatches = (hrefPath: string): boolean => {
+			const clean = hrefPath.replace(/\/+$/, "");
 			if (clean === "") return pathname === "/" || /^\/\d+$/.test(pathname);
 			return pathname === clean || pathname.startsWith(clean + "/");
+		};
+
+		/* URLSearchParams decodes `%20` and `+` identically; only the keys the
+		   href itself declares are compared, so extra filters keep it active. */
+		const queryMatches = (params: URLSearchParams): boolean => {
+			for (const [key, value] of params) {
+				if (!currentParams.getAll(key).includes(value)) return false;
+			}
+			return true;
+		};
+
+		const rawMatches = (info: HrefInfo | null): boolean => {
+			if (!info || !pathMatches(info.path)) return false;
+			return info.hasQuery ? queryMatches(info.params) : true;
+		};
+
+		const anchorSelectors = [
+			".nav-list a.nav-pill[href]",
+			".nav-list a.dropdown-link[href]",
+			".mobile-nav-item[href]",
+		];
+		const anchors = [...document.querySelectorAll<HTMLAnchorElement>(anchorSelectors.join(","))];
+
+		/* A matched query item on a path (课程资料 on /archive/) suppresses its
+		   query-less sibling (归档) so exactly one tab lights up. */
+		const activeQueryPaths = new Set<string>();
+		for (const a of anchors) {
+			const info = parseHref(a.getAttribute("href"));
+			if (!info?.hasQuery) continue;
+			if (rawMatches(info)) activeQueryPaths.add(info.path.replace(/\/+$/, ""));
+		}
+
+		const matches = (href: string | null): boolean => {
+			const info = parseHref(href);
+			if (!info) return false;
+			if (info.hasQuery) return rawMatches(info);
+			if (activeQueryPaths.has(info.path.replace(/\/+$/, ""))) return false;
+			return rawMatches(info);
 		};
 
 		document.querySelectorAll<HTMLAnchorElement>(".nav-list a.nav-pill[href]").forEach((a) => {
