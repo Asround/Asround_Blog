@@ -522,7 +522,20 @@ export const zh_TW: Translation = {
 	[Key.mermaidRenderFailed]: "圖表渲染失敗，已顯示原始碼。",
 	[Key.mermaidLoadFailed]: "圖表函式庫載入失敗，已顯示原始碼。",
 
-	// 404 / 關於 / 相簿 / 裝置 / 隨記 / 友鏈 / RSS / Atom 擴充
+	// 404 / 關於 / 相簿 / 裝置 / 隨記 / 友鏈 / 學習分享 / RSS / Atom 擴充
+	[Key.resources]: "學習分享",
+	[Key.resourcesSubtitle]: "精選網路課程、電子書籍與部落格文章，持續整理的個人學習路線參考",
+	[Key.resourcesCountLabel]: "筆收錄",
+	[Key.resourcesFilterCategoryAria]: "依資源類型篩選",
+	[Key.resourcesFilterTagAria]: "依領域標籤篩選",
+	[Key.resourcesCategoryCourse]: "網路課程",
+	[Key.resourcesCategoryBook]: "電子書籍",
+	[Key.resourcesCategoryArticle]: "部落格與文章",
+	[Key.resourcesEmptyCategory]: "該分類待整理收錄，敬請期待。",
+	[Key.resourcesEmptyFiltered]: "目前篩選條件下尚無符合資源。",
+	[Key.resourcesViewAll]: "檢視全部資源",
+	[Key.resourcesResultSummary]: "目前顯示 {visible} / {total} 筆",
+	[Key.resourcesLinksCount]: "{count} 個入口",
 	[Key.notFoundPageTitle]: "404 頁面未找到",
 	[Key.notFoundHeading]: "找不到您造訪的頁面",
 	[Key.notFoundHelp]: "該連結可能已變更或輸入有誤。您可以點擊下方「站內搜尋」，或直接前往歸檔檢視全部內容。",

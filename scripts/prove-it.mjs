@@ -2255,9 +2255,237 @@ try {
 		);
 	});
 
-	/* ---------------- Check 11 — error guard ------------------------------ */
+	/* ---------------- Check 11 — Learning resources page ------------------ */
 
-	await runStep(11, "No page errors / no local console errors", async () => {
+	await runStep(11, "Learning resources (/resources/): navbar narrow-desktop fit, cards, filters & mobile", async () => {
+		const resShotsDir = "C:/Users/Asround/AppData/Local/Temp/site-tweaks-202612";
+		mkdirSync(resShotsDir, { recursive: true });
+		const errorsBeforeResources = browserErrors.length;
+
+		const inspectHeaderLayout = async (label, route, width, height = 900) => {
+			await page.setViewportSize({ width, height });
+			const res = await page.goto(`${origin}${route}`, { waitUntil: "load" });
+			await page.waitForSelector(".site-header .nav-pill");
+			await wait(180);
+			const metrics = await page.evaluate(() => {
+				const header = document.querySelector(".site-header");
+				const headerRect = header?.getBoundingClientRect();
+				const navRect = document.querySelector(".primary-nav")?.getBoundingClientRect();
+				const rightRect = document.querySelector(".right-tools")?.getBoundingClientRect();
+				const pills = [...document.querySelectorAll(".site-header .nav-pill")].map((el) => {
+					const r = el.getBoundingClientRect();
+					return {
+						text: (el.textContent || "").replace(/\s+/g, " ").trim(),
+						height: Math.round(r.height),
+						width: Math.round(r.width),
+						right: Math.round(r.right),
+						wrapped: r.height > 38,
+					};
+				});
+				const overflow =
+					Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth;
+				const headerOverflows = header ? header.scrollWidth - header.clientWidth : 0;
+				const navOverlapsRight = Boolean(navRect && rightRect && navRect.right > rightRect.left + 1);
+				const navClipsHeader = Boolean(headerRect && navRect && navRect.right > headerRect.right + 1);
+				return {
+					innerWidth: window.innerWidth,
+					overflow,
+					headerOverflows,
+					navOverlapsRight,
+					navClipsHeader,
+					pillCount: pills.length,
+					anyWrapped: pills.some((pill) => pill.wrapped),
+					pills,
+				};
+			});
+			expect(
+				`${label}: GET ${route} 返回 200`,
+				res?.status() === 200,
+				`status=${res?.status()}`,
+			);
+			expect(
+				`${label}: 全部 ${metrics.pillCount} 个顶栏 .nav-pill 不折行、不重叠、0px 横向溢出`,
+				metrics.pillCount === 7 &&
+					!metrics.anyWrapped &&
+					!metrics.navOverlapsRight &&
+					!metrics.navClipsHeader &&
+					metrics.headerOverflows <= 0 &&
+					metrics.overflow <= 0,
+				JSON.stringify({
+					width: metrics.innerWidth,
+					overflow: metrics.overflow,
+					headerOverflows: metrics.headerOverflows,
+					navOverlapsRight: metrics.navOverlapsRight,
+					anyWrapped: metrics.anyWrapped,
+				}),
+			);
+			return metrics;
+		};
+
+		// 1) Narrow desktop (880px & 960px) on homepage (includes layout toggle button) & /resources/
+		await inspectHeaderLayout("窄桌面 880px 首页", "/", 880, 900);
+		await inspectHeaderLayout("窄桌面 960px 首页", "/", 960, 900);
+		await inspectHeaderLayout("窄桌面 960px 学习分享页", "/resources/", 960, 900);
+		const narrowShot = await screenshot("37-resources-narrow.png");
+		copyFileSync(narrowShot, join(resShotsDir, "issue13-resources-narrow.png"));
+
+		// 2) Desktop 1440×900 on /resources/
+		await inspectHeaderLayout("桌面端 1440px 学习分享页", "/resources/", 1440, 900);
+
+		const initialState = await page.evaluate(() => {
+			const navActive = document.querySelector('.site-header .nav-list a.nav-pill[href="/resources/"]');
+			const cards = [...document.querySelectorAll("[data-resource-card]")];
+			const visibleCards = cards.filter((card) => !card.hidden);
+			const threeBlue = cards.find((card) => (card.textContent || "").includes("3Blue1Brown"));
+			const threeBlueLinks = threeBlue
+				? [...threeBlue.querySelectorAll("a.resource-link-btn")].map((a) => ({
+					label: (a.textContent || "").trim(),
+					href: a.getAttribute("href") || "",
+					target: a.getAttribute("target") || "",
+					rel: a.getAttribute("rel") || "",
+				}))
+				: [];
+			return {
+				navActiveText: (navActive?.textContent || "").trim(),
+				navIsActive: Boolean(navActive?.classList.contains("active")),
+				totalCards: cards.length,
+				visibleCards: visibleCards.length,
+				emptyHidden: document.getElementById("resources-empty")?.hidden ?? null,
+				threeBlueLinks,
+			};
+		});
+
+		expect(
+			"顶栏「学习分享」在 /resources/ 页带 .active 高亮",
+			initialState.navIsActive && initialState.navActiveText === "学习分享",
+			JSON.stringify({ navIsActive: initialState.navIsActive, text: initialState.navActiveText }),
+		);
+		expect(
+			"初始渲染全部 3 条学习分享资源且空态隐藏",
+			initialState.totalCards === 3 && initialState.visibleCards === 3 && initialState.emptyHidden === true,
+			`total=${initialState.totalCards}, visible=${initialState.visibleCards}`,
+		);
+		expect(
+			"3Blue1Brown 卡片含 2 个 target=_blank 且带 noopener 的外链按钮",
+			initialState.threeBlueLinks.length === 2 &&
+				initialState.threeBlueLinks.every(
+					(link) => link.target === "_blank" && link.rel.split(/\s+/).includes("noopener"),
+				),
+			JSON.stringify(initialState.threeBlueLinks),
+		);
+
+		const desktopShot = await screenshot("38-resources-desktop.png");
+		copyFileSync(desktopShot, join(resShotsDir, "issue13-resources-desktop.png"));
+
+		// 3) Category & tag interactive filters
+		const readVisibleState = () =>
+			page.evaluate(() => {
+				const visible = [...document.querySelectorAll("[data-resource-card]")].filter((el) => !el.hidden);
+				const emptyEl = document.getElementById("resources-empty");
+				return {
+					visibleCount: visible.length,
+					titles: visible.map((el) => el.querySelector(".resource-title")?.textContent?.trim() || ""),
+					emptyVisible: Boolean(emptyEl && !emptyEl.hidden),
+					emptyText: document.getElementById("resources-empty-text")?.textContent?.trim() || "",
+				};
+			});
+
+		await page.locator('[data-category-filter="course"]').click();
+		await wait(120);
+		const afterCourse = await readVisibleState();
+		expect(
+			"点击「网络课程」筛选只剩 1 条",
+			afterCourse.visibleCount === 1 && !afterCourse.emptyVisible,
+			JSON.stringify(afterCourse),
+		);
+
+		await page.locator('[data-category-filter="book"]').click();
+		await wait(120);
+		const afterBook = await readVisibleState();
+		expect(
+			"点击「电子书籍」展示空态提示且 0 条卡片可见",
+			afterBook.visibleCount === 0 && afterBook.emptyVisible && afterBook.emptyText.length > 0,
+			JSON.stringify(afterBook),
+		);
+
+		await page.locator('[data-category-filter="article"]').click();
+		await wait(120);
+		const afterArticle = await readVisibleState();
+		expect(
+			"点击「博客与文章」剩 2 条",
+			afterArticle.visibleCount === 2 && !afterArticle.emptyVisible,
+			JSON.stringify(afterArticle),
+		);
+
+		await page.locator('[data-tag-filter="FPGA"]').click();
+		await wait(120);
+		const afterTag = await readVisibleState();
+		expect(
+			"点击标签 chip「#FPGA」二次收窄为 1 条（FIFO 文章）",
+			afterTag.visibleCount === 1 && afterTag.titles[0]?.includes("FIFO"),
+			JSON.stringify(afterTag),
+		);
+
+		await page.locator("#resources-clear-btn").click();
+		await wait(120);
+		const afterReset = await readVisibleState();
+		expect(
+			"点击「清除筛选」恢复全部 3 条资源",
+			afterReset.visibleCount === 3 && !afterReset.emptyVisible,
+			JSON.stringify(afterReset),
+		);
+
+		// 4) Mobile 390×844: drawer entry + 0px horizontal overflow
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(`${origin}/resources/`, { waitUntil: "load" });
+		await page.waitForSelector("[data-resource-card]");
+		await wait(220);
+		const mobilePageInfo = await page.evaluate(() => ({
+			innerWidth: window.innerWidth,
+			overflow:
+				Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth,
+			visibleCards: [...document.querySelectorAll("[data-resource-card]")].filter((el) => !el.hidden).length,
+		}));
+		expect(
+			"移动端 390×844 /resources/ 渲染 3 条卡片且 0px 横向溢出",
+			mobilePageInfo.innerWidth === 390 && mobilePageInfo.visibleCards === 3 && mobilePageInfo.overflow <= 0,
+			JSON.stringify(mobilePageInfo),
+		);
+		const mobileShot = await screenshot("39-resources-mobile.png");
+		copyFileSync(mobileShot, join(resShotsDir, "issue13-resources-mobile.png"));
+
+		await page.locator("#mobile-menu-toggle").click();
+		await wait(200);
+		const mobileDrawerInfo = await page.evaluate(() => {
+			const drawer = document.getElementById("mobile-nav-drawer");
+			const link = drawer?.querySelector('a.mobile-nav-item[href="/resources/"]');
+			return {
+				open: Boolean(drawer && !drawer.hasAttribute("hidden")),
+				hasLink: Boolean(link),
+				text: (link?.textContent || "").trim(),
+				active: Boolean(link?.classList.contains("active")),
+			};
+		});
+		expect(
+			"移动端抽屉菜单包含「学习分享」入口且带 .active",
+			mobileDrawerInfo.open &&
+				mobileDrawerInfo.hasLink &&
+				mobileDrawerInfo.text === "学习分享" &&
+				mobileDrawerInfo.active,
+			JSON.stringify(mobileDrawerInfo),
+		);
+
+		await page.setViewportSize(VIEWPORT);
+		expect(
+			"学习分享页验收全程无新增 pageerror / 本地 console error",
+			browserErrors.length === errorsBeforeResources,
+			browserErrors.slice(errorsBeforeResources).map((item) => item.text.slice(0, 120)).join(" | "),
+		);
+	});
+
+	/* ---------------- Check 12 — error guard ------------------------------ */
+
+	await runStep(12, "No page errors / no local console errors", async () => {
 		expect(
 			"全程没有 pageerror 或本地 console error",
 			browserErrors.length === 0,

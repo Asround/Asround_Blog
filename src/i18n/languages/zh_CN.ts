@@ -520,7 +520,20 @@ export const zh_CN: Translation = {
 	[Key.mermaidRenderFailed]: "图表渲染失败，已显示原始源码。",
 	[Key.mermaidLoadFailed]: "图表库加载失败，已显示原始源码。",
 
-	// 404 / 关于 / 相册 / 设备 / 随记 / 友链 / RSS / Atom 扩展
+	// 404 / 关于 / 相册 / 设备 / 随记 / 友链 / 学习分享 / RSS / Atom 扩展
+	[Key.resources]: "学习分享",
+	[Key.resourcesSubtitle]: "精选网络课程、电子书籍与博客文章，持续整理的个人学习路线参考",
+	[Key.resourcesCountLabel]: "条收录",
+	[Key.resourcesFilterCategoryAria]: "按资源类型筛选",
+	[Key.resourcesFilterTagAria]: "按领域标签筛选",
+	[Key.resourcesCategoryCourse]: "网络课程",
+	[Key.resourcesCategoryBook]: "电子书籍",
+	[Key.resourcesCategoryArticle]: "博客与文章",
+	[Key.resourcesEmptyCategory]: "该分类待整理收录，敬请期待。",
+	[Key.resourcesEmptyFiltered]: "当前筛选条件下暂无匹配资源。",
+	[Key.resourcesViewAll]: "查看全部资源",
+	[Key.resourcesResultSummary]: "当前显示 {visible} / {total} 条",
+	[Key.resourcesLinksCount]: "{count} 个入口",
 	[Key.notFoundPageTitle]: "404 页面未找到",
 	[Key.notFoundHeading]: "找不到你访问的页面",
 	[Key.notFoundHelp]: "该链接可能已变更或输入有误。你可以点击下方「站内搜索」，或直接前往归档查看全部内容。",

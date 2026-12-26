@@ -536,7 +536,20 @@ export const ja: Translation = {
 	[Key.mermaidRenderFailed]: "図の描画に失敗したためソースを表示しています。",
 	[Key.mermaidLoadFailed]: "Mermaid の読み込みに失敗したためソースを表示しています。",
 
-	// 404 / プロフィール / アルバム / デバイス / 日記 / フレンド / RSS / Atom 拡張
+	// 404 / プロフィール / アルバム / デバイス / 日記 / フレンド / 学習シェア / RSS / Atom 拡張
+	[Key.resources]: "学習シェア",
+	[Key.resourcesSubtitle]: "厳選したオンライン講座・電子書籍・技術記事の学習リソース集",
+	[Key.resourcesCountLabel]: "件収録",
+	[Key.resourcesFilterCategoryAria]: "種類で絞り込む",
+	[Key.resourcesFilterTagAria]: "タグで絞り込む",
+	[Key.resourcesCategoryCourse]: "オンライン講座",
+	[Key.resourcesCategoryBook]: "電子書籍",
+	[Key.resourcesCategoryArticle]: "ブログ・記事",
+	[Key.resourcesEmptyCategory]: "このカテゴリーは現在整理中です。公開までしばらくお待ちください。",
+	[Key.resourcesEmptyFiltered]: "現在の絞り込み条件に一致するリソースはありません。",
+	[Key.resourcesViewAll]: "すべてのリソースを見る",
+	[Key.resourcesResultSummary]: "{visible} / {total} 件を表示",
+	[Key.resourcesLinksCount]: "{count} 件のリンク",
 	[Key.notFoundPageTitle]: "404 ページが見つかりません",
 	[Key.notFoundHeading]: "お探しのページが見つかりません",
 	[Key.notFoundHelp]: "リンクが変更されたか URL が誤っている可能性があります。下の「サイト内検索」またはアーカイブをご利用ください。",

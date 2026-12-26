@@ -510,7 +510,20 @@ enum I18nKey {
 	mermaidRenderFailed = "mermaidRenderFailed",
 	mermaidLoadFailed = "mermaidLoadFailed",
 
-	// 404 / 关于 / 相册 / 设备 / 随记 / 友链 / RSS / Atom 扩展
+	// 404 / 关于 / 相册 / 设备 / 随记 / 友链 / 学习分享 / RSS / Atom 扩展
+	resources = "resources",
+	resourcesSubtitle = "resourcesSubtitle",
+	resourcesCountLabel = "resourcesCountLabel",
+	resourcesFilterCategoryAria = "resourcesFilterCategoryAria",
+	resourcesFilterTagAria = "resourcesFilterTagAria",
+	resourcesCategoryCourse = "resourcesCategoryCourse",
+	resourcesCategoryBook = "resourcesCategoryBook",
+	resourcesCategoryArticle = "resourcesCategoryArticle",
+	resourcesEmptyCategory = "resourcesEmptyCategory",
+	resourcesEmptyFiltered = "resourcesEmptyFiltered",
+	resourcesViewAll = "resourcesViewAll",
+	resourcesResultSummary = "resourcesResultSummary",
+	resourcesLinksCount = "resourcesLinksCount",
 	notFoundPageTitle = "notFoundPageTitle",
 	notFoundHeading = "notFoundHeading",
 	notFoundHelp = "notFoundHelp",
