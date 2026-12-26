@@ -111,7 +111,7 @@ export const friendsData: FriendItem[] = [
 	{
 		id: 13,
 		title: "LiMingXiang's Record",
-		imgurl: "https://love-learning-li.github.io/img/butterfly-icon.png",
+		imgurl: "https://love-learning-li.github.io/img/favicon.svg",
 		desc: "一位优秀学长的个人博客, 记录了很多学习资源和技术分享",
 		siteurl: "https://love-learning-li.github.io/",
 		tags: ["Blog"],
