@@ -1430,6 +1430,75 @@ try {
 		expect("友链第一为 AI Hero，第二为 Mizuki", friendsOrder.length >= 2 && /aihero\.dev/i.test(friendsOrder[0]) && /mizuki/i.test(friendsOrder[1]), JSON.stringify(friendsOrder.slice(0, 3)));
 		await screenshot("25-friends-aihero-first.png");
 
+		// Issue #12: LiMingXiang's Record icon synced to the site's real favicon.svg
+		const LI_ICON_URL = "https://love-learning-li.github.io/img/favicon.svg";
+		const LI_SHOT = "C:/Users/Asround/AppData/Local/Temp/site-tweaks-202612/issue12-friends-icon.png";
+		const liCard = page.locator("#friends-grid .friend-card", { hasText: "LiMingXiang's Record" }).first();
+		await liCard.scrollIntoViewIfNeeded();
+		await liCard.waitFor({ state: "visible" });
+		await liCard.evaluate((card) => card.scrollIntoView({ block: "center" }));
+		const liSrc = await liCard.locator(".friend-avatar-box img").getAttribute("src");
+		expect(`友链 LiMingXiang's Record 图标 src 为 ${LI_ICON_URL}`, liSrc === LI_ICON_URL, String(liSrc));
+		// The icon is loading="lazy" + cross-origin; wait for the real load to settle.
+		for (let attempt = 0; attempt < 40; attempt += 1) {
+			const settled = await liCard.locator(".friend-avatar-box img").evaluate((img) => img.complete);
+			if (settled) break;
+			await wait(250);
+		}
+		const liMetrics = await liCard.evaluate((card) => {
+			const box = card.querySelector(".friend-avatar-box");
+			const img = box?.querySelector("img");
+			const fallback = box?.querySelector(".friend-fallback");
+			if (!box || !img || !fallback) return null;
+			const br = box.getBoundingClientRect();
+			const ir = img.getBoundingClientRect();
+			const style = getComputedStyle(img);
+			return {
+				complete: img.complete,
+				naturalWidth: img.naturalWidth,
+				naturalHeight: img.naturalHeight,
+				imgDisplay: style.display,
+				objectFit: style.objectFit,
+				boxWidth: Math.round(br.width * 100) / 100,
+				boxHeight: Math.round(br.height * 100) / 100,
+				imgWidth: Math.round(ir.width * 100) / 100,
+				imgHeight: Math.round(ir.height * 100) / 100,
+				fallbackDisplay: getComputedStyle(fallback).display,
+			};
+		});
+		expect(
+			"LiMingXiang's Record 图标真实加载成功（complete && naturalWidth > 0）",
+			Boolean(liMetrics?.complete && liMetrics.naturalWidth > 0 && liMetrics.naturalHeight > 0),
+			JSON.stringify(liMetrics),
+		);
+		expect(
+			"LiMingXiang's Record 图标加载后 .friend-fallback 保持隐藏",
+			Boolean(liMetrics && liMetrics.fallbackDisplay === "none" && liMetrics.imgDisplay !== "none"),
+			JSON.stringify({ fallbackDisplay: liMetrics?.fallbackDisplay, imgDisplay: liMetrics?.imgDisplay }),
+		);
+		const liNaturalRatio = liMetrics ? liMetrics.naturalWidth / liMetrics.naturalHeight : 0;
+		const liRenderedRatio = liMetrics ? liMetrics.imgWidth / liMetrics.imgHeight : 0;
+		expect(
+			"LiMingXiang's Record 54×54 图标框渲染清晰无变形",
+			Boolean(
+				liMetrics &&
+					Math.abs(liMetrics.boxWidth - 54) < 0.5 &&
+					Math.abs(liMetrics.boxHeight - 54) < 0.5 &&
+					// 54×54 为含 1px 边框的外框，图片填满 52×52 内框且保持正方形
+					Math.abs(liMetrics.imgWidth - liMetrics.imgHeight) < 0.5 &&
+					liMetrics.imgWidth >= 51.5 &&
+					liMetrics.imgWidth <= 54 &&
+					liMetrics.objectFit === "cover" &&
+					Math.abs(liNaturalRatio - liRenderedRatio) < 0.02,
+			),
+			JSON.stringify({ ...liMetrics, naturalRatio: liNaturalRatio, renderedRatio: liRenderedRatio }),
+		);
+		await wait(300);
+		mkdirSync(dirname(LI_SHOT), { recursive: true });
+		await page.screenshot({ path: LI_SHOT });
+		console.log(`  📷 ${LI_SHOT}`);
+		await screenshot("25b-friends-limingxiang-icon.png");
+
 		// 6) Balanced album centered last row + independent RSS/Atom pages
 		await page.goto(`${origin}/albums/GameGallery_StellarBlade/`, { waitUntil: "load" });
 		await wait(500);
