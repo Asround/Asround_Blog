@@ -46,47 +46,54 @@ async function rejectsWith(source, pattern, extra = () => {}) {
 }
 
 test("真实数据：加载 excerpts.md，拆分书名/作者、解析批注并聚合书籍", async () => {
+	const BOOK = "This Is How You Lose the Time War";
+	const AUTHOR = "Amal El-Mohtar & Max Gladstone";
+	const expectedQuotes = [
+		"I revel in it, as one only revels in pursuits one does not need. The runner enjoys running when she need not flee a lion.",
+		"If we’re to be at war, we might as well entertain one another.",
+		"Perhaps someday they’ll assign us side by side, in some small village far upthread, deep cover, each watching each, and we can make tea together, trade books, report home sanitized accounts of each other’s doings. I think I’d still write letters, even then.",
+		"I want to chase you, find you, I want to be eluded and teased and adored; I want to be defeated and victorious—I want you to cut me, sharpen me. I want to drink tea beside you in ten years or a thousand. Flowers grow far away on a planet they’ll call Cephalus, and these flowers bloom once a century, when the living star and its black-hole binary enter conjunction. I want to fix you a bouquet of them, gathered across eight hundred thousand years, so you can draw our whole engagement in a single breath, all the ages we’ve shaped together.",
+		"I’ll be all the poets, I’ll kill them all and take each one’s place in turn, and every time love’s written in all the strands it will be to you.",
+	];
+	const expectedNotes = [
+		"2026-12-15 · Chapter 6",
+		"2026-12-15 · Chapter 6",
+		"2026-12-18 · Chapter 12",
+		"2026-12-20 · Chapter 16",
+		"2026-12-20 · Chapter 18",
+	];
+
 	const result = await loadReadingExcerpts({ rootDir: ROOT });
-	assert.equal(result.total, 3);
-	assert.equal(result.items.length, 3);
-	assert.deepEqual(result.books, [
-		{ title: "活着", author: "余华", count: 1 },
-		{ title: "银河系漫游指南", author: "道格拉斯·亚当斯", count: 1 },
-		{ title: "小王子", author: "圣埃克苏佩里", count: 1 },
-	]);
+	assert.equal(result.total, 5);
+	assert.equal(result.items.length, 5);
+	assert.deepEqual(result.books, [{ title: BOOK, author: AUTHOR, count: 5 }]);
 
-	const [first, second, third] = result.items;
-	assert.equal(first.index, 1);
-	assert.equal(first.book, "活着");
-	assert.equal(first.author, "余华");
-	assert.equal(
-		first.quoteText,
-		"人是为了活着本身而活着的，而不是为了活着之外的任何事物所活着。",
+	assert.deepEqual(
+		result.items.map((item) => item.index),
+		[1, 2, 3, 4, 5],
 	);
-	assert.equal(
-		first.quoteHtml,
-		"<p>人是为了活着本身而活着的，而不是为了活着之外的任何事物所活着。</p>",
+	assert.deepEqual(
+		result.items.map((item) => item.book),
+		Array(5).fill(BOOK),
 	);
-	assert.equal(first.note, "2026-12 · 读完随手记下");
-	assert.equal(first.sourceFile, "src/content/excerpts/excerpts.md");
-	assert.equal(typeof first.id, "string");
-	assert.ok(first.id.length > 0);
-
-	assert.equal(second.index, 2);
-	assert.equal(second.book, "银河系漫游指南");
-	assert.equal(second.author, "道格拉斯·亚当斯");
-	assert.equal(second.quoteText, "不要惊慌。");
-	assert.equal(second.note, undefined);
-
-	assert.equal(third.index, 3);
-	assert.equal(third.book, "小王子");
-	assert.equal(third.author, "圣埃克苏佩里");
-	assert.equal(
-		third.quoteText,
-		"真正重要的东西，用眼睛是看不见的，\n只有用心才能看得清。",
+	assert.deepEqual(
+		result.items.map((item) => item.author),
+		Array(5).fill(AUTHOR),
 	);
-	assert.match(third.quoteHtml, /<br\s*\/?>/, "多行引用应保留换行");
-	assert.equal(third.note, undefined);
+	assert.deepEqual(
+		result.items.map((item) => item.quoteText),
+		expectedQuotes,
+	);
+	assert.deepEqual(
+		result.items.map((item) => item.note),
+		expectedNotes,
+	);
+	for (let index = 0; index < expectedQuotes.length; index++) {
+		const item = result.items[index];
+		assert.equal(item.quoteHtml, `<p>${expectedQuotes[index]}</p>`);
+		assert.equal(item.sourceFile, "src/content/excerpts/excerpts.md");
+		assert.equal(item.id, `${BOOK.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-")}-${index + 1}`);
+	}
 
 	const ids = new Set(result.items.map((item) => item.id));
 	assert.equal(ids.size, result.items.length, "id 必须唯一");

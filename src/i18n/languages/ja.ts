@@ -97,6 +97,21 @@ export const ja: Translation = {
 	[Key.diaryHoursAgo]: "時間前",
 	[Key.diaryDaysAgo]: "日前",
 
+	// 読書抜粋ページ
+	[Key.excerpts]: "読書抜粋",
+	[Key.excerptsSubtitle]: "本を閉じたあとも手元に残る言葉",
+	[Key.excerptsCount]: "件の抜粋",
+	[Key.excerptsBooksCount]: "冊",
+	[Key.excerptsFilterAria]: "書名で抜粋を絞り込む",
+	[Key.excerptsFilterAll]: "すべて",
+	[Key.excerptsCopy]: "コピー",
+	[Key.excerptsCopied]: "コピーしました",
+	[Key.excerptsCopyFailed]: "コピー失敗",
+	[Key.excerptsEmpty]: "読書抜粋はまだありません",
+	[Key.excerptsEmptyDesc]: "src/content/excerpts/ にお気に入りの一節を書き留めましょう。",
+	[Key.excerptsNoMatch]: "この本の抜粋は見つかりませんでした",
+	[Key.excerptsResetFilter]: "すべて表示",
+
 	// 404ページ
 	[Key.notFound]: "404",
 	[Key.notFoundTitle]: "ページが見つかりません",

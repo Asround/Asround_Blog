@@ -97,6 +97,21 @@ export const en: Translation = {
 	[Key.diaryHoursAgo]: "hours ago",
 	[Key.diaryDaysAgo]: "days ago",
 
+	// Reading Excerpts Page
+	[Key.excerpts]: "Excerpts",
+	[Key.excerptsSubtitle]: "Lines worth keeping after closing the book",
+	[Key.excerptsCount]: "excerpts",
+	[Key.excerptsBooksCount]: "books",
+	[Key.excerptsFilterAria]: "Filter excerpts by book",
+	[Key.excerptsFilterAll]: "All",
+	[Key.excerptsCopy]: "Copy",
+	[Key.excerptsCopied]: "Copied",
+	[Key.excerptsCopyFailed]: "Copy failed",
+	[Key.excerptsEmpty]: "No reading excerpts yet",
+	[Key.excerptsEmptyDesc]: "Add your favorite passages under src/content/excerpts/.",
+	[Key.excerptsNoMatch]: "No excerpts match this book",
+	[Key.excerptsResetFilter]: "Show all excerpts",
+
 	// 404 Page
 	[Key.notFound]: "404",
 	[Key.notFoundTitle]: "Page Not Found",

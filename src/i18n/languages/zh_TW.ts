@@ -99,6 +99,21 @@ export const zh_TW: Translation = {
 	[Key.diaryHoursAgo]: "小時前",
 	[Key.diaryDaysAgo]: "天前",
 
+	// 讀書摘錄頁面
+	[Key.excerpts]: "讀書摘錄",
+	[Key.excerptsSubtitle]: "合上書頁後，留在手邊的那些句子",
+	[Key.excerptsCount]: "條摘錄",
+	[Key.excerptsBooksCount]: "本書",
+	[Key.excerptsFilterAria]: "依書名篩選摘錄",
+	[Key.excerptsFilterAll]: "全部",
+	[Key.excerptsCopy]: "複製摘錄",
+	[Key.excerptsCopied]: "已複製",
+	[Key.excerptsCopyFailed]: "複製失敗",
+	[Key.excerptsEmpty]: "尚無讀書摘錄",
+	[Key.excerptsEmptyDesc]: "在 src/content/excerpts/ 中記下讀到的好句子吧。",
+	[Key.excerptsNoMatch]: "找不到這本書的摘錄",
+	[Key.excerptsResetFilter]: "檢視全部摘錄",
+
 	// 404頁面
 	[Key.notFound]: "404",
 	[Key.notFoundTitle]: "頁面未找到",

@@ -90,6 +90,21 @@ enum I18nKey {
 	diaryHoursAgo = "diaryHoursAgo",
 	diaryDaysAgo = "diaryDaysAgo",
 
+	// 读书摘录页面
+	excerpts = "excerpts",
+	excerptsSubtitle = "excerptsSubtitle",
+	excerptsCount = "excerptsCount",
+	excerptsBooksCount = "excerptsBooksCount",
+	excerptsFilterAria = "excerptsFilterAria",
+	excerptsFilterAll = "excerptsFilterAll",
+	excerptsCopy = "excerptsCopy",
+	excerptsCopied = "excerptsCopied",
+	excerptsCopyFailed = "excerptsCopyFailed",
+	excerptsEmpty = "excerptsEmpty",
+	excerptsEmptyDesc = "excerptsEmptyDesc",
+	excerptsNoMatch = "excerptsNoMatch",
+	excerptsResetFilter = "excerptsResetFilter",
+
 	// 404页面
 	notFound = "notFound",
 	notFoundTitle = "notFoundTitle",

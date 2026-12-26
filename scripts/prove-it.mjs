@@ -2648,9 +2648,328 @@ try {
 		);
 	});
 
-	/* ---------------- Check 12 — error guard ------------------------------ */
+	/* ---------------- Check 12 — Reading Excerpts page -------------------- */
 
-	await runStep(12, "No page errors / no local console errors", async () => {
+	await runStep(12, "Reading Excerpts: nav entry, 5 real quotes, book filter, copy button, SPA & responsive screenshots", async () => {
+		const excerptsShotsDir = "C:/Users/Asround/AppData/Local/Temp/site-tweaks-202612";
+		mkdirSync(excerptsShotsDir, { recursive: true });
+		const errorsBeforeExcerpts = browserErrors.length;
+
+		await page.setViewportSize(VIEWPORT);
+		const response = await page.goto(`${origin}/excerpts/`, { waitUntil: "load" });
+		await page.waitForSelector("[data-excerpt-card]");
+		expect("GET /excerpts/ 返回 200", response?.status() === 200, `status=${response?.status()}`);
+
+		const desktopInfo = await page.evaluate(() => {
+			const myDropdown = [...document.querySelectorAll(".primary-nav .nav-dropdown")].find((li) =>
+				(li.querySelector(".nav-dropdown-trigger")?.textContent || "").includes("我的"),
+			);
+			const excerptsLink = myDropdown?.querySelector('a.dropdown-link[href="/excerpts/"]') ?? null;
+			const excerptsLinkText = excerptsLink?.textContent?.trim() || "";
+			const excerptsLinkHasIcon = Boolean(excerptsLink?.querySelector("svg.nav-icon"));
+			const myTriggerActive =
+				myDropdown?.querySelector(".nav-dropdown-trigger")?.classList.contains("active") ?? false;
+			const excerptsLinkActive = excerptsLink?.classList.contains("active") ?? false;
+
+			const cards = [...document.querySelectorAll("[data-excerpt-card]")];
+			const blockquotes = cards.map((card) => card.querySelector("blockquote.excerpt-quote"));
+			const attributions = cards.map(
+				(card) => card.querySelector(".excerpt-attribution")?.textContent?.replace(/\s+/g, " ").trim() || "",
+			);
+			const notes = cards.map(
+				(card) => card.querySelector(".excerpt-note")?.textContent?.replace(/\s+/g, " ").trim() || "",
+			);
+			const quotes = cards.map(
+				(card) => card.querySelector("blockquote.excerpt-quote")?.textContent?.replace(/\s+/g, " ").trim() || "",
+			);
+			const firstQuoteEl = blockquotes[0];
+			const quoteFont = firstQuoteEl ? getComputedStyle(firstQuoteEl).fontFamily : "";
+			const quoteSize16 = firstQuoteEl ? Number.parseFloat(getComputedStyle(firstQuoteEl).fontSize) : 0;
+			const overflow =
+				Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth;
+			const pills = [...document.querySelectorAll("[data-book-filter]")].map((el) => ({
+				book: el.dataset.bookFilter || "",
+				text: el.textContent?.replace(/\s+/g, " ").trim() || "",
+				active: el.classList.contains("is-active"),
+			}));
+			return {
+				hasLink: Boolean(excerptsLink),
+				excerptsLinkText,
+				excerptsLinkHasIcon,
+				myTriggerActive,
+				excerptsLinkActive,
+				cardCount: cards.length,
+				blockquoteCount: blockquotes.filter(Boolean).length,
+				attributions,
+				notes,
+				quotes,
+				quoteFont,
+				quoteSize16,
+				overflow,
+				pills,
+			};
+		});
+
+		expect(
+			"顶栏『我的』下拉菜单包含『读书摘录』入口与描边图标",
+			desktopInfo.hasLink &&
+				desktopInfo.excerptsLinkText.includes("读书摘录") &&
+				desktopInfo.excerptsLinkHasIcon,
+			JSON.stringify({
+				hasLink: desktopInfo.hasLink,
+				text: desktopInfo.excerptsLinkText,
+				hasIcon: desktopInfo.excerptsLinkHasIcon,
+			}),
+		);
+		expect(
+			"在 /excerpts/ 页面时顶栏『我的』与『读书摘录』高亮正确",
+			desktopInfo.myTriggerActive && desktopInfo.excerptsLinkActive,
+			`my=${desktopInfo.myTriggerActive}, link=${desktopInfo.excerptsLinkActive}`,
+		);
+		expect("5 条真实摘录全部渲染", desktopInfo.cardCount === 5, `cards=${desktopInfo.cardCount}`);
+		expect(
+			"每条摘录均使用 blockquote 渲染",
+			desktopInfo.blockquoteCount === 5,
+			`blockquotes=${desktopInfo.blockquoteCount}`,
+		);
+		const joinedAttr = desktopInfo.attributions.join(" | ");
+		expect(
+			"出处包含《This Is How You Lose the Time War》与作者 Amal El-Mohtar & Max Gladstone",
+			desktopInfo.attributions.every(
+				(attr) =>
+					attr.includes("《This Is How You Lose the Time War》") &&
+					attr.includes("Amal El-Mohtar & Max Gladstone"),
+			),
+			joinedAttr,
+		);
+		expect(
+			"书名筛选 pill 包含全部与《This Is How You Lose the Time War》且计数为 5",
+			desktopInfo.pills.length === 2 &&
+				desktopInfo.pills[0].book === "" &&
+				desktopInfo.pills[0].text.includes("全部") &&
+				desktopInfo.pills[0].text.includes("5") &&
+				desktopInfo.pills[1].book === "This Is How You Lose the Time War" &&
+				desktopInfo.pills[1].text.includes("This Is How You Lose the Time War") &&
+				desktopInfo.pills[1].text.includes("5"),
+			JSON.stringify(desktopInfo.pills),
+		);
+		const joinedNotes = desktopInfo.notes.join(" | ");
+		expect(
+			"5 条摘录的 Kindle 批注全部解析并渲染",
+			desktopInfo.notes.length === 5 &&
+				desktopInfo.notes.every((note) => note.includes("2026-12-") && note.includes("Chapter ")) &&
+				joinedNotes.includes("2026-12-15 · Chapter 6") &&
+				joinedNotes.includes("2026-12-18 · Chapter 12") &&
+				joinedNotes.includes("2026-12-20 · Chapter 16") &&
+				joinedNotes.includes("2026-12-20 · Chapter 18"),
+			joinedNotes,
+		);
+		expect(
+			"摘录正文为真实英文句子（含首条与长段落关键词）",
+			desktopInfo.quotes[0].includes(
+				"I revel in it, as one only revels in pursuits one does not need. The runner enjoys running when she need not flee a lion.",
+			) &&
+				desktopInfo.quotes[3].includes("Cephalus") &&
+				desktopInfo.quotes[3].includes("eight hundred thousand years") &&
+				desktopInfo.quotes[4].includes("I’ll be all the poets"),
+			desktopInfo.quotes.map((quote) => quote.slice(0, 48)).join(" | "),
+		);
+		expect(
+			"摘录正文遵循全局字体锁（TikTok Sans + 方正黑体-简体，无禁字）",
+			desktopInfo.quoteFont.includes("TikTokSans") &&
+				desktopInfo.quoteFont.includes("方正黑体-简体") &&
+				forbiddenFontIn(desktopInfo.quoteFont) === null,
+			desktopInfo.quoteFont,
+		);
+		expect("桌面端 1440×900 无横向溢出", desktopInfo.overflow <= 0, `${desktopInfo.overflow}px`);
+
+		// Verify blockquote scales proportionally with --reading-font-size
+		const scaledSize22 = await page.evaluate(() => {
+			document.documentElement.style.setProperty("--reading-font-size", "22px");
+			const el = document.querySelector("blockquote.excerpt-quote");
+			const size = el ? Number.parseFloat(getComputedStyle(el).fontSize) : 0;
+			document.documentElement.style.removeProperty("--reading-font-size");
+			return size;
+		});
+		expect(
+			"摘录正文随 --reading-font-size 相对缩放（16px → 22px）",
+			desktopInfo.quoteSize16 > 0 && scaledSize22 > desktopInfo.quoteSize16 * 1.25,
+			`${desktopInfo.quoteSize16}px → ${scaledSize22}px`,
+		);
+
+		await page.evaluate(() => window.scrollTo(0, 0));
+		await wait(200);
+		const desktopShot = await screenshot("40-excerpts-desktop.png");
+		copyFileSync(desktopShot, join(excerptsShotsDir, "issue14-excerpts-desktop.png"));
+
+		// Filter by book pill (single real book title with long English name)
+		const targetBook = "This Is How You Lose the Time War";
+		const targetPill = page.locator(`[data-book-filter="${targetBook}"]`);
+		must("存在《This Is How You Lose the Time War》书名筛选 pill", (await targetPill.count()) === 1);
+		await targetPill.click();
+		await wait(200);
+
+		const filteredState = await page.evaluate(() => {
+			const visibleCards = [...document.querySelectorAll("[data-excerpt-card]")].filter((el) => !el.hidden);
+			const activePill = document.querySelector("[data-book-filter].is-active");
+			return {
+				visibleCount: visibleCards.length,
+				visibleBooks: visibleCards.map((el) => el.dataset.book || ""),
+				activeBook: activePill?.dataset.bookFilter || "",
+				search: decodeURIComponent(window.location.search),
+			};
+		});
+		expect(
+			"点击书名筛选 pill 后仅显示对应书籍的 5 条摘录并同步 URL",
+			filteredState.visibleCount === 5 &&
+				filteredState.visibleBooks.every((book) => book === targetBook) &&
+				filteredState.activeBook === targetBook &&
+				filteredState.search.includes(`book=${targetBook}`),
+			JSON.stringify(filteredState),
+		);
+
+		const filteredShot = await screenshot("41-excerpts-filtered.png");
+		copyFileSync(filteredShot, join(excerptsShotsDir, "issue14-excerpts-filtered.png"));
+
+		// Reset back to All
+		await page.locator('[data-book-filter=""]').click();
+		await wait(150);
+		const restoredState = await page.evaluate(() => {
+			const visibleCards = [...document.querySelectorAll("[data-excerpt-card]")].filter((el) => !el.hidden);
+			const activePill = document.querySelector("[data-book-filter].is-active");
+			return {
+				visibleCount: visibleCards.length,
+				activeBook: activePill?.dataset.bookFilter ?? null,
+				search: decodeURIComponent(window.location.search),
+			};
+		});
+		expect(
+			"切回『全部』pill 后恢复全部 5 条摘录并清除 URL 筛选",
+			restoredState.visibleCount === 5 &&
+				restoredState.activeBook === "" &&
+				!restoredState.search.includes("book="),
+			JSON.stringify(restoredState),
+		);
+
+		// Click one-click copy button and check feedback + clipboard text
+		const firstCopyBtn = page.locator("[data-excerpt-copy]").first();
+		const expectedQuote = (await firstCopyBtn.getAttribute("data-quote")) || "";
+		await firstCopyBtn.click();
+		await page.waitForFunction(
+			() => document.querySelector("[data-excerpt-copy]")?.dataset.state === "copied",
+			null,
+			{ timeout: 5_000 },
+		);
+		const copyState = await page.evaluate(async () => {
+			const btn = document.querySelector("[data-excerpt-copy]");
+			let clipboardText = "";
+			try {
+				clipboardText = await navigator.clipboard.readText();
+			} catch {
+				clipboardText = "";
+			}
+			return {
+				state: btn?.dataset.state || "",
+				hasCopiedClass: btn?.classList.contains("is-copied") ?? false,
+				label: btn?.querySelector(".excerpt-copy-label")?.textContent?.trim() || "",
+				clipboardText,
+			};
+		});
+		expect(
+			"点击一键复制按钮反馈『已复制』且剪贴板写入真实英文 quoteText",
+			copyState.state === "copied" &&
+				copyState.hasCopiedClass &&
+				copyState.label === "已复制" &&
+				expectedQuote.includes("I revel in it, as one only revels in pursuits one does not need.") &&
+				copyState.clipboardText === expectedQuote,
+			JSON.stringify({
+				state: copyState.state,
+				label: copyState.label,
+				matched: copyState.clipboardText === expectedQuote,
+				prefix: expectedQuote.slice(0, 48),
+			}),
+		);
+
+		// SPA ClientRouter navigation test: go to /diary/ then navigate via header to /excerpts/
+		await page.goto(`${origin}/diary/`, { waitUntil: "load" });
+		await wait(200);
+		await page.locator(".primary-nav .nav-dropdown-trigger", { hasText: "我的" }).click();
+		await wait(150);
+		await page.locator('.primary-nav a.dropdown-link[href="/excerpts/"]').click();
+		await page.waitForURL((u) => u.pathname === "/excerpts/");
+		await page.waitForSelector("[data-excerpt-card]");
+		await wait(200);
+		await page.locator(`[data-book-filter="${targetBook}"]`).click();
+		await wait(150);
+		const spaFilteredCount = await page.evaluate(
+			() => [...document.querySelectorAll("[data-excerpt-card]")].filter((el) => !el.hidden).length,
+		);
+		await page.locator('[data-excerpt-card]:not([hidden]) [data-excerpt-copy]').first().click();
+		await page.waitForFunction(
+			() =>
+				document.querySelector('[data-excerpt-card]:not([hidden]) [data-excerpt-copy]')?.dataset.state ===
+				"copied",
+			null,
+			{ timeout: 5_000 },
+		);
+		expect(
+			"SPA ClientRouter 切入 /excerpts/ 后书名筛选与一键复制依然可用",
+			spaFilteredCount === 5,
+			`visible=${spaFilteredCount}`,
+		);
+
+		// Mobile 390×844
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(`${origin}/excerpts/`, { waitUntil: "load" });
+		await page.waitForSelector("[data-excerpt-card]");
+		await wait(250);
+		const mobileInfo = await page.evaluate(() => {
+			const overflowingElements = [...document.querySelectorAll("[data-excerpts-root] *")]
+				.filter((el) => {
+					const rect = el.getBoundingClientRect();
+					return rect.width > 0 && (rect.right > window.innerWidth + 1 || rect.left < -1);
+				})
+				.map((el) => el.className || el.tagName)
+				.slice(0, 6);
+			return {
+				innerWidth: window.innerWidth,
+				overflow:
+					Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth,
+				cards: document.querySelectorAll("[data-excerpt-card]").length,
+				pillTitleClipped:
+					(() => {
+						const title = document.querySelector(".book-pill-title");
+						return title ? title.scrollWidth > title.clientWidth + 1 : false;
+					})(),
+				overflowingElements,
+				mobileDrawerHasLink: Boolean(
+					document.querySelector('#mobile-nav-drawer a.mobile-nav-item[href="/excerpts/"].active'),
+				),
+			};
+		});
+		expect(
+			"移动端 390×844 渲染 5 条摘录、抽屉入口高亮且 0px 横向溢出",
+			mobileInfo.innerWidth === 390 &&
+				mobileInfo.cards === 5 &&
+				mobileInfo.mobileDrawerHasLink &&
+				mobileInfo.overflow <= 0 &&
+				mobileInfo.overflowingElements.length === 0,
+			JSON.stringify(mobileInfo),
+		);
+		const mobileShot = await screenshot("42-excerpts-mobile.png");
+		copyFileSync(mobileShot, join(excerptsShotsDir, "issue14-excerpts-mobile.png"));
+		await page.setViewportSize(VIEWPORT);
+
+		expect(
+			"读书摘录页验收全程无新增 pageerror / 本地 console error",
+			browserErrors.length === errorsBeforeExcerpts,
+			browserErrors.slice(errorsBeforeExcerpts).map((item) => item.text.slice(0, 120)).join(" | "),
+		);
+	});
+
+	/* ---------------- Check 13 — error guard ------------------------------ */
+
+	await runStep(13, "No page errors / no local console errors", async () => {
 		expect(
 			"全程没有 pageerror 或本地 console error",
 			browserErrors.length === 0,
@@ -2705,7 +3024,7 @@ for (const step of steps) {
 
 console.log("");
 console.log("做了什么：真浏览器（本地 Edge + playwright-core）跑通字体护栏负向测试、正文相对缩放、搜索高亮、");
-console.log("          归档筛选、分享海报、打印、章节复制、目录、图片恢复、相册布局与 404 回退，全程零控制台错误。");
+console.log("          归档筛选、分享海报、打印、章节复制、目录、图片恢复、相册布局、学习分享、读书摘录与 404 回退，全程零控制台错误。");
 console.log(`测试：node scripts/prove-it.mjs → 通过 ${passed}，失败 ${failed.length}`);
 console.log(`截图：${SHOTS.replace(ROOT + sep, "").replace(/\\/g, "/")}/ (${shots.length} 张)`);
 console.log(

@@ -149,6 +149,7 @@ export const navLinks: NavItem[] = [
 			{ name: "随记", i18nKey: I18nKey.diary, icon: "notebook", href: "/diary/" },
 			{ name: "相册", i18nKey: I18nKey.albums, icon: "image", href: "/albums/" },
 			{ name: "我的设备", i18nKey: I18nKey.devices, icon: "devices", href: "/devices/" },
+			{ name: "读书摘录", i18nKey: I18nKey.excerpts, icon: "book-open", href: "/excerpts/" },
 		],
 	},
 	{

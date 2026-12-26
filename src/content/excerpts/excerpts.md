@@ -1,18 +1,22 @@
-<!-- 书写格式（直接照抄，无需 YAML/JSON）：
-1. 用「## 书名 · 作者」标识一本书，作者可省略；书名与作者可用 ·、-、—、/ 分隔。
-2. 在书名下用「> 」引用块写摘录，一个连续引用块即一条摘录；多行直接换行，`>` 内空行分段；引用块下紧跟一行「- 备注」可选（日期/页码/随手记）。
-3. 下面 3 本书的句子仅为示例，直接替换成你的真实摘录即可。 -->
+<!--
+书写格式：用「## 书名 · 作者」开头（作者可省略），每条摘录用「> 」引用块书写（支持多行/空行分段）。
+紧跟在引用块下一行（不隔空行）可写一行「- 简短附注或日期」（可选），支持在同目录按年或按书新增多个 .md 文件。
+示例见下方；空目录时页面自动展示空态提示。
+-->
 
-## 活着 · 余华
+## This Is How You Lose the Time War · Amal El-Mohtar & Max Gladstone
 
-> 人是为了活着本身而活着的，而不是为了活着之外的任何事物所活着。
-- 2026-12 · 读完随手记下
+> I revel in it, as one only revels in pursuits one does not need. The runner enjoys running when she need not flee a lion.
+- 2026-12-15 · Chapter 6
 
-## 银河系漫游指南 · 道格拉斯·亚当斯
+> If we’re to be at war, we might as well entertain one another.
+- 2026-12-15 · Chapter 6
 
-> 不要惊慌。
+> Perhaps someday they’ll assign us side by side, in some small village far upthread, deep cover, each watching each, and we can make tea together, trade books, report home sanitized accounts of each other’s doings. I think I’d still write letters, even then.
+- 2026-12-18 · Chapter 12
 
-## 小王子 · 圣埃克苏佩里
+> I want to chase you, find you, I want to be eluded and teased and adored; I want to be defeated and victorious—I want you to cut me, sharpen me. I want to drink tea beside you in ten years or a thousand. Flowers grow far away on a planet they’ll call Cephalus, and these flowers bloom once a century, when the living star and its black-hole binary enter conjunction. I want to fix you a bouquet of them, gathered across eight hundred thousand years, so you can draw our whole engagement in a single breath, all the ages we’ve shaped together.
+- 2026-12-20 · Chapter 16
 
-> 真正重要的东西，用眼睛是看不见的，
-> 只有用心才能看得清。
+> I’ll be all the poets, I’ll kill them all and take each one’s place in turn, and every time love’s written in all the strands it will be to you.
+- 2026-12-20 · Chapter 18
