@@ -45,58 +45,60 @@ async function rejectsWith(source, pattern, extra = () => {}) {
 	}
 }
 
-test("真实数据：加载 excerpts.md，拆分书名/作者、解析批注并聚合书籍", async () => {
-	const BOOK = "This Is How You Lose the Time War";
-	const AUTHOR = "Amal El-Mohtar & Max Gladstone";
-	const expectedQuotes = [
-		"I revel in it, as one only revels in pursuits one does not need. The runner enjoys running when she need not flee a lion.",
-		"If we’re to be at war, we might as well entertain one another.",
-		"Perhaps someday they’ll assign us side by side, in some small village far upthread, deep cover, each watching each, and we can make tea together, trade books, report home sanitized accounts of each other’s doings. I think I’d still write letters, even then.",
-		"I want to chase you, find you, I want to be eluded and teased and adored; I want to be defeated and victorious—I want you to cut me, sharpen me. I want to drink tea beside you in ten years or a thousand. Flowers grow far away on a planet they’ll call Cephalus, and these flowers bloom once a century, when the living star and its black-hole binary enter conjunction. I want to fix you a bouquet of them, gathered across eight hundred thousand years, so you can draw our whole engagement in a single breath, all the ages we’ve shaped together.",
-		"I’ll be all the poets, I’ll kill them all and take each one’s place in turn, and every time love’s written in all the strands it will be to you.",
-	];
-	const expectedNotes = [
-		"2026-12-15 · Chapter 6",
-		"2026-12-15 · Chapter 6",
-		"2026-12-18 · Chapter 12",
-		"2026-12-20 · Chapter 16",
-		"2026-12-20 · Chapter 18",
-	];
-
+test("真实数据：加载 excerpts.md，对真实摘录做结构性校验（不硬编码条数/书名）", async () => {
 	const result = await loadReadingExcerpts({ rootDir: ROOT });
-	assert.equal(result.total, 5);
-	assert.equal(result.items.length, 5);
-	assert.deepEqual(result.books, [{ title: BOOK, author: AUTHOR, count: 5 }]);
 
+	assert.ok(result.total > 0, "src/content/excerpts/ 下至少应有一条摘录");
+	assert.equal(result.items.length, result.total);
+
+	// 全局 1-based 序号连续
 	assert.deepEqual(
 		result.items.map((item) => item.index),
-		[1, 2, 3, 4, 5],
+		Array.from({ length: result.total }, (_, i) => i + 1),
 	);
-	assert.deepEqual(
-		result.items.map((item) => item.book),
-		Array(5).fill(BOOK),
-	);
-	assert.deepEqual(
-		result.items.map((item) => item.author),
-		Array(5).fill(AUTHOR),
-	);
-	assert.deepEqual(
-		result.items.map((item) => item.quoteText),
-		expectedQuotes,
-	);
-	assert.deepEqual(
-		result.items.map((item) => item.note),
-		expectedNotes,
-	);
-	for (let index = 0; index < expectedQuotes.length; index++) {
-		const item = result.items[index];
-		assert.equal(item.quoteHtml, `<p>${expectedQuotes[index]}</p>`);
+
+	const slugOf = (title) =>
+		title
+			.toLowerCase()
+			.replace(/['"’]/g, "")
+			.replace(/[^\p{L}\p{N}]+/gu, "-")
+			.replace(/^-+|-+$/g, "") || "book";
+
+	const ids = new Set();
+	const perBook = new Map();
+	for (const item of result.items) {
+		assert.ok(item.book.trim().length > 0, `书名不能为空（${item.id}）`);
+		assert.equal(item.book, item.book.trim());
+		if (item.author !== undefined) {
+			assert.ok(item.author.trim().length > 0, `作者省略时不应为空串（${item.id}）`);
+			assert.equal(item.author, item.author.trim());
+		}
+		assert.ok(item.quoteText.length > 0, `摘录正文不能为空（${item.id}）`);
+		assert.ok(item.quoteHtml.startsWith("<p>"), `摘录应按段落渲染（${item.id}）`);
+		assert.ok(!/<script/i.test(item.quoteHtml), `摘录不得含可执行脚本（${item.id}）`);
+		assert.ok(
+			new RegExp(`^${slugOf(item.book)}-\\d+`).test(item.id),
+			`id 应为 <书名 slug>-<序号>（${item.id}）`,
+		);
 		assert.equal(item.sourceFile, "src/content/excerpts/excerpts.md");
-		assert.equal(item.id, `${BOOK.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-")}-${index + 1}`);
+		assert.ok(!ids.has(item.id), `id 必须唯一（${item.id}）`);
+		ids.add(item.id);
+		if (item.note !== undefined) {
+			assert.ok(item.note.trim().length > 0, `批注存在时不能为空（${item.id}）`);
+		}
+		perBook.set(item.book, (perBook.get(item.book) ?? 0) + 1);
 	}
 
-	const ids = new Set(result.items.map((item) => item.id));
-	assert.equal(ids.size, result.items.length, "id 必须唯一");
+	// 书籍聚合必须与条目统计一致
+	assert.equal(result.books.length, perBook.size);
+	let counted = 0;
+	for (const book of result.books) {
+		assert.ok(book.title.trim().length > 0);
+		assert.equal(book.count, perBook.get(book.title), `《${book.title}》计数不符`);
+		assert.ok(book.count >= 1);
+		counted += book.count;
+	}
+	assert.equal(counted, result.total);
 });
 
 test("书名解析：支持 ·、-、—、/ 分隔与省略作者", async () => {

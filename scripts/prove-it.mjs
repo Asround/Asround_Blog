@@ -23,6 +23,7 @@ import { createServer } from "node:http";
 import { dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { loadReadingExcerpts } from "../src/utils/excerpts-loader.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = join(ROOT, "dist");
@@ -2650,10 +2651,22 @@ try {
 
 	/* ---------------- Check 12 — Reading Excerpts page -------------------- */
 
-	await runStep(12, "Reading Excerpts: nav entry, 5 real quotes, book filter, copy button, SPA & responsive screenshots", async () => {
+	await runStep(12, "Reading Excerpts: nav entry, real excerpt data, book filter, copy button, wide full-width single-column layout, SPA & mobile", async () => {
 		const excerptsShotsDir = "C:/Users/Asround/AppData/Local/Temp/site-tweaks-202612";
 		mkdirSync(excerptsShotsDir, { recursive: true });
 		const errorsBeforeExcerpts = browserErrors.length;
+
+		// 从真实数据源读取，避免硬编码条数/书名导致内容更新后测试失效
+		const realData = await loadReadingExcerpts({ rootDir: ROOT });
+		const expectedTotal = realData.total;
+		const normalizeText = (value) => value.replace(/\s+/g, " ").trim();
+		const expectedQuotes = realData.items.map((item) => normalizeText(item.quoteText));
+		const expectedNotes = realData.items.map((item) => item.note ?? "");
+		const expectedNoteCount = realData.items.filter((item) => Boolean(item.note)).length;
+		// 选条数最多的书做筛选验证（有多本时优先取条数 >= 2 的）
+		const filterBook = [...realData.books].sort((a, b) => b.count - a.count)[0];
+		const filterBookTitle = filterBook ? filterBook.title : "";
+		const filterBookCount = filterBook ? filterBook.count : 0;
 
 		await page.setViewportSize(VIEWPORT);
 		const response = await page.goto(`${origin}/excerpts/`, { waitUntil: "load" });
@@ -2726,52 +2739,63 @@ try {
 			desktopInfo.myTriggerActive && desktopInfo.excerptsLinkActive,
 			`my=${desktopInfo.myTriggerActive}, link=${desktopInfo.excerptsLinkActive}`,
 		);
-		expect("5 条真实摘录全部渲染", desktopInfo.cardCount === 5, `cards=${desktopInfo.cardCount}`);
+		expect(
+			`全部 ${expectedTotal} 条真实摘录渲染（与 excerpts.md 数据一致）`,
+			desktopInfo.cardCount === expectedTotal,
+			`cards=${desktopInfo.cardCount}, expected=${expectedTotal}`,
+		);
 		expect(
 			"每条摘录均使用 blockquote 渲染",
-			desktopInfo.blockquoteCount === 5,
+			desktopInfo.blockquoteCount === expectedTotal,
 			`blockquotes=${desktopInfo.blockquoteCount}`,
 		);
 		const joinedAttr = desktopInfo.attributions.join(" | ");
 		expect(
-			"出处包含《This Is How You Lose the Time War》与作者 Amal El-Mohtar & Max Gladstone",
-			desktopInfo.attributions.every(
-				(attr) =>
-					attr.includes("《This Is How You Lose the Time War》") &&
-					attr.includes("Amal El-Mohtar & Max Gladstone"),
-			),
+			"每条摘录出处与真实数据中的书名/作者逐条对应（省略作者时不输出空作者）",
+			desktopInfo.attributions.length === expectedTotal &&
+				desktopInfo.attributions.every((attr, index) => {
+					const item = realData.items[index];
+					if (!item) return false;
+					const hasBook = attr.includes(`《${item.book}》`);
+					const hasAuthor = item.author ? attr.includes(item.author) : true;
+					return hasBook && hasAuthor;
+				}),
 			joinedAttr,
 		);
+		const expectedPills = [
+			{ book: "", count: expectedTotal, title: "全部" },
+			...realData.books.map((book) => ({ book: book.title, count: book.count, title: book.title })),
+		];
 		expect(
-			"书名筛选 pill 包含全部与《This Is How You Lose the Time War》且计数为 5",
-			desktopInfo.pills.length === 2 &&
-				desktopInfo.pills[0].book === "" &&
-				desktopInfo.pills[0].text.includes("全部") &&
-				desktopInfo.pills[0].text.includes("5") &&
-				desktopInfo.pills[1].book === "This Is How You Lose the Time War" &&
-				desktopInfo.pills[1].text.includes("This Is How You Lose the Time War") &&
-				desktopInfo.pills[1].text.includes("5"),
+			`书名筛选 pill 与真实书籍列表一致（全部 + ${realData.books.length} 本书）`,
+			desktopInfo.pills.length === expectedPills.length &&
+				desktopInfo.pills.every((pill, index) => {
+					const expected = expectedPills[index];
+					return (
+						pill.book === expected.book &&
+						pill.text.includes(expected.title) &&
+						pill.text.includes(String(expected.count)) &&
+						pill.active === (index === 0)
+					);
+				}),
 			JSON.stringify(desktopInfo.pills),
 		);
 		const joinedNotes = desktopInfo.notes.join(" | ");
 		expect(
-			"5 条摘录的 Kindle 批注全部解析并渲染",
-			desktopInfo.notes.length === 5 &&
-				desktopInfo.notes.every((note) => note.includes("2026-12-") && note.includes("Chapter ")) &&
-				joinedNotes.includes("2026-12-15 · Chapter 6") &&
-				joinedNotes.includes("2026-12-18 · Chapter 12") &&
-				joinedNotes.includes("2026-12-20 · Chapter 16") &&
-				joinedNotes.includes("2026-12-20 · Chapter 18"),
+			`摘录批注与真实数据逐条一致（${expectedNoteCount} 条批注）`,
+			desktopInfo.notes.length === expectedTotal &&
+				desktopInfo.notes.every(
+					(note, index) => note === normalizeText(expectedNotes[index] ?? ""),
+				),
 			joinedNotes,
 		);
 		expect(
-			"摘录正文为真实英文句子（含首条与长段落关键词）",
-			desktopInfo.quotes[0].includes(
-				"I revel in it, as one only revels in pursuits one does not need. The runner enjoys running when she need not flee a lion.",
-			) &&
-				desktopInfo.quotes[3].includes("Cephalus") &&
-				desktopInfo.quotes[3].includes("eight hundred thousand years") &&
-				desktopInfo.quotes[4].includes("I’ll be all the poets"),
+			"摘录正文与 excerpts.md 解析出的 quoteText 逐条一致",
+			desktopInfo.quotes.length === expectedTotal &&
+				desktopInfo.quotes.every((quote, index) => {
+					const expected = expectedQuotes[index] ?? "";
+					return quote === expected || quote.replace(/\s+/g, "") === expected.replace(/\s+/g, "");
+				}),
 			desktopInfo.quotes.map((quote) => quote.slice(0, 48)).join(" | "),
 		);
 		expect(
@@ -2782,6 +2806,98 @@ try {
 			desktopInfo.quoteFont,
 		);
 		expect("桌面端 1440×900 无横向溢出", desktopInfo.overflow <= 0, `${desktopInfo.overflow}px`);
+
+		// --- 宽屏横向排版断言：1440×900 与 1920×1080 ---
+		const measureExcerptsLayout = async () =>
+			page.evaluate(() => {
+				const header = document.querySelector(".ah-page-header");
+				const headerStyle = header ? getComputedStyle(header) : null;
+				const headerRect = header?.getBoundingClientRect();
+				const contentLeft = headerRect
+					? headerRect.left + (Number.parseFloat(headerStyle?.paddingLeft ?? "0") || 0)
+					: 0;
+				const contentRight = headerRect
+					? headerRect.right - (Number.parseFloat(headerStyle?.paddingRight ?? "0") || 0)
+					: 0;
+				const gridContent = document.querySelector(".ah-grid-content")?.getBoundingClientRect();
+				const listRect = document.querySelector("#excerpts-list")?.getBoundingClientRect();
+				const filterRect = document.querySelector(".excerpts-filter-bar")?.getBoundingClientRect();
+				const cards = [...document.querySelectorAll("[data-excerpt-card]")].filter((el) => !el.hidden);
+				const cardRects = cards.slice(0, 4).map((card) => {
+					const rect = card.getBoundingClientRect();
+					return {
+						left: Math.round(rect.left * 10) / 10,
+						right: Math.round(rect.right * 10) / 10,
+						top: Math.round(rect.top * 10) / 10,
+						bottom: Math.round(rect.bottom * 10) / 10,
+						width: Math.round(rect.width * 10) / 10,
+						height: Math.round(rect.height * 10) / 10,
+					};
+				});
+				return {
+					viewportWidth: window.innerWidth,
+					contentLeft: Math.round(contentLeft * 10) / 10,
+					contentRight: Math.round(contentRight * 10) / 10,
+					gridRight: Math.round((gridContent?.right ?? 0) * 10) / 10,
+					listLeft: Math.round((listRect?.left ?? 0) * 10) / 10,
+					listRight: Math.round((listRect?.right ?? 0) * 10) / 10,
+					listWidth: Math.round((listRect?.width ?? 0) * 10) / 10,
+					filterLeft: Math.round((filterRect?.left ?? 0) * 10) / 10,
+					filterRight: Math.round((filterRect?.right ?? 0) * 10) / 10,
+					cardRects,
+					columnCount: new Set(cardRects.map((rect) => Math.round(rect.left))).size,
+					visibleCards: cards.length,
+					overflow:
+						Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth,
+				};
+			});
+
+		const isFullWidthSingleColumn = (layout) =>
+			layout.columnCount === 1 &&
+			layout.cardRects.length >= 2 &&
+			Math.abs(layout.cardRects[0].left - layout.contentLeft) <= 2 &&
+			Math.abs(layout.cardRects[1].left - layout.cardRects[0].left) <= 1 &&
+			Math.abs(layout.cardRects[0].width - layout.listWidth) <= 2 &&
+			Math.abs(layout.cardRects[1].width - layout.listWidth) <= 2 &&
+			layout.cardRects[1].top > layout.cardRects[0].bottom;
+
+		const layout1440 = await measureExcerptsLayout();
+		expect(
+			"1440×900 宽屏：摘录列表左右边界与页头内容边界齐平，右侧无大片留白",
+			Math.abs(layout1440.listRight - layout1440.contentRight) <= 2 &&
+				Math.abs(layout1440.contentLeft - layout1440.listLeft) <= 2 &&
+				layout1440.gridRight - layout1440.listRight <= 40,
+			JSON.stringify({ ...layout1440, cardRects: undefined }),
+		);
+		expect(
+			"1440×900 宽屏：筛选栏左右边界与卡片区、页头对齐",
+			Math.abs(layout1440.filterLeft - layout1440.contentLeft) <= 2 &&
+				Math.abs(layout1440.filterRight - layout1440.contentRight) <= 2,
+			`filter=${layout1440.filterLeft}-${layout1440.filterRight}, content=${layout1440.contentLeft}-${layout1440.contentRight}`,
+		);
+		expect(
+			"1440×900 宽屏：单列纵向堆叠，卡片 100% 占满列表宽（card1/card2 left 相同、card2.top > card1.bottom）",
+			expectedTotal < 2 || isFullWidthSingleColumn(layout1440),
+			JSON.stringify(layout1440.cardRects.slice(0, 2)),
+		);
+
+		await page.setViewportSize({ width: 1920, height: 1080 });
+		await wait(250);
+		const layout1920 = await measureExcerptsLayout();
+		expect(
+			"1920×1080 宽屏：列表左右边界与页头内容边界齐平，右侧无大片留白",
+			Math.abs(layout1920.listRight - layout1920.contentRight) <= 2 &&
+				Math.abs(layout1920.contentLeft - layout1920.listLeft) <= 2 &&
+				layout1920.gridRight - layout1920.listRight <= 40,
+			JSON.stringify({ ...layout1920, cardRects: undefined }),
+		);
+		expect(
+			"1920×1080 宽屏：仍为全宽单列（不切双列）且无横向溢出",
+			(expectedTotal < 2 || isFullWidthSingleColumn(layout1920)) && layout1920.overflow <= 0,
+			JSON.stringify(layout1920.cardRects.slice(0, 2)),
+		);
+		await page.setViewportSize(VIEWPORT);
+		await wait(200);
 
 		// Verify blockquote scales proportionally with --reading-font-size
 		const scaledSize22 = await page.evaluate(() => {
@@ -2802,10 +2918,11 @@ try {
 		const desktopShot = await screenshot("40-excerpts-desktop.png");
 		copyFileSync(desktopShot, join(excerptsShotsDir, "issue14-excerpts-desktop.png"));
 
-		// Filter by book pill (single real book title with long English name)
-		const targetBook = "This Is How You Lose the Time War";
+		// Filter by book pill（从真实数据中选条数最多的书，不硬编码书名）
+		must(`真实摘录数据至少包含 1 本书参与筛选验证`, Boolean(filterBookTitle));
+		const targetBook = filterBookTitle;
 		const targetPill = page.locator(`[data-book-filter="${targetBook}"]`);
-		must("存在《This Is How You Lose the Time War》书名筛选 pill", (await targetPill.count()) === 1);
+		must(`存在《${targetBook}》书名筛选 pill`, (await targetPill.count()) === 1);
 		await targetPill.click();
 		await wait(200);
 
@@ -2821,13 +2938,29 @@ try {
 			};
 		});
 		expect(
-			"点击书名筛选 pill 后仅显示对应书籍的 5 条摘录并同步 URL",
-			filteredState.visibleCount === 5 &&
+			`点击书名筛选 pill 后仅显示《${targetBook}》的 ${filterBookCount} 条摘录并同步 URL`,
+			filteredState.visibleCount === filterBookCount &&
 				filteredState.visibleBooks.every((book) => book === targetBook) &&
 				filteredState.activeBook === targetBook &&
 				filteredState.bookParam === targetBook,
 			JSON.stringify(filteredState),
 		);
+		if (filterBookCount === 1) {
+			const singleLayout = await measureExcerptsLayout();
+			expect(
+				"筛选后仅剩 1 条摘录时退回单列且卡片占满内容宽度",
+				Math.abs(singleLayout.cardRects[0].width - singleLayout.listWidth) <= 2,
+				JSON.stringify(singleLayout.cardRects[0]),
+			);
+		} else {
+			const filteredLayout = await measureExcerptsLayout();
+			expect(
+				`筛选后剩 ${filterBookCount} 条摘录时仍为全宽单列且右边界与页头齐平`,
+				Math.abs(filteredLayout.listRight - filteredLayout.contentRight) <= 2 &&
+					(filterBookCount < 2 || isFullWidthSingleColumn(filteredLayout)),
+				JSON.stringify({ ...filteredLayout, cardRects: filteredLayout.cardRects.slice(0, 2) }),
+			);
+		}
 
 		const filteredShot = await screenshot("41-excerpts-filtered.png");
 		copyFileSync(filteredShot, join(excerptsShotsDir, "issue14-excerpts-filtered.png"));
@@ -2846,11 +2979,38 @@ try {
 			};
 		});
 		expect(
-			"切回『全部』pill 后恢复全部 5 条摘录并清除 URL 筛选",
-			restoredState.visibleCount === 5 &&
+			`切回『全部』pill 后恢复全部 ${expectedTotal} 条摘录并清除 URL 筛选`,
+			restoredState.visibleCount === expectedTotal &&
 				restoredState.activeBook === "" &&
 				restoredState.bookParam === "",
 			JSON.stringify(restoredState),
+		);
+
+		// 单条可见时的单列回退：临时隐藏其余卡片验证 CSS 规则，随后恢复
+		const singleFallback = await page.evaluate(() => {
+			const cards = [...document.querySelectorAll("[data-excerpt-card]")];
+			const hiddenState = cards.map((card) => card.hidden);
+			cards.forEach((card, index) => {
+				card.hidden = index !== 0;
+			});
+			const list = document.querySelector("#excerpts-list");
+			const listRect = list?.getBoundingClientRect();
+			const cardRect = cards[0]?.getBoundingClientRect();
+			const listDisplay = getComputedStyle(list).display;
+			cards.forEach((card, index) => {
+				card.hidden = hiddenState[index];
+			});
+			return {
+				cardWidth: Math.round((cardRect?.width ?? 0) * 10) / 10,
+				listWidth: Math.round((listRect?.width ?? 0) * 10) / 10,
+				listDisplay,
+			};
+		});
+		expect(
+			"仅 1 条可见时仍为单列 flex 堆叠，卡片占满内容宽度",
+			Math.abs(singleFallback.cardWidth - singleFallback.listWidth) <= 2 &&
+				singleFallback.listDisplay === "flex",
+			JSON.stringify(singleFallback),
 		);
 
 		// Click one-click copy button and check feedback + clipboard text
@@ -2878,11 +3038,12 @@ try {
 			};
 		});
 		expect(
-			"点击一键复制按钮反馈『已复制』且剪贴板写入真实英文 quoteText",
+			"点击一键复制按钮反馈『已复制』且剪贴板写入真实 quoteText",
 			copyState.state === "copied" &&
 				copyState.hasCopiedClass &&
 				copyState.label === "已复制" &&
-				expectedQuote.includes("I revel in it, as one only revels in pursuits one does not need.") &&
+				expectedQuote.length > 0 &&
+				normalizeText(expectedQuote) === expectedQuotes[0] &&
 				copyState.clipboardText === expectedQuote,
 			JSON.stringify({
 				state: copyState.state,
@@ -2916,8 +3077,8 @@ try {
 		);
 		expect(
 			"SPA ClientRouter 切入 /excerpts/ 后书名筛选与一键复制依然可用",
-			spaFilteredCount === 5,
-			`visible=${spaFilteredCount}`,
+			spaFilteredCount === filterBookCount,
+			`visible=${spaFilteredCount}, expected=${filterBookCount}`,
 		);
 
 		// Mobile 390×844
@@ -2947,16 +3108,32 @@ try {
 				mobileDrawerHasLink: Boolean(
 					document.querySelector('#mobile-nav-drawer a.mobile-nav-item[href="/excerpts/"].active'),
 				),
+				firstCards: [...document.querySelectorAll("[data-excerpt-card]")].slice(0, 2).map((card) => {
+					const rect = card.getBoundingClientRect();
+					return {
+						left: Math.round(rect.left * 10) / 10,
+						top: Math.round(rect.top * 10) / 10,
+						width: Math.round(rect.width * 10) / 10,
+					};
+				}),
+				listDisplay: getComputedStyle(document.querySelector("#excerpts-list")).display,
 			};
 		});
 		expect(
-			"移动端 390×844 渲染 5 条摘录、抽屉入口高亮且 0px 横向溢出",
+			`移动端 390×844 渲染全部 ${expectedTotal} 条摘录、抽屉入口高亮且 0px 横向溢出`,
 			mobileInfo.innerWidth === 390 &&
-				mobileInfo.cards === 5 &&
+				mobileInfo.cards === expectedTotal &&
 				mobileInfo.mobileDrawerHasLink &&
 				mobileInfo.overflow <= 0 &&
 				mobileInfo.overflowingElements.length === 0,
-			JSON.stringify(mobileInfo),
+			JSON.stringify({ ...mobileInfo, firstCards: undefined }),
+		);
+		expect(
+			"移动端 390×844 保持全宽单列纵向堆叠（两卡 left 相同、card2.top > card1.top）",
+			mobileInfo.firstCards.length === 2 &&
+				Math.abs(mobileInfo.firstCards[0].left - mobileInfo.firstCards[1].left) <= 1 &&
+				mobileInfo.firstCards[1].top > mobileInfo.firstCards[0].top + 10,
+			JSON.stringify({ firstCards: mobileInfo.firstCards, listDisplay: mobileInfo.listDisplay }),
 		);
 		const mobileShot = await screenshot("42-excerpts-mobile.png");
 		copyFileSync(mobileShot, join(excerptsShotsDir, "issue14-excerpts-mobile.png"));
