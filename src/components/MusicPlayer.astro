@@ -476,6 +476,7 @@ const musicI18n = {
 	type Mode = "orb" | "mini" | "panel";
 
 	const STORAGE_VOLUME = "asround_mp_volume";
+	const PLAY_PREF_KEY = "asround_mp_play_pref";
 	const FALLBACK_COVER = "/favicon/favicon-dark.svg";
 	const DEFAULT_VOLUME = 0.7;
 	const API_TIMEOUT_MS = 15000;
@@ -572,6 +573,7 @@ const musicI18n = {
 			playing: false,
 			loading: false,
 			wantPlay: false,
+			pendingAutoplay: false,
 			blocked: false,
 			failures: 0,
 			requested: false,
@@ -605,6 +607,19 @@ const musicI18n = {
 			if (Number.isFinite(audio.duration) && audio.duration > 0) return audio.duration;
 			const track = state.playlist[state.index];
 			return track && Number.isFinite(track.duration) ? track.duration : 0;
+		};
+
+		const seekableEnd = (): number => {
+			const seekable = audio.seekable;
+			if (!seekable || !seekable.length) return 0;
+			const end = seekable.end(seekable.length - 1);
+			return Number.isFinite(end) && end > 0 ? end : 0;
+		};
+
+		const syncSeekableState = (): void => {
+			const seekable = seekableEnd() > 0;
+			progress.setAttribute("aria-disabled", String(!seekable));
+			progress.classList.toggle("is-unseekable", !seekable);
 		};
 
 		/* ---------------- toast ---------------- */
@@ -723,6 +738,30 @@ const musicI18n = {
 			}
 		};
 
+		/** 无记录或非 "pause" 一律默认自动播放。 */
+		const readPlayPref = (): "play" | "pause" => {
+			try {
+				return localStorage.getItem(PLAY_PREF_KEY) === "pause" ? "pause" : "play";
+			} catch {
+				return "play";
+			}
+		};
+
+		/** 只在用户显式播放/暂停操作时写入，自动播放拦截或意外中断绝不写 "pause"。 */
+		const writePlayPref = (pref: "play" | "pause"): void => {
+			try {
+				localStorage.setItem(PLAY_PREF_KEY, pref);
+			} catch {
+				/* storage unavailable */
+			}
+		};
+
+		const markUserPlay = (): void => {
+			state.pendingAutoplay = false;
+			state.blocked = false;
+			writePlayPref("play");
+		};
+
 		/* ---------------- playlist ---------------- */
 
 		const renderPlaylistActive = (): void => {
@@ -750,24 +789,6 @@ const musicI18n = {
 			const row = listEl.querySelector<HTMLElement>(`.mp-track[data-track-index="${index}"]`);
 			const dur = row?.querySelector<HTMLElement>(".mp-track-dur");
 			if (dur) dur.textContent = formatTime(seconds);
-		};
-
-		const probeTrackDuration = (track: Track, index: number): void => {
-			if (track.duration > 0) return;
-			const probe = new Audio();
-			probe.preload = "metadata";
-			const release = (): void => {
-				probe.removeAttribute("src");
-				probe.load();
-			};
-			probe.addEventListener("loadedmetadata", () => {
-				if (Number.isFinite(probe.duration) && probe.duration > 0) {
-					updateRowDuration(index, probe.duration);
-				}
-				release();
-			}, { once: true });
-			probe.addEventListener("error", release, { once: true });
-			probe.src = track.url;
 		};
 
 		const renderPlaylist = (): void => {
@@ -829,14 +850,25 @@ const musicI18n = {
 
 		/* ---------------- audio ---------------- */
 
-		const tryPlay = (): void => {
+		const tryPlay = (autoplayAttempt = false): void => {
 			state.wantPlay = true;
+			if (autoplayAttempt) state.pendingAutoplay = true;
 			const promise = audio.play();
 			if (promise) {
-				promise.catch(() => {
-					state.blocked = true;
-					setPlaying(false);
-				});
+				promise
+					.then(() => {
+						state.blocked = false;
+						state.pendingAutoplay = false;
+					})
+					.catch(() => {
+						// 自动播放拦截（NotAllowedError）不改写用户偏好，保持 pendingAutoplay 等首次交互无缝开播
+						state.blocked = true;
+						setLoading(false);
+						setPlaying(false);
+					});
+			} else {
+				state.blocked = false;
+				state.pendingAutoplay = false;
 			}
 		};
 
@@ -847,6 +879,7 @@ const musicI18n = {
 			state.index = next;
 			const track = list[next];
 			state.wantPlay = autoplay || state.playing;
+			if (!state.wantPlay) state.pendingAutoplay = false;
 			setLoading(true);
 			window.clearTimeout(loadWatchdog);
 			loadWatchdog = window.setTimeout(() => {
@@ -859,7 +892,8 @@ const musicI18n = {
 			durEl.textContent = formatTime(track.duration);
 			audio.src = track.url;
 			audio.load();
-			if (state.wantPlay) tryPlay();
+			syncSeekableState();
+			if (state.wantPlay) tryPlay(!state.playing);
 		};
 
 		const nextIndex = (): number => {
@@ -888,12 +922,17 @@ const musicI18n = {
 				return;
 			}
 			if (!audio.src) {
+				markUserPlay();
 				loadTrack(state.index, true);
 				return;
 			}
-			if (audio.paused) tryPlay();
-			else {
+			if (audio.paused) {
+				markUserPlay();
+				tryPlay();
+			} else {
 				state.wantPlay = false;
+				state.pendingAutoplay = false;
+				writePlayPref("pause");
 				audio.pause();
 			}
 		};
@@ -945,6 +984,7 @@ const musicI18n = {
 			state.failures = 0;
 			window.clearTimeout(loadWatchdog);
 			setLoading(false);
+			syncSeekableState();
 			renderProgress();
 		});
 		audio.addEventListener("pause", () => setPlaying(false));
@@ -954,8 +994,11 @@ const musicI18n = {
 		audio.addEventListener("loadedmetadata", () => {
 			setLoading(false);
 			updateRowDuration(state.index, audio.duration);
+			syncSeekableState();
 			renderProgress();
 		});
+		audio.addEventListener("loadeddata", syncSeekableState);
+		audio.addEventListener("progress", syncSeekableState);
 		audio.addEventListener("durationchange", () => {
 			updateRowDuration(state.index, audio.duration);
 			renderProgress();
@@ -1007,10 +1050,9 @@ const musicI18n = {
 				state.playlist = localTracks;
 				state.failures = 0;
 				renderPlaylist();
-				loadTrack(0, false);
-				localTracks.forEach((track, index) => {
-					if (index !== state.index) probeTrackDuration(track, index);
-				});
+				const wantsAutoplay = readPlayPref() !== "pause";
+				loadTrack(0, wantsAutoplay);
+				if (!wantsAutoplay) state.pendingAutoplay = false;
 				if (fromFallback) {
 					showToast(t.fallbackToLocal || "Switched to local playlist");
 				}
@@ -1064,7 +1106,9 @@ const musicI18n = {
 				state.failures = 0;
 				renderPlaylist();
 				setLoading(false);
-				loadTrack(0, false);
+				const wantsAutoplay = readPlayPref() !== "pause";
+				loadTrack(0, wantsAutoplay);
+				if (!wantsAutoplay) state.pendingAutoplay = false;
 			} catch {
 				if (localTracks.length > 0) {
 					applyLocalPlaylist(true);
@@ -1090,7 +1134,9 @@ const musicI18n = {
 		const seekToRatio = (ratio: number): void => {
 			const total = currentDuration();
 			if (!total) return;
-			audio.currentTime = clamp(ratio, 0, 1) * total;
+			const maxSeekable = seekableEnd();
+			if (!maxSeekable) return;
+			audio.currentTime = clamp(clamp(ratio, 0, 1) * total, 0, Math.min(total, maxSeekable));
 			renderProgress();
 		};
 
@@ -1132,15 +1178,14 @@ const musicI18n = {
 		progress.addEventListener("keydown", (event) => {
 			const total = currentDuration();
 			if (!total) return;
-			let next = audio.currentTime;
-			if (event.key === "ArrowRight") next += SEEK_STEP;
-			else if (event.key === "ArrowLeft") next -= SEEK_STEP;
-			else if (event.key === "Home") next = 0;
-			else if (event.key === "End") next = total;
+			let ratio: number;
+			if (event.key === "ArrowRight") ratio = (audio.currentTime + SEEK_STEP) / total;
+			else if (event.key === "ArrowLeft") ratio = (audio.currentTime - SEEK_STEP) / total;
+			else if (event.key === "Home") ratio = 0;
+			else if (event.key === "End") ratio = 1;
 			else return;
 			event.preventDefault();
-			audio.currentTime = clamp(next, 0, total);
-			renderProgress();
+			seekToRatio(ratio);
 		});
 
 		/* ---------------- volume ---------------- */
@@ -1243,10 +1288,18 @@ const musicI18n = {
 
 		playBtn.addEventListener("click", togglePlay);
 		miniCover.addEventListener("click", togglePlay);
-		prevBtn.addEventListener("click", prevTrack);
-		nextBtn.addEventListener("click", nextTrack);
-		miniPrev.addEventListener("click", prevTrack);
-		miniNext.addEventListener("click", nextTrack);
+		const userPrev = (): void => {
+			markUserPlay();
+			prevTrack();
+		};
+		const userNext = (): void => {
+			markUserPlay();
+			nextTrack();
+		};
+		prevBtn.addEventListener("click", userPrev);
+		nextBtn.addEventListener("click", userNext);
+		miniPrev.addEventListener("click", userPrev);
+		miniNext.addEventListener("click", userNext);
 
 		orb.addEventListener("click", () => setMode("mini"));
 		miniExpand.addEventListener("click", () => setMode("panel"));
@@ -1266,19 +1319,27 @@ const musicI18n = {
 			if (!target) return;
 			const index = Number(target.dataset.trackIndex);
 			if (!Number.isInteger(index) || index < 0) return;
+			markUserPlay();
 			loadTrack(index, true);
 		});
 
 		/* ---------------- autoplay recovery ---------------- */
 
-		const resumeOnInteraction = (): void => {
-			if (!state.blocked || !state.wantPlay) return;
-			if (!audio.src || !audio.paused) return;
+		const resumeOnInteraction = (event: Event): void => {
+			const target = event.target;
+			// 点击正好落在播放/暂停按钮上时交给按钮自己处理，避免自动开播后立刻被切成暂停
+			if (target instanceof Element && target.closest("#mp-play, #mp-mini-cover, #mp-mini-play, #mp-cover-btn")) return;
+			if (!state.pendingAutoplay) return;
+			if (!audio.src || !audio.paused) {
+				state.pendingAutoplay = false;
+				return;
+			}
 			const promise = audio.play();
 			if (promise) {
 				promise
 					.then(() => {
 						state.blocked = false;
+						state.pendingAutoplay = false;
 					})
 					.catch(() => {
 						/* still blocked */
@@ -1318,6 +1379,7 @@ const musicI18n = {
 		applyShuffle();
 		applyRepeat();
 		renderPlaylist();
+		syncSeekableState();
 		renderProgress();
 		void fetchPlaylist();
 	};
@@ -1745,6 +1807,11 @@ const musicI18n = {
 	.mp-progress.is-dragging {
 		height: 6px;
 		background: rgba(255, 255, 255, 0.13);
+	}
+
+	.mp-progress.is-unseekable {
+		cursor: default;
+		opacity: 0.6;
 	}
 
 	.mp-progress-fill {

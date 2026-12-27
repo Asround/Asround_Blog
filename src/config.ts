@@ -222,6 +222,8 @@ export interface LocalMusicTrack {
 	url: string;
 	cover?: string;
 	lrc?: string;
+	/** 曲目时长（秒），让歌单在元数据加载前就能显示正确时长 */
+	duration?: number;
 }
 
 export const musicPlayer = {
@@ -237,30 +239,35 @@ export const musicPlayer = {
 			artist: "Russian Red",
 			url: "/assets/music/loving-strangers.m4a",
 			cover: "/assets/music/cover/loving-strangers.webp",
+			duration: 229.3,
 		},
 		{
 			title: "For All We Know",
 			artist: "Carpenters",
 			url: "/assets/music/for-all-we-know.m4a",
 			cover: "/assets/music/cover/for-all-we-know.webp",
+			duration: 152.6,
 		},
 		{
 			title: "Lumière - Lumière à l'Aube",
 			artist: "Lorien Testard",
 			url: "/assets/music/lumiere-a-laube.m4a",
 			cover: "/assets/music/cover/lumiere-a-laube.webp",
+			duration: 232.1,
 		},
 		{
 			title: "Villanelle",
 			artist: "Jo Blankenburg",
 			url: "/assets/music/villanelle.m4a",
 			cover: "/assets/music/cover/villanelle.webp",
+			duration: 237.1,
 		},
 		{
 			title: "Silhouettes of You (Extended Edition)",
 			artist: "Isaac Gracie",
 			url: "/assets/music/silhouettes-of-you.m4a",
 			cover: "/assets/music/cover/silhouettes-of-you.webp",
+			duration: 297.4,
 		},
 	] as LocalMusicTrack[],
 };

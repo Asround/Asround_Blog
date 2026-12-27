@@ -35,6 +35,7 @@ const TEMP_BAD_CSS = join(ROOT, "src", "styles", "__tmp_bad_font_test.css");
 const TEMP_BAD_CSS_CONTENT = "body { font-family: Geist, Georgia, serif; }\n";
 
 const VIEWPORT = { width: 1440, height: 900 };
+const OPEN_RANGE_CAP = 2 * 1024 * 1024;
 
 /* ------------------------------------------------------------------------- */
 /* Reporting                                                                  */
@@ -171,13 +172,25 @@ function startStaticServer() {
 		if (rangeHeader) {
 			const match = /^bytes=(\d*)-(\d*)$/.exec(String(rangeHeader).trim());
 			if (match && (match[1] || match[2])) {
-				let start = match[1] ? parseInt(match[1], 10) : 0;
-				let end = match[2] ? parseInt(match[2], 10) : total - 1;
+				let start;
+				let end;
 				if (!match[1] && match[2]) {
-					start = Math.max(0, total - parseInt(match[2], 10));
+					// Suffix range: bytes=-N
+					const suffix = parseInt(match[2], 10);
+					start = Math.max(0, total - suffix);
 					end = total - 1;
+					if (!(suffix > 0)) {
+						response.writeHead(416, { "content-range": `bytes */${total}` });
+						response.end();
+						return;
+					}
+				} else {
+					start = parseInt(match[1], 10);
+					// Open-ended range `bytes=start-` mirrors the Pages Function: cap at 2 MiB.
+					end = match[2]
+						? Math.min(parseInt(match[2], 10), total - 1)
+						: Math.min(start + OPEN_RANGE_CAP - 1, total - 1);
 				}
-				end = Math.min(end, total - 1);
 				if (start > end || start >= total) {
 					response.writeHead(416, { "content-range": `bytes */${total}` });
 					response.end();
@@ -197,6 +210,9 @@ function startStaticServer() {
 				createReadStream(filePath, { start, end }).pipe(response);
 				return;
 			}
+			response.writeHead(416, { "content-range": `bytes */${total}` });
+			response.end();
+			return;
 		}
 		response.writeHead(200, {
 			"content-type": type,
@@ -1368,6 +1384,7 @@ try {
 		};
 
 		let metingCalls = 0;
+		const audioRequests = [];
 		const audioResponses = [];
 		const musicCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 		await musicCtx.route(/api\.injahow\.cn\/meting/i, (route) => {
@@ -1377,16 +1394,34 @@ try {
 		const mpPage = await musicCtx.newPage();
 		mpPage.setDefaultTimeout(25_000);
 		watchPage(mpPage);
+		mpPage.on("request", (request) => {
+			const url = request.url();
+			if (/\/assets\/music\/(?!cover\/)[^/?#]+\.m4a(?:[?#]|$)/i.test(url)) {
+				audioRequests.push({ url, range: request.headers()["range"] || "" });
+			}
+		});
 		mpPage.on("response", (response) => {
 			const url = response.url();
 			if (/\/assets\/music\/(?!cover\/)[^/?#]+\.m4a(?:[?#]|$)/i.test(url)) {
-				audioResponses.push({ url, status: response.status() });
+				const headers = response.headers();
+				audioResponses.push({
+					url,
+					status: response.status(),
+					acceptRanges: headers["accept-ranges"] || "",
+					contentRange: headers["content-range"] || "",
+					contentType: headers["content-type"] || "",
+				});
 			}
 		});
+		const clickPlayPause = async () => {
+			const miniPlay = mpPage.locator("#mp-mini-cover");
+			if (await miniPlay.isVisible()) await miniPlay.click();
+			else await mpPage.locator("#mp-play").click();
+		};
 		await mpPage.goto(`${origin}/`, { waitUntil: "load" });
-		await wait(500);
+		await wait(300);
 
-		// 3a) Default loaded local track must decode in Edge with metadata preload
+		// 3a) First screen loads only track #1 (no 5-way concurrent probing); durations come from config
 		const initialAudio = await waitForLocalAudio(expectedTracks[0].url);
 		expect(
 			"本地模式默认曲目在 Edge 中可解码（error=null, readyState>=1, duration>120s）",
@@ -1405,6 +1440,134 @@ try {
 			"<audio> 使用 preload=metadata（未点播放不后台下载整首音频）",
 			(await mpPage.evaluate(() => document.querySelector("#music-player audio")?.getAttribute("preload"))) === "metadata",
 		);
+		await wait(2_000);
+		const firstScreenUrls = [...new Set(audioRequests.map((item) => new URL(item.url).pathname))];
+		expect(
+			"首屏 2 秒内只请求第 1 首 .m4a（其余 4 首 0 网络请求）",
+			firstScreenUrls.length === 1 && firstScreenUrls[0] === expectedTracks[0].url,
+			firstScreenUrls.join(", ") || "(none)",
+		);
+		const firstScreenDurations = await mpPage.evaluate(() =>
+			[...document.querySelectorAll("#mp-playlist-list .mp-track-dur")].map((el) => (el.textContent || "").trim()),
+		);
+		expect(
+			"歌单 5 首在首帧即全部显示配置时长（3:49 / 2:32 / 3:52 / 3:57 / 4:57）",
+			JSON.stringify(firstScreenDurations) === JSON.stringify(["3:49", "2:32", "3:52", "3:57", "4:57"]),
+			JSON.stringify(firstScreenDurations),
+		);
+		const initialRangeResponses = audioResponses.filter((item) => new URL(item.url).pathname === expectedTracks[0].url);
+		expect(
+			"首屏 .m4a 响应为 206 Partial Content + Accept-Ranges: bytes + Content-Range",
+			initialRangeResponses.length >= 1 &&
+				initialRangeResponses.every((item) =>
+					item.status === 206 && item.acceptRanges === "bytes" && /^bytes \d+-\d+\/\d+$/.test(item.contentRange)),
+			JSON.stringify(initialRangeResponses.slice(0, 3)),
+		);
+
+		// 3b) Default autoplay + preference memory (fresh context has no asround_mp_play_pref)
+		const findBlankPoint = () =>
+			mpPage.evaluate(() => {
+				for (const [x, y] of [[720, 90], [1330, 420], [700, 820]]) {
+					const el = document.elementFromPoint(x, y);
+					if (el && !el.closest("a,button,[role='slider'],input,#music-player,audio")) return { x, y };
+				}
+				return null;
+			});
+		const prefAfterLoad = await mpPage.evaluate(() => localStorage.getItem("asround_mp_play_pref"));
+		expect("全新访客默认偏好不为 pause", prefAfterLoad !== "pause", String(prefAfterLoad));
+		const autoplayStartBlocked = await mpPage.evaluate(() => document.querySelector("#music-player audio").paused);
+		let autoplayViaInteraction = false;
+		if (autoplayStartBlocked) {
+			// Headless Edge blocks audible autoplay: the first user interaction must start playback
+			const blankPoint = await findBlankPoint();
+			if (blankPoint) await mpPage.mouse.click(blankPoint.x, blankPoint.y);
+			else await mpPage.keyboard.press("Shift");
+			autoplayViaInteraction = true;
+		}
+		await mpPage.waitForFunction(() => {
+			const audio = document.querySelector("#music-player audio");
+			return Boolean(audio && (!audio.paused || audio.currentTime > 0.15));
+		}, null, { timeout: 10_000 }).catch(() => {});
+		const autoplayState = await mpPage.evaluate(() => {
+			const audio = document.querySelector("#music-player audio");
+			return {
+				paused: audio.paused,
+				currentTime: audio.currentTime,
+				pref: localStorage.getItem("asround_mp_play_pref"),
+			};
+		});
+		expect(
+			"默认自动播放：被拦截后首次点击页面空白处即可无缝起播，且不写入 pause 偏好",
+			autoplayState.paused === false && autoplayState.pref !== "pause",
+			JSON.stringify({ ...autoplayState, autoplayStartBlocked, autoplayViaInteraction, currentTime: Number(autoplayState.currentTime.toFixed(2)) }),
+		);
+
+		// Pause button → pref "pause" → reload stays paused, metadata still loaded, blank click does not resume
+		await clickPlayPause();
+		await mpPage.waitForFunction(() => document.querySelector("#music-player audio")?.paused === true, null, { timeout: 5_000 }).catch(() => {});
+		const pausePref = await mpPage.evaluate(() => localStorage.getItem("asround_mp_play_pref"));
+		expect("点击暂停按钮写入偏好 pause", pausePref === "pause", String(pausePref));
+
+		await mpPage.reload({ waitUntil: "load" });
+		await wait(400);
+		const reloadedAudio = await waitForLocalAudio();
+		const reloadBlankPoint = await findBlankPoint();
+		if (reloadBlankPoint) await mpPage.mouse.click(reloadBlankPoint.x, reloadBlankPoint.y);
+		await wait(600);
+		const afterReload = await mpPage.evaluate(() => {
+			const audio = document.querySelector("#music-player audio");
+			return {
+				paused: audio.paused,
+				readyState: audio.readyState,
+				duration: audio.duration,
+				currentTime: audio.currentTime,
+				pref: localStorage.getItem("asround_mp_play_pref"),
+				miniTitle: document.getElementById("mp-mini-title")?.textContent || "",
+			};
+		});
+		expect(
+			"暂停后刷新页面保持暂停（audio.paused=true），且第 1 首仍保持元数据加载（readyState>=1, duration>120s）",
+			reloadedAudio.error === null &&
+				afterReload.paused === true &&
+				afterReload.currentTime === 0 &&
+				afterReload.readyState >= 1 &&
+				Number.isFinite(afterReload.duration) &&
+				afterReload.duration > 120 &&
+				afterReload.pref === "pause" &&
+				afterReload.miniTitle === expectedTracks[0].title,
+			JSON.stringify({ ...afterReload, duration: Number(afterReload.duration?.toFixed?.(1)) }),
+		);
+		expect(
+			"上次偏好为 pause 时点击页面空白处不会自动起播",
+			afterReload.paused === true,
+			JSON.stringify({ paused: afterReload.paused, pref: afterReload.pref }),
+		);
+
+		// Click play button → pref "play" → seekable + real mouse drag to 50% + keeps advancing
+		await clickPlayPause();
+		await mpPage.waitForFunction(() => {
+			const audio = document.querySelector("#music-player audio");
+			return Boolean(audio && !audio.paused && audio.currentTime > 0.1);
+		}, null, { timeout: 15_000 }).catch(() => {});
+		const playPref = await mpPage.evaluate(() => localStorage.getItem("asround_mp_play_pref"));
+		expect("点击播放按钮写入偏好 play", playPref === "play", String(playPref));
+
+		const seekableInfo = await mpPage.evaluate(() => {
+			const audio = document.querySelector("#music-player audio");
+			const seekable = audio.seekable;
+			return {
+				length: seekable.length,
+				ranges: Array.from({ length: seekable.length }, (_, i) => [seekable.start(i), Number(seekable.end(i).toFixed(1))]),
+				maxEnd: seekable.length ? seekable.end(seekable.length - 1) : 0,
+				duration: audio.duration,
+				readyState: audio.readyState,
+			};
+		});
+		expect(
+			"audio.seekable 覆盖完整时长（seekable.end(0) >= duration * 0.9）",
+			seekableInfo.length >= 1 && seekableInfo.maxEnd >= seekableInfo.duration * 0.9,
+			JSON.stringify(seekableInfo),
+		);
 
 		// Expand full player panel (desktop screenshot: current track + cover)
 		await mpPage.locator("#mp-mini-expand").click();
@@ -1415,7 +1578,45 @@ try {
 		}, null, { timeout: 10_000 }).catch(() => {});
 		await captureMusicShot("music-local-desktop.png");
 
-		// Open playlist drawer and wait for metadata probe durations
+		// Real mouse drag on #mp-progress to 50%
+		const progressBox = await mpPage.locator("#mp-progress").boundingBox();
+		expect("面板内 #mp-progress 进度条可见可拖（宽度 > 100px）", Boolean(progressBox && progressBox.width > 100), JSON.stringify(progressBox));
+		if (progressBox) {
+			const dragY = progressBox.y + progressBox.height / 2;
+			const startX = progressBox.x + progressBox.width * 0.1;
+			const targetX = progressBox.x + progressBox.width * 0.5;
+			await mpPage.mouse.move(startX, dragY);
+			await mpPage.mouse.down();
+			await mpPage.mouse.move(targetX, dragY, { steps: 12 });
+			await mpPage.mouse.up();
+		}
+		await wait(250);
+		const afterSeek = await mpPage.evaluate(() => {
+			const audio = document.querySelector("#music-player audio");
+			return { currentTime: audio.currentTime, duration: audio.duration, paused: audio.paused, readyState: audio.readyState };
+		});
+		expect(
+			"真鼠标拖动 #mp-progress 到 50% 后 currentTime 落在 duration*0.5 ± 5s（不回零）",
+			Number.isFinite(afterSeek.duration) &&
+				Math.abs(afterSeek.currentTime - afterSeek.duration * 0.5) <= 5 &&
+				afterSeek.paused === false,
+			JSON.stringify({ ...afterSeek, target: Number((afterSeek.duration * 0.5).toFixed(1)), currentTime: Number(afterSeek.currentTime.toFixed(2)) }),
+		);
+		await wait(700);
+		const afterSeekAdvance = await mpPage.evaluate(() => {
+			const audio = document.querySelector("#music-player audio");
+			return { currentTime: audio.currentTime, paused: audio.paused };
+		});
+		expect(
+			"拖动松手 600ms 后继续推进、不回零",
+			afterSeekAdvance.paused === false &&
+				afterSeekAdvance.currentTime > afterSeek.currentTime + 0.2 &&
+				afterSeekAdvance.currentTime > 5,
+			JSON.stringify({ before: Number(afterSeek.currentTime.toFixed(2)), after: Number(afterSeekAdvance.currentTime.toFixed(2)) }),
+		);
+		await captureMusicShot("music-local-after-seek.png");
+
+		// Open playlist drawer
 		await mpPage.locator("#mp-queue").click();
 		await wait(400);
 		await mpPage.waitForFunction((count) => {
@@ -1447,8 +1648,8 @@ try {
 			JSON.stringify({ titles: mpState.titles, artists: mpState.artists }),
 		);
 		expect(
-			"歌单全部曲目显示实测时长",
-			mpState.durations.every((text) => /^\d+:\d{2}$/.test(text) && text !== "0:00"),
+			"歌单全部曲目显示配置时长（3:49 / 2:32 / 3:52 / 3:57 / 4:57）",
+			JSON.stringify(mpState.durations) === JSON.stringify(["3:49", "2:32", "3:52", "3:57", "4:57"]),
 			JSON.stringify(mpState.durations),
 		);
 		expect(
@@ -1460,7 +1661,7 @@ try {
 		);
 		await captureMusicShot("music-local-playlist.png");
 
-		// 3b) Click through every local .m4a track and verify real decode in Edge
+		// 3c) Click through every local .m4a track and verify real decode in Edge
 		await mpPage.locator("#mp-mute").click();
 		await wait(150);
 		const decodeResults = [];
@@ -1486,11 +1687,13 @@ try {
 			`${decodeResults.length - badTracks.length}/${expectedTrackCount} · ` +
 				decodeResults.map((item) => `${item.index + 1}:${Number.isFinite(item.duration) ? item.duration.toFixed(0) : "NaN"}s`).join(", "),
 		);
-		const badAudioResponses = audioResponses.filter((item) => ![200, 206].includes(item.status));
+		const badAudioResponses = audioResponses.filter((item) =>
+			item.status !== 206 || item.acceptRanges !== "bytes" || !/^bytes \d+-\d+\/\d+$/.test(item.contentRange));
 		expect(
-			"全部本地 .m4a 请求返回 HTTP 200/206",
+			"全部本地 .m4a 请求返回 HTTP 206 + Accept-Ranges: bytes + Content-Range",
 			audioResponses.length >= expectedTrackCount && badAudioResponses.length === 0,
-			`${audioResponses.length} 个响应（${[...new Set(audioResponses.map((item) => item.status))].join("/")}）`,
+			`${audioResponses.length} 个响应（${[...new Set(audioResponses.map((item) => item.status))].join("/")}）` +
+				(badAudioResponses.length ? ` · bad=${JSON.stringify(badAudioResponses.slice(0, 2))}` : ""),
 		);
 
 		// Covers visible on mini/panel/playlist all loaded
@@ -1502,7 +1705,7 @@ try {
 			JSON.stringify(coverCheck.filter((img) => !img.complete || img.naturalWidth === 0)),
 		);
 
-		// 3c) Muted real playback proves decode pipeline without autoplay errors
+		// 3d) Muted real playback proves decode pipeline without autoplay errors
 		await mpPage.locator("#mp-playlist-list .mp-track-btn").first().click();
 		await wait(300);
 		await mpPage.waitForFunction(() => {
@@ -1527,7 +1730,7 @@ try {
 		await mpPage.evaluate(() => document.querySelector("#music-player audio")?.pause());
 		await wait(150);
 
-		// 3d) BackToTop visible, pure circle with no outer square border, no overlap with music player
+		// 3e) BackToTop visible, pure circle with no outer square border, no overlap with music player
 		await mpPage.locator("#mp-playlist-close").click();
 		await wait(200);
 		await mpPage.evaluate(() => window.scrollTo(0, 600));
@@ -1549,14 +1752,23 @@ try {
 		});
 		expect("滚动后全局悬浮返回顶部按钮可见且为纯圆形无外框线", bttCheck.ok, JSON.stringify(bttCheck));
 
-		// 3e) SPA navigate to /archive/ and verify same <audio> instance persists without Meting calls
+		// 3f) SPA navigate to /archive/ while playing: same <audio> instance keeps playing, pref stays "play", 0 Meting calls
+		const pausedBeforeNav = await mpPage.evaluate(() => document.querySelector("#music-player audio")?.paused === true);
+		if (pausedBeforeNav) {
+			await clickPlayPause();
+			await mpPage.waitForFunction(() => document.querySelector("#music-player audio")?.paused === false, null, { timeout: 10_000 }).catch(() => {});
+		}
+		const beforeNav = await mpPage.evaluate(() => {
+			const audio = document.querySelector("#music-player audio");
+			return { paused: audio.paused, currentTime: audio.currentTime, pref: localStorage.getItem("asround_mp_play_pref") };
+		});
 		await mpPage.evaluate(() => {
 			const audio = document.querySelector("#music-player audio");
 			if (audio) audio.dataset.sameInstanceTag = "alive-across-nav";
 		});
 		await mpPage.locator('header nav a[href="/archive/"]').first().click();
 		await mpPage.waitForURL((u) => u.pathname === "/archive/");
-		await wait(500);
+		await wait(700);
 		const afterSpa = await mpPage.evaluate(() => {
 			const audio = document.querySelector("#music-player audio");
 			return {
@@ -1565,18 +1777,28 @@ try {
 				readyState: audio?.readyState ?? 0,
 				duration: audio?.duration ?? 0,
 				error: audio?.error ? audio.error.code : null,
+				paused: audio?.paused ?? true,
+				currentTime: audio?.currentTime ?? 0,
+				pref: localStorage.getItem("asround_mp_play_pref"),
 				title: document.getElementById("mp-mini-title")?.textContent || "",
 			};
 		});
 		expect(
-			"SPA 切页后音乐播放器保留同一 <audio> 实例且本地音频仍可解码",
+			"SPA 切页后音乐播放器保留同一 <audio> 实例，本地音频继续播放不中断",
 			afterSpa.sameAudio && afterSpa.stillInit && afterSpa.error === null && afterSpa.readyState >= 1 &&
-				Number.isFinite(afterSpa.duration) && afterSpa.duration > 120,
-			JSON.stringify({ ...afterSpa, duration: Number(afterSpa.duration?.toFixed?.(1)) }),
+				Number.isFinite(afterSpa.duration) && afterSpa.duration > 120 &&
+				beforeNav.paused === false && afterSpa.paused === false && afterSpa.currentTime > beforeNav.currentTime,
+			JSON.stringify({
+				...afterSpa,
+				duration: Number(afterSpa.duration?.toFixed?.(1)),
+				beforeTime: Number(beforeNav.currentTime.toFixed(2)),
+				afterTime: Number(afterSpa.currentTime.toFixed(2)),
+			}),
 		);
+		expect("SPA 切页全程偏好保持 play", afterSpa.pref === "play", String(afterSpa.pref));
 		expect("SPA 切页全程未请求 Meting 歌单接口", metingCalls === 0, `${metingCalls} 次`);
 
-		// 3f) Mobile 390x844: player/footer non-overlap, 0px horizontal overflow, screenshot
+		// 3g) Mobile 390x844: player/footer non-overlap, 0px horizontal overflow, screenshot
 		const localMobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 		const localMobilePage = await localMobileCtx.newPage();
 		localMobilePage.setDefaultTimeout(25_000);
@@ -1619,8 +1841,8 @@ try {
 		console.log(`  📷 ${mobileMusicFile}`);
 		await localMobileCtx.close();
 		expect(
-			"3 张本地音乐实拍截图已生成",
-			musicShots.length === 3 && musicShots.every((file) => existsSync(file) && statSync(file).size > 10_000),
+			"4 张本地音乐实拍截图已生成",
+			musicShots.length === 4 && musicShots.every((file) => existsSync(file) && statSync(file).size > 10_000),
 			musicShots.join(", "),
 		);
 		await musicCtx.close();
