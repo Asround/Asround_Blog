@@ -57,34 +57,13 @@ export const STRUCTURED_COLLECTION_PATHS = new Set([
 	"/diary",
 ]);
 
-/** Strip Markdown/HTML/LaTeX noise while keeping a readable plain-text search body. */
-export function cleanSearchText(body: string): string {
-	return body
-		.replace(/```[\s\S]*?```/g, " ")
-		.replace(/~~~[\s\S]*?~~~/g, " ")
-		.replace(/^[ \t]*::[a-zA-Z0-9_-]+[^\r\n]*/gm, " ")
-		.replace(/\$\$[\s\S]*?\$\$/g, " ")
-		.replace(/\$(?:\\.|[^$\n\\])+\$/g, " ")
-		.replace(/\\(?:begin|end)\{[^}]*\}/g, " ")
-		.replace(/\\[a-zA-Z]+/g, " ")
-		.replace(/`[^`]*`/g, " ")
-		.replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-		.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-		.replace(/<[^>]+>/g, " ")
-		.replace(/&(?:nbsp|amp|lt|gt|quot|#39);/gi, " ")
-		.replace(/^[ \t]*-{3,}[ \t]*$/gm, " ")
-		.replace(/^[ \t]*-[ \t]+/gm, " ")
-		.replace(/[#>*_`~|{}^\\]/g, " ")
-		.replace(/\s+/g, " ")
-		.trim();
-}
-
 /** Convert sanitized HTML fragments (e.g. diary entries) to readable plain text without DOM dependencies. */
 export function stripHtmlPlainText(html: string): string {
 	return html
 		.replace(/<br\s*\/?>/gi, " ")
 		.replace(/<\/(?:p|div|li|blockquote|h[1-6])>/gi, " ")
-		.replace(/<[^>]+>/g, " ")
+		.replace(/<!--[\s\S]*?-->/g, " ")
+		.replace(/<\/?[a-z][a-z0-9-]*(?:[ \t]+[^<>\r\n]*)?\/?>/gi, " ")
 		.replace(/&nbsp;/gi, " ")
 		.replace(/&amp;/gi, "&")
 		.replace(/&lt;/gi, "<")
@@ -317,7 +296,7 @@ export function buildResourceSearchItems(
 		const subCategory = subCategoryLabels[item.category] || item.category;
 		const meta = [subCategory, item.author].filter(Boolean).join(" · ");
 		const linkLabels = item.links.map((link) => link.label).filter(Boolean);
-		const searchText = [item.note, item.author, subCategory, ...linkLabels]
+		const searchText = [item.note, item.title, item.author, subCategory, ...item.tags, ...linkLabels]
 			.filter(Boolean)
 			.join(" · ");
 

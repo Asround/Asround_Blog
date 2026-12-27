@@ -6,16 +6,15 @@ import { loadDiaryEntries } from "../utils/diary-loader";
 import { loadReadingExcerpts } from "../utils/excerpts-loader";
 import { getChronologicalPosts, getPostUrl, removeFileExtension } from "../utils/posts";
 import { loadLearningResources, type ResourceCategory } from "../utils/resources-loader";
+import { cleanSearchText } from "../utils/search-markdown";
 import {
 	buildDiarySearchItems,
 	buildExcerptSearchItems,
 	buildResourceSearchItems,
-	cleanSearchText,
 	type SearchIndexItem,
 } from "../utils/search-utils";
 
 const EXCERPT_LENGTH = 400;
-const DIARY_PAGE_LIMIT = 30;
 
 export const GET: APIRoute = async () => {
 	const [posts, excerptsData, resourcesData, diaryEntries] = await Promise.all([
@@ -71,7 +70,7 @@ export const GET: APIRoute = async () => {
 		i18n(I18nKey.excerpts),
 	);
 	const diaryItems = buildDiarySearchItems(
-		diaryEntries.slice(0, DIARY_PAGE_LIMIT),
+		diaryEntries,
 		i18n(I18nKey.diary),
 	);
 

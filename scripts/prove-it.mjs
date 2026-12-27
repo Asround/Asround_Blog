@@ -25,6 +25,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { loadReadingExcerpts } from "../src/utils/excerpts-loader.ts";
 import { loadLearningResources } from "../src/utils/resources-loader.ts";
+import { searchCases } from "./search-cases.mjs";
 import { readMusicConfig } from "./music-playlist.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -1013,6 +1014,46 @@ try {
 				resourceLanded.inViewport,
 			JSON.stringify(resourceLanded),
 		);
+	});
+
+	await runStep("3d", "Rendered search regressions: archive and Pagefind-enabled modal", async () => {
+		await page.goto(`${origin}/archive/`, { waitUntil: "load" });
+		for (const [url, queries] of searchCases) {
+			const row = page.locator(`.archive-item[data-url="${url}"]`);
+			for (const term of queries) {
+				await page.locator("#archive-q").fill(term);
+				const marks = await row.locator(".item-excerpt mark.search-match:visible").allTextContents();
+				expect(`归档 ${url} 命中并高亮 ${term}`, marks.includes(term), JSON.stringify(marks));
+				if (term === "700X") await screenshot("06d-archive-substring.png");
+			}
+		}
+		await page.goto(`${origin}/`, { waitUntil: "load" });
+		await page.locator("#search-open-btn").click();
+		const pagefindReady = await page.evaluate(async () => {
+			const pf = await import("/pagefind/pagefind.js");
+			return (await pf.search("9700X")).results.length > 0;
+		});
+		must("Pagefind 真实索引已加载且返回结果", pagefindReady);
+		for (const [term, url] of [["700X", "/Personal-computer/"], ["裕量减少", "/STA/"], ["Ctrl+Shift+P", "/print-Edge/"], ["读书摘录", "/excerpts/"]]) {
+			await page.locator("#search-modal-input").fill(term);
+			await page.waitForFunction(q => {
+				const result = document.querySelector("#search-modal-results .search-item");
+				return (result && new URL(result.href).searchParams.get("highlight") === q) ||
+					document.querySelector("#search-modal-results .search-empty")?.textContent.includes(q);
+			}, term, { timeout: 5000 });
+			const results = page.locator("#search-modal-results .search-item");
+			const cards = await results.evaluateAll(items => items.map(item => ({
+				path: item.pathname,
+				marks: [...item.querySelectorAll("mark.search-match")].map(mark => mark.textContent),
+			})));
+			expect(`弹窗 ${term} 命中 ${url} 且每张卡有对应高亮`,
+				cards.some(card => card.path === url) && cards.every(card => card.marks.includes(term)), `${cards.length} 条`);
+			if (term === "读书摘录") {
+				expect("摘录分类徽标高亮", await results.locator(".ah-badge mark.search-match").count() > 0);
+				await screenshot("06e-modal-category.png");
+			}
+		}
+		await page.keyboard.press("Escape");
 	});
 
 	/* ---------------- Check 4 — archive search & category tags ------------- */

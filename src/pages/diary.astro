@@ -31,7 +31,7 @@ const diaryRelativeI18n = {
 	daysAgo: i18n(I18nKey.diaryDaysAgo),
 };
 
-const entries = (await loadDiaryEntries()).slice(0, 30);
+const entries = await loadDiaryEntries();
 ---
 
 <BaseLayout title={i18n(I18nKey.diary)} description={i18n(I18nKey.diarySubtitle)} canonicalPath="/diary/">
@@ -117,8 +117,6 @@ const entries = (await loadDiaryEntries()).slice(0, 30);
 						))
 					}
 				</div>
-
-				<p class="diary-tips" data-pagefind-ignore="all">{i18n(I18nKey.diaryTips)}</p>
 			</section>
 		</div>
 	</div>
@@ -338,13 +336,5 @@ const entries = (await loadDiaryEntries()).slice(0, 30);
 	.diary-ago svg {
 		width: 13px;
 		height: 13px;
-	}
-
-	.diary-tips {
-		margin: 30px 0 0;
-		text-align: center;
-		font-size: 12.5px;
-		font-style: italic;
-		color: var(--fg-label);
 	}
 </style>

@@ -6,12 +6,12 @@ import { fileURLToPath } from "node:url";
 import { loadDiaryEntries } from "../src/utils/diary-loader.ts";
 import { loadReadingExcerpts } from "../src/utils/excerpts-loader.ts";
 import { loadLearningResources } from "../src/utils/resources-loader.ts";
+import { cleanSearchText } from "../src/utils/search-markdown.ts";
 import {
 	buildDiarySearchItems,
 	buildExcerptSearchItems,
 	buildResourceSearchItems,
 	canonicalSearchKey,
-	cleanSearchText,
 	highlightSearchText,
 	isStructuredCollectionPath,
 	matchesSearchText,
@@ -142,14 +142,53 @@ test("学习分享条目级索引：动态读取 resources.md，精准命中标�
 
 test("随记条目级索引：动态读取 diary，纯文本无残留 HTML 标签且锚点唯一", async () => {
 	const diary = await loadDiaryEntries({ rootDir: ROOT });
-	const indexed = buildDiarySearchItems(diary.slice(0, 30), "随记");
+	const indexed = buildDiarySearchItems(diary, "随记");
 
-	assert.equal(indexed.length, Math.min(30, diary.length));
+	assert.equal(indexed.length, diary.length);
 	assert.equal(new Set(indexed.map((item) => canonicalSearchKey(item.url))).size, indexed.length);
 	for (const item of indexed) {
 		assert.equal(item.kind, "diary");
 		assert.equal(item.category, "随记");
 		assert.match(item.url, /^\/diary\/#diary-\d+$/);
 		assert.ok(!/<[a-z][\s\S]*>/i.test(item.searchText), `随记索引不应残留 HTML 标签：${item.id}`);
+	}
+});
+
+test("正文中的比较符不会跨行吞掉段落，中文尖括号不是 HTML", () => {
+	assert.equal(cleanSearchText("a < b\n\n中间正文段落\n\nc > d"), "a < b 中间正文段落 c > d");
+	assert.equal(cleanSearchText("预算 < 2000 元\n\n负偏移 (<0)\n\n<u>后文</u>"), "预算 < 2000 元 负偏移 (<0) 后文");
+	assert.equal(cleanSearchText('::github{repo="example/project"}\n相邻正文'), "example/project 相邻正文");
+	assert.equal(cleanSearchText("<月光照不到>"), "<月光照不到>");
+	assert.equal(cleanSearchText('<!--草稿\n\n注释--><u class="demo">下划线内容</u>'), "下划线内容");
+});
+
+test("保留行内代码、围栏代码及技术符号，不把代码当成 HTML 或 Markdown", () => {
+	const plain = cleanSearchText([
+		"快捷键 `Ctrl+Shift+P` 和 `a_b`",
+		"```py", "def extract_pages():", "    return PdfWriter()", "```",
+		"~~~html", "<code>foo_bar</code>", "~~~",
+	].join("\n"));
+	assert.equal(plain, "快捷键 Ctrl+Shift+P 和 a_b def extract_pages(): return PdfWriter() <code>foo_bar</code>");
+});
+
+test("保留公式里的技术词、标题、引文、表格、链接和相邻正文", () => {
+	const text = cleanSearchText("# 标题\n\n> 引文\n\n| 表格 |\n| --- |\n| [链接](https://example.org) |\n\n前文 $T_clk$ 后文\n\n$$\na_b < 0\n$$");
+	for (const word of ["标题", "引文", "表格", "链接", "前文", "T_clk", "后文", "a_b < 0"]) assert.ok(text.includes(word), word);
+	assert.ok(!text.includes("example.org"));
+	const formula = cleanSearchText(String.raw`$$\frac{T_clk}{delay}$$`);
+	assert.ok(formula.includes("T_clk") && formula.includes("delay"));
+	assert.doesNotMatch(formula, /\\frac|\$\$/);
+});
+
+test("学习分享标题、作者、描述、标签及每个链接名均可独立命中并高亮", async () => {
+	const { items } = await loadLearningResources({ rootDir: ROOT });
+	for (const resource of items) {
+		const [entry] = buildResourceSearchItems([resource], "学习分享", { course: "课程", book: "书籍", article: "文章" });
+		for (const value of [resource.title, resource.author, resource.note, ...resource.tags, ...resource.links.map(link => link.label)].filter(Boolean)) {
+			assert.ok(entry.searchText.includes(value), value);
+			const query = `"${value}"`;
+			assert.ok(matchesSearchText(entry.searchText, query), value);
+			assert.match(highlightSearchText(matchingSearchExcerpt(entry.searchText, query), query), /<mark class="search-match">/, value);
+		}
 	}
 });

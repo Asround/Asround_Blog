@@ -452,7 +452,7 @@ const searchI18n = {
 			addCard(
 				item.url,
 				item.title,
-				[item.searchText, item.description, item.excerpt],
+				[item.searchText, item.description, item.excerpt, item.categoryRaw],
 				item.description || item.excerpt,
 				item.category || t.article,
 				item.meta || "",
@@ -477,7 +477,7 @@ const searchI18n = {
 				(c, idx) => `
 			<a href="${escapeSearchHtml(searchResultUrl(c.url, q, matchCase))}" class="search-item" data-idx="${idx}">
 				<div class="search-item-meta font-mono">
-					<span class="ah-badge">${escapeSearchHtml(c.badge)}</span>
+					<span class="ah-badge">${highlightSearchText(c.badge, q, matchCase)}</span>
 					${c.meta ? `<span class="search-item-submeta">${highlightSearchText(c.meta, q, matchCase)}</span>` : ""}
 				</div>
 				<div class="search-item-title">${highlightSearchText(c.title, q, matchCase)}</div>
@@ -789,6 +789,7 @@ const searchI18n = {
 		-webkit-box-orient: vertical;
 		overflow: hidden;
 	}
+	.search-item-meta .ah-badge mark,
 	.search-item-desc mark,
 	.search-item-title mark,
 	.search-item-submeta mark,
