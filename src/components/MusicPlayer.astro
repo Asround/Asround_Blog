@@ -458,7 +458,7 @@ const musicI18n = {
 				</div>
 			</div>
 
-			<audio id="mp-audio" preload="auto"></audio>
+			<audio id="mp-audio" preload="metadata"></audio>
 		</div>
 	)
 }
@@ -743,6 +743,33 @@ const musicI18n = {
 			listEl.appendChild(empty);
 		};
 
+		const updateRowDuration = (index: number, seconds: number): void => {
+			if (!Number.isFinite(seconds) || seconds <= 0) return;
+			const track = state.playlist[index];
+			if (track && track.duration <= 0) track.duration = seconds;
+			const row = listEl.querySelector<HTMLElement>(`.mp-track[data-track-index="${index}"]`);
+			const dur = row?.querySelector<HTMLElement>(".mp-track-dur");
+			if (dur) dur.textContent = formatTime(seconds);
+		};
+
+		const probeTrackDuration = (track: Track, index: number): void => {
+			if (track.duration > 0) return;
+			const probe = new Audio();
+			probe.preload = "metadata";
+			const release = (): void => {
+				probe.removeAttribute("src");
+				probe.load();
+			};
+			probe.addEventListener("loadedmetadata", () => {
+				if (Number.isFinite(probe.duration) && probe.duration > 0) {
+					updateRowDuration(index, probe.duration);
+				}
+				release();
+			}, { once: true });
+			probe.addEventListener("error", release, { once: true });
+			probe.src = track.url;
+		};
+
 		const renderPlaylist = (): void => {
 			if (!state.playlist.length) {
 				renderPlaylistEmpty(t.loadingPlaylist || "Loading playlist…");
@@ -773,7 +800,8 @@ const musicI18n = {
 					'<span class="mp-track-bars" aria-hidden="true"><i></i><i></i><i></i></span></span>' +
 					'<img class="mp-track-cover" alt="" width="30" height="30" loading="lazy" decoding="async" />' +
 					'<span class="mp-track-meta"><span class="mp-track-title"></span>' +
-					'<span class="mp-track-artist"></span></span>';
+					'<span class="mp-track-artist"></span></span>' +
+					'<span class="mp-track-dur" aria-hidden="true"></span>';
 
 				const num = btn.querySelector<HTMLElement>(".mp-track-num");
 				if (num) num.textContent = String(index + 1);
@@ -789,6 +817,8 @@ const musicI18n = {
 				if (titleNode) titleNode.textContent = track.title;
 				const artistNode = btn.querySelector<HTMLElement>(".mp-track-artist");
 				if (artistNode) artistNode.textContent = track.artist;
+				const durNode = btn.querySelector<HTMLElement>(".mp-track-dur");
+				if (durNode && track.duration > 0) durNode.textContent = formatTime(track.duration);
 
 				li.appendChild(btn);
 				fragment.appendChild(li);
@@ -921,8 +951,15 @@ const musicI18n = {
 		audio.addEventListener("waiting", () => {
 			if (state.wantPlay) setLoading(true);
 		});
-		audio.addEventListener("loadedmetadata", renderProgress);
-		audio.addEventListener("durationchange", renderProgress);
+		audio.addEventListener("loadedmetadata", () => {
+			setLoading(false);
+			updateRowDuration(state.index, audio.duration);
+			renderProgress();
+		});
+		audio.addEventListener("durationchange", () => {
+			updateRowDuration(state.index, audio.duration);
+			renderProgress();
+		});
 		audio.addEventListener("timeupdate", () => {
 			if (!state.seeking) renderProgress();
 		});
@@ -971,6 +1008,9 @@ const musicI18n = {
 				state.failures = 0;
 				renderPlaylist();
 				loadTrack(0, false);
+				localTracks.forEach((track, index) => {
+					if (index !== state.index) probeTrackDuration(track, index);
+				});
 				if (fromFallback) {
 					showToast(t.fallbackToLocal || "Switched to local playlist");
 				}
@@ -1267,7 +1307,7 @@ const musicI18n = {
 		/* ---------------- init ---------------- */
 
 		loadVolume();
-		audio.preload = "auto";
+		audio.preload = "metadata";
 		audio.muted = false;
 		renderVolume();
 		saveVolume();
@@ -2032,7 +2072,15 @@ const musicI18n = {
 	.mp-track-meta {
 		display: flex;
 		flex-direction: column;
+		flex: 1 1 auto;
 		min-width: 0;
+	}
+
+	.mp-track-dur {
+		flex: none;
+		font-size: 10.5px;
+		color: var(--mp-fg-label);
+		font-variant-numeric: tabular-nums;
 	}
 
 	.mp-track-title {
