@@ -24,10 +24,12 @@ import { dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { loadReadingExcerpts } from "../src/utils/excerpts-loader.ts";
+import { readMusicConfig } from "./music-playlist.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = join(ROOT, "dist");
 const SHOTS = join(ROOT, ".prove-it-screenshots");
+const MUSIC_SHOTS = "C:/Users/Asround/AppData/Local/Temp/music-local";
 const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const TEMP_BAD_CSS = join(ROOT, "src", "styles", "__tmp_bad_font_test.css");
 const TEMP_BAD_CSS_CONTENT = "body { font-family: Geist, Georgia, serif; }\n";
@@ -121,6 +123,7 @@ const MIME = {
 	".pagefind": "application/wasm",
 	".wasm": "application/wasm",
 	".avif": "image/avif",
+	".m4a": "audio/mp4",
 };
 
 function startStaticServer() {
@@ -163,11 +166,48 @@ function startStaticServer() {
 		}
 
 		const type = MIME[extname(filePath).toLowerCase()] ?? "application/octet-stream";
+		const total = statSync(filePath).size;
+		const rangeHeader = request.headers.range;
+		if (rangeHeader) {
+			const match = /^bytes=(\d*)-(\d*)$/.exec(String(rangeHeader).trim());
+			if (match && (match[1] || match[2])) {
+				let start = match[1] ? parseInt(match[1], 10) : 0;
+				let end = match[2] ? parseInt(match[2], 10) : total - 1;
+				if (!match[1] && match[2]) {
+					start = Math.max(0, total - parseInt(match[2], 10));
+					end = total - 1;
+				}
+				end = Math.min(end, total - 1);
+				if (start > end || start >= total) {
+					response.writeHead(416, { "content-range": `bytes */${total}` });
+					response.end();
+					return;
+				}
+				response.writeHead(206, {
+					"content-type": type,
+					"content-length": end - start + 1,
+					"content-range": `bytes ${start}-${end}/${total}`,
+					"accept-ranges": "bytes",
+					"cache-control": "no-store",
+				});
+				if (request.method === "HEAD") {
+					response.end();
+					return;
+				}
+				createReadStream(filePath, { start, end }).pipe(response);
+				return;
+			}
+		}
 		response.writeHead(200, {
 			"content-type": type,
-			"content-length": statSync(filePath).size,
+			"content-length": total,
+			"accept-ranges": "bytes",
 			"cache-control": "no-store",
 		});
+		if (request.method === "HEAD") {
+			response.end();
+			return;
+		}
 		createReadStream(filePath).pipe(response);
 	});
 
@@ -1286,43 +1326,214 @@ try {
 		expect("移动端滚屏 900px 后汉堡抽屉仍固定在顶栏正下方可见", Boolean(drawerRect && drawerRect.pos === "fixed" && drawerRect.top >= 40 && drawerRect.top <= 76 && drawerRect.height > 100), JSON.stringify(drawerRect));
 		await mobileCtx.close();
 
-		// 3) Full Obsidian Music Player + Cross-page SPA persistence + BackToTop
-		const wavBase64 = "UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+		// 3) Full Obsidian Music Player (local AAC M4A playlist) + Cross-page SPA persistence + BackToTop
+		const localMusicConfig = await readMusicConfig(ROOT);
+		const expectedTracks = localMusicConfig.mode === "local" && Array.isArray(localMusicConfig.localPlaylist)
+			? localMusicConfig.localPlaylist
+			: [];
+		must(
+			"src/config.ts 当前为 local 模式且配置了本地歌单",
+			localMusicConfig.mode === "local" && expectedTracks.length > 0,
+			`mode=${localMusicConfig.mode}, tracks=${expectedTracks.length}`,
+		);
+		const expectedTrackCount = expectedTracks.length;
+		mkdirSync(MUSIC_SHOTS, { recursive: true });
+		const musicShots = [];
+		const captureMusicShot = async (name) => {
+			const file = join(MUSIC_SHOTS, name);
+			await mpPage.screenshot({ path: file });
+			musicShots.push(file);
+			console.log(`  📷 ${file}`);
+		};
+		const waitForLocalAudio = async (expectedUrl = "") => {
+			await mpPage.waitForFunction((url) => {
+				const audio = document.querySelector("#music-player audio");
+				if (!audio) return false;
+				if (url && !(audio.currentSrc || audio.src).endsWith(url)) return false;
+				return Boolean(audio.error || audio.readyState >= 1);
+			}, expectedUrl, { timeout: 20_000 });
+			return mpPage.evaluate(() => {
+				const audio = document.querySelector("#music-player audio");
+				return {
+					src: audio.currentSrc || audio.src,
+					readyState: audio.readyState,
+					duration: audio.duration,
+					error: audio.error ? audio.error.code : null,
+					muted: audio.muted,
+					paused: audio.paused,
+					currentTime: audio.currentTime,
+					miniTitle: document.getElementById("mp-mini-title")?.textContent || "",
+				};
+			});
+		};
+
 		let metingCalls = 0;
+		const audioResponses = [];
 		const musicCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 		await musicCtx.route(/api\.injahow\.cn\/meting/i, (route) => {
 			metingCalls++;
-			route.fulfill({
-				status: 200,
-				headers: { "content-type": "application/json", "access-control-allow-origin": "*" },
-				body: JSON.stringify([
-					{ name: "Villanelle", artist: "Jo Blankenburg", url: `data:audio/wav;base64,${wavBase64}`, pic: `${origin}/assets/desktop-banner/1.webp` },
-					{ name: "Loving Strangers", artist: "Russian Red", url: `data:audio/wav;base64,${wavBase64}`, pic: `${origin}/assets/desktop-banner/2.webp` },
-					{ name: "Lumière", artist: "Lorien Testard", url: `data:audio/wav;base64,${wavBase64}`, pic: `${origin}/assets/desktop-banner/3.webp` },
-				]),
-			});
+			route.abort();
 		});
 		const mpPage = await musicCtx.newPage();
+		mpPage.setDefaultTimeout(25_000);
+		watchPage(mpPage);
+		mpPage.on("response", (response) => {
+			const url = response.url();
+			if (/\/assets\/music\/(?!cover\/)[^/?#]+\.m4a(?:[?#]|$)/i.test(url)) {
+				audioResponses.push({ url, status: response.status() });
+			}
+		});
 		await mpPage.goto(`${origin}/`, { waitUntil: "load" });
-		await wait(700);
-		// Expand full player panel and playlist drawer
+		await wait(500);
+
+		// 3a) Default loaded local track must decode in Edge with metadata preload
+		const initialAudio = await waitForLocalAudio(expectedTracks[0].url);
+		expect(
+			"本地模式默认曲目在 Edge 中可解码（error=null, readyState>=1, duration>120s）",
+			initialAudio.error === null &&
+				initialAudio.readyState >= 1 &&
+				Number.isFinite(initialAudio.duration) &&
+				initialAudio.duration > 120,
+			JSON.stringify({ ...initialAudio, duration: Number(initialAudio.duration?.toFixed?.(1)) }),
+		);
+		expect(
+			"默认曲目展示首首本地曲目标题",
+			initialAudio.miniTitle === expectedTracks[0].title,
+			`${initialAudio.miniTitle} / expect ${expectedTracks[0].title}`,
+		);
+		expect(
+			"<audio> 使用 preload=metadata（未点播放不后台下载整首音频）",
+			(await mpPage.evaluate(() => document.querySelector("#music-player audio")?.getAttribute("preload"))) === "metadata",
+		);
+
+		// Expand full player panel (desktop screenshot: current track + cover)
 		await mpPage.locator("#mp-mini-expand").click();
 		await wait(300);
+		await mpPage.waitForFunction(() => {
+			const img = document.getElementById("mp-panel-img");
+			return Boolean(img && img.complete && img.naturalWidth > 0);
+		}, null, { timeout: 10_000 }).catch(() => {});
+		await captureMusicShot("music-local-desktop.png");
+
+		// Open playlist drawer and wait for metadata probe durations
 		await mpPage.locator("#mp-queue").click();
-		await wait(300);
+		await wait(400);
+		await mpPage.waitForFunction((count) => {
+			const rows = [...document.querySelectorAll("#mp-playlist-list li")];
+			return rows.length === count && rows.every((li) => (li.querySelector(".mp-track-dur")?.textContent || "").trim().length > 0);
+		}, expectedTrackCount, { timeout: 15_000 }).catch(() => {});
 		const mpState = await mpPage.evaluate(() => ({
 			sliders: document.querySelectorAll("#music-player [role='slider']").length,
 			tracks: document.querySelectorAll("#mp-playlist-list li").length,
 			persisted: document.getElementById("music-player")?.dataset.mpInitialized === "1",
+			titles: [...document.querySelectorAll("#mp-playlist-list .mp-track-title")].map((el) => el.textContent || ""),
+			artists: [...document.querySelectorAll("#mp-playlist-list .mp-track-artist")].map((el) => el.textContent || ""),
+			durations: [...document.querySelectorAll("#mp-playlist-list .mp-track-dur")].map((el) => el.textContent || ""),
+			covers: [...document.querySelectorAll("#mp-playlist-list img.mp-track-cover")].map((img) => ({
+				src: img.getAttribute("src") || "",
+				complete: img.complete,
+				naturalWidth: img.naturalWidth,
+			})),
 		}));
 		expect("音乐播放器具备进度条与音量滑块", mpState.sliders >= 2, `${mpState.sliders} sliders`);
-		expect("音乐播放器可展开歌单并列出曲目", mpState.tracks >= 3, `${mpState.tracks} 首`);
+		expect(
+			"歌单曲目数量与 src/config.ts localPlaylist 完全一致",
+			mpState.tracks === expectedTrackCount,
+			`${mpState.tracks} / ${expectedTrackCount}`,
+		);
+		expect(
+			"歌单逐条渲染本地曲目标题与歌手",
+			expectedTracks.every((track, index) => mpState.titles[index] === track.title && mpState.artists[index] === track.artist),
+			JSON.stringify({ titles: mpState.titles, artists: mpState.artists }),
+		);
+		expect(
+			"歌单全部曲目显示实测时长",
+			mpState.durations.every((text) => /^\d+:\d{2}$/.test(text) && text !== "0:00"),
+			JSON.stringify(mpState.durations),
+		);
+		expect(
+			"歌单全部封面加载成功（complete && naturalWidth > 0）",
+			mpState.covers.length === expectedTrackCount &&
+				mpState.covers.every((cover, index) =>
+					cover.complete && cover.naturalWidth > 0 && cover.src.endsWith(expectedTracks[index].cover || "")),
+			JSON.stringify(mpState.covers),
+		);
+		await captureMusicShot("music-local-playlist.png");
+
+		// 3b) Click through every local .m4a track and verify real decode in Edge
+		await mpPage.locator("#mp-mute").click();
+		await wait(150);
+		const decodeResults = [];
+		for (let index = 0; index < expectedTrackCount; index++) {
+			if (index > 0) {
+				await mpPage.locator("#mp-playlist-list .mp-track-btn").nth(index).click();
+			}
+			const audio = await waitForLocalAudio(expectedTracks[index].url);
+			decodeResults.push({ index, expected: expectedTracks[index], ...audio });
+			await mpPage.evaluate(() => document.querySelector("#music-player audio")?.pause());
+			await wait(120);
+		}
+		const badTracks = decodeResults.filter((item) =>
+			item.error !== null ||
+			!Number.isFinite(item.duration) ||
+			item.duration <= 120 ||
+			item.readyState < 1 ||
+			!item.src.endsWith(item.expected.url) ||
+			item.miniTitle !== item.expected.title);
+		expect(
+			`逐首切歌实测全部 ${expectedTrackCount} 首本地 .m4a 在 Edge 中解码成功（error=null, readyState>=1, duration>120s）`,
+			badTracks.length === 0,
+			`${decodeResults.length - badTracks.length}/${expectedTrackCount} · ` +
+				decodeResults.map((item) => `${item.index + 1}:${Number.isFinite(item.duration) ? item.duration.toFixed(0) : "NaN"}s`).join(", "),
+		);
+		const badAudioResponses = audioResponses.filter((item) => ![200, 206].includes(item.status));
+		expect(
+			"全部本地 .m4a 请求返回 HTTP 200/206",
+			audioResponses.length >= expectedTrackCount && badAudioResponses.length === 0,
+			`${audioResponses.length} 个响应（${[...new Set(audioResponses.map((item) => item.status))].join("/")}）`,
+		);
+
+		// Covers visible on mini/panel/playlist all loaded
+		const coverCheck = await mpPage.evaluate(() => [...document.querySelectorAll("#music-player img")]
+			.map((img) => ({ id: img.id || img.className, complete: img.complete, naturalWidth: img.naturalWidth })));
+		expect(
+			"播放器迷你/面板/歌单全部封面图加载成功（complete && naturalWidth > 0）",
+			coverCheck.length >= expectedTrackCount + 2 && coverCheck.every((img) => img.complete && img.naturalWidth > 0),
+			JSON.stringify(coverCheck.filter((img) => !img.complete || img.naturalWidth === 0)),
+		);
+
+		// 3c) Muted real playback proves decode pipeline without autoplay errors
+		await mpPage.locator("#mp-playlist-list .mp-track-btn").first().click();
+		await wait(300);
+		await mpPage.waitForFunction(() => {
+			const audio = document.querySelector("#music-player audio");
+			return Boolean(audio && (audio.error || !audio.paused || audio.currentTime > 0.15));
+		}, null, { timeout: 15_000 }).catch(() => {});
+		const playState = await mpPage.evaluate(() => {
+			const audio = document.querySelector("#music-player audio");
+			return {
+				error: audio.error ? audio.error.code : null,
+				muted: audio.muted,
+				paused: audio.paused,
+				currentTime: audio.currentTime,
+				readyState: audio.readyState,
+			};
+		});
+		expect(
+			"静音模式下真实播放不抛解码错误且播放进度前进",
+			playState.error === null && playState.muted === true && playState.currentTime > 0.05,
+			JSON.stringify({ ...playState, currentTime: Number(playState.currentTime.toFixed(2)) }),
+		);
+		await mpPage.evaluate(() => document.querySelector("#music-player audio")?.pause());
+		await wait(150);
+
+		// 3d) BackToTop visible, pure circle with no outer square border, no overlap with music player
+		await mpPage.locator("#mp-playlist-close").click();
+		await wait(200);
 		await mpPage.evaluate(() => window.scrollTo(0, 600));
 		await wait(300);
 		await mpPage.screenshot({ path: join(SHOTS, "19-music-player-btt.png") });
 		shots.push("19-music-player-btt.png");
-
-		// Verify BackToTop visible, pure circle with no outer square border, & no overlap with music player
 		const bttCheck = await mpPage.evaluate(() => {
 			const btt = document.getElementById("back-to-top-fab");
 			const btn = document.getElementById("back-to-top-btn");
@@ -1338,7 +1549,7 @@ try {
 		});
 		expect("滚动后全局悬浮返回顶部按钮可见且为纯圆形无外框线", bttCheck.ok, JSON.stringify(bttCheck));
 
-		// SPA navigate to /archive/ and verify music player instance persists without re-fetching Meting!
+		// 3e) SPA navigate to /archive/ and verify same <audio> instance persists without Meting calls
 		await mpPage.evaluate(() => {
 			const audio = document.querySelector("#music-player audio");
 			if (audio) audio.dataset.sameInstanceTag = "alive-across-nav";
@@ -1346,12 +1557,72 @@ try {
 		await mpPage.locator('header nav a[href="/archive/"]').first().click();
 		await mpPage.waitForURL((u) => u.pathname === "/archive/");
 		await wait(500);
-		const afterSpa = await mpPage.evaluate(() => ({
-			sameAudio: document.querySelector("#music-player audio")?.dataset.sameInstanceTag === "alive-across-nav",
-			stillInit: document.getElementById("music-player")?.dataset.mpInitialized === "1",
-		}));
-		expect("SPA 切页后音乐播放器保留同一 <audio> 实例且不中断重载", afterSpa.sameAudio && afterSpa.stillInit, `sameAudio=${afterSpa.sameAudio}, metingCalls=${metingCalls}`);
-		expect("SPA 切页未重复请求 Meting 歌单接口", metingCalls === 1, `${metingCalls} 次`);
+		const afterSpa = await mpPage.evaluate(() => {
+			const audio = document.querySelector("#music-player audio");
+			return {
+				sameAudio: audio?.dataset.sameInstanceTag === "alive-across-nav",
+				stillInit: document.getElementById("music-player")?.dataset.mpInitialized === "1",
+				readyState: audio?.readyState ?? 0,
+				duration: audio?.duration ?? 0,
+				error: audio?.error ? audio.error.code : null,
+				title: document.getElementById("mp-mini-title")?.textContent || "",
+			};
+		});
+		expect(
+			"SPA 切页后音乐播放器保留同一 <audio> 实例且本地音频仍可解码",
+			afterSpa.sameAudio && afterSpa.stillInit && afterSpa.error === null && afterSpa.readyState >= 1 &&
+				Number.isFinite(afterSpa.duration) && afterSpa.duration > 120,
+			JSON.stringify({ ...afterSpa, duration: Number(afterSpa.duration?.toFixed?.(1)) }),
+		);
+		expect("SPA 切页全程未请求 Meting 歌单接口", metingCalls === 0, `${metingCalls} 次`);
+
+		// 3f) Mobile 390x844: player/footer non-overlap, 0px horizontal overflow, screenshot
+		const localMobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+		const localMobilePage = await localMobileCtx.newPage();
+		localMobilePage.setDefaultTimeout(25_000);
+		watchPage(localMobilePage);
+		await localMobilePage.goto(`${origin}/`, { waitUntil: "load" });
+		await wait(500);
+		await localMobilePage.waitForFunction(() => {
+			const audio = document.querySelector("#music-player audio");
+			return Boolean(audio && (audio.error || audio.readyState >= 1));
+		}, null, { timeout: 20_000 }).catch(() => {});
+		await localMobilePage.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+		await wait(300);
+		const localMobileState = await localMobilePage.evaluate(() => {
+			const footerLeft = document.querySelector(".site-footer .footer-left")?.getBoundingClientRect();
+			const footer = document.querySelector(".site-footer")?.getBoundingClientRect();
+			const mp = document.getElementById("music-player")?.getBoundingClientRect();
+			const audio = document.querySelector("#music-player audio");
+			const overlapsFooterLeft =
+				Boolean(footerLeft && mp && mp.width > 0 && mp.height > 0) &&
+				!(footerLeft.bottom <= mp.top || footerLeft.top >= mp.bottom);
+			const playerInViewport = Boolean(mp && mp.left >= -0.5 && mp.right <= window.innerWidth + 0.5 && mp.bottom <= window.innerHeight + 0.5);
+			return {
+				overflowX: document.documentElement.scrollWidth - window.innerWidth,
+				overlapsFooterLeft,
+				playerInViewport,
+				playerTop: mp ? Math.round(mp.top) : null,
+				footerBottom: footer ? Math.round(footer.bottom) : null,
+				audioReady: Boolean(audio && audio.error === null && audio.readyState >= 1 && audio.duration > 120),
+			};
+		});
+		expect(
+			"390px 移动端 0px 横向溢出，播放器在视口内且不遮挡页脚文字",
+			localMobileState.overflowX <= 0 && localMobileState.playerInViewport && !localMobileState.overlapsFooterLeft,
+			JSON.stringify(localMobileState),
+		);
+		expect("390px 移动端本地曲目仍可解码", localMobileState.audioReady, JSON.stringify(localMobileState));
+		const mobileMusicFile = join(MUSIC_SHOTS, "music-local-mobile.png");
+		await localMobilePage.screenshot({ path: mobileMusicFile });
+		musicShots.push(mobileMusicFile);
+		console.log(`  📷 ${mobileMusicFile}`);
+		await localMobileCtx.close();
+		expect(
+			"3 张本地音乐实拍截图已生成",
+			musicShots.length === 3 && musicShots.every((file) => existsSync(file) && statSync(file).size > 10_000),
+			musicShots.join(", "),
+		);
 		await musicCtx.close();
 
 		// 4) Article wide prose + panel-only TOC (no float mode) + single large CC watermark + Fancybox + Giscus help

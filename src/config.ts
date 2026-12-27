@@ -226,10 +226,41 @@ export interface LocalMusicTrack {
 
 export const musicPlayer = {
 	enable: true,
-	mode: "meting" as "meting" | "local",
+	mode: "local" as "meting" | "local",
 	metingApi: "https://api.injahow.cn/meting/?server=:server&type=:type&id=:id&r=:r",
 	id: "17742058095",
 	server: "netease",
 	type: "playlist",
-	localPlaylist: [] as LocalMusicTrack[],
+	localPlaylist: [
+		{
+			title: "Loving Strangers",
+			artist: "Russian Red",
+			url: "/assets/music/loving-strangers.m4a",
+			cover: "/assets/music/cover/loving-strangers.webp",
+		},
+		{
+			title: "For All We Know",
+			artist: "Carpenters",
+			url: "/assets/music/for-all-we-know.m4a",
+			cover: "/assets/music/cover/for-all-we-know.webp",
+		},
+		{
+			title: "Lumière - Lumière à l'Aube",
+			artist: "Lorien Testard",
+			url: "/assets/music/lumiere-a-laube.m4a",
+			cover: "/assets/music/cover/lumiere-a-laube.webp",
+		},
+		{
+			title: "Villanelle",
+			artist: "Jo Blankenburg",
+			url: "/assets/music/villanelle.m4a",
+			cover: "/assets/music/cover/villanelle.webp",
+		},
+		{
+			title: "Silhouettes of You (Extended Edition)",
+			artist: "Isaac Gracie",
+			url: "/assets/music/silhouettes-of-you.m4a",
+			cover: "/assets/music/cover/silhouettes-of-you.webp",
+		},
+	] as LocalMusicTrack[],
 };

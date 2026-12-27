@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isVariableFont, webFontJob } from "./font-processing.mjs";
+import { getLocalPlaylistChars, parseMusicConfig } from "./music-playlist.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -186,30 +187,33 @@ function getAsciiCharset() {
 	return text;
 }
 
-// 获取 Meting API 歌单数据中的文字
+// 获取歌单数据中的文字：本地模式离线解析 localPlaylist，meting 模式请求 API
 async function fetchMetingPlaylistText() {
 	try {
 		// 读取配置文件获取音乐播放器配置
 		const configPath = path.join(__dirname, "../src/config.ts");
 		const configContent = fs.readFileSync(configPath, "utf-8");
-
-		// 检查音乐播放器是否启用（兼容 musicPlayer 与 musicPlayerConfig）
-		const musicConfigMatch = configContent.match(
-			/(?:musicPlayer|musicPlayerConfig)(?::\s*MusicPlayerConfig)?\s*=\s*\{([\s\S]*?)\};/,
-		);
-		if (!musicConfigMatch) {
+		const musicConfig = await parseMusicConfig(configContent);
+		if (!musicConfig) {
 			console.log(
-				"ℹ Music player config not found, skipping Meting API text collection",
+				"ℹ Music player config not found, skipping playlist text collection",
 			);
 			return new Set();
 		}
-		const configStr = musicConfigMatch[1];
-		const enableMatch = configStr.match(/enable:\s*(true|false)/);
-		if (!enableMatch || enableMatch[1] === "false") {
+		if (musicConfig.enable === false) {
 			console.log(
-				"ℹ Music player disabled, skipping Meting API text collection",
+				"ℹ Music player disabled, skipping playlist text collection",
 			);
 			return new Set();
+		}
+
+		// 本地模式或配置了 localPlaylist：完全离线，不发网络请求
+		const localChars = getLocalPlaylistChars(musicConfig);
+		if (localChars !== null) {
+			console.log(
+				`✓ Collected ${localChars.size} unique characters from local playlist (offline, no network)`,
+			);
+			return localChars;
 		}
 
 		let mode = "meting"; // 默认模式
@@ -219,29 +223,20 @@ async function fetchMetingPlaylistText() {
 		let meting_server = "netease";
 		let meting_type = "playlist";
 
-		const modeMatch = configStr.match(/mode:\s*["']([^"']+)["']/);
-		if (modeMatch) {
-			mode = modeMatch[1];
+		if (typeof musicConfig.mode === "string") {
+			mode = musicConfig.mode;
 		}
-
-		const apiMatch = configStr.match(/(?:metingApi|meting_api):\s*["']([^"']+)["']/);
-		if (apiMatch) {
-			meting_api = apiMatch[1];
+		if (typeof musicConfig.metingApi === "string") {
+			meting_api = musicConfig.metingApi;
 		}
-
-		const idMatch = configStr.match(/id:\s*["']([^"']+)["']/);
-		if (idMatch) {
-			meting_id = idMatch[1];
+		if (typeof musicConfig.id === "string") {
+			meting_id = musicConfig.id;
 		}
-
-		const serverMatch = configStr.match(/server:\s*["']([^"']+)["']/);
-		if (serverMatch) {
-			meting_server = serverMatch[1];
+		if (typeof musicConfig.server === "string") {
+			meting_server = musicConfig.server;
 		}
-
-		const typeMatch = configStr.match(/type:\s*["']([^"']+)["']/);
-		if (typeMatch) {
-			meting_type = typeMatch[1];
+		if (typeof musicConfig.type === "string") {
+			meting_type = musicConfig.type;
 		}
 
 		if (mode !== "meting") {

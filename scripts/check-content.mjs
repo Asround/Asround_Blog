@@ -6,6 +6,7 @@ import ts from "typescript";
 import remarkMath from "remark-math";
 import remarkDirective from "remark-directive";
 import { parse as parseHTML } from "node-html-parser";
+import { auditLocalMusic } from "./music-playlist.mjs";
 
 export const projectRoot = fileURLToPath(new URL("../", import.meta.url));
 // Import Astro Markdown parser directly so clean installs need no pnpm hoist assumptions.
@@ -360,15 +361,30 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 					message: error && typeof error === "object" && typeof error.detail === "string" ? error.detail : error instanceof Error ? error.message : String(error),
 				});
 			}
+			let music = { checked: false, trackCount: 0, totalAudioBytes: 0 };
+			try {
+				music = await auditLocalMusic({ root: projectRoot });
+				for (const issue of music.issues) {
+					issues.push({ level: "error", code: issue.code, file: "src/config.ts", line: 1, message: issue.message });
+				}
+			} catch (error) {
+				issues.push({ level: "error", code: "music", file: "src/config.ts", line: 1,
+					message: error instanceof Error ? error.message : String(error) });
+			}
 			const errors = issues.filter((issue) => issue.level === "error").length;
 			const warnings = issues.length - errors;
 			if (process.argv.includes("--json")) console.log(JSON.stringify({
 				articleCount: result.articles.length, diaryCount,
 				learningResourceCount, learningResourceCounts, learningResourceTags,
-				excerptCount, resourceCount: result.resourceCount, errors, warnings, issues,
+				excerptCount, resourceCount: result.resourceCount,
+				musicTrackCount: music.trackCount, musicTotalBytes: music.totalAudioBytes,
+				errors, warnings, issues,
 			}, null, 2));
 			else {
 				for (const issue of issues) console.log(`${issue.level === "error" ? "ERROR" : "WARN"} ${issue.file}:${issue.line} [${issue.code}] ${issue.message}`);
+				if (music.checked) {
+					console.log(`本地音乐歌单：${music.trackCount} 首，总音频体积 ${(music.totalAudioBytes / 1024 / 1024).toFixed(2)} MiB。`);
+				}
 				console.log(`检查 ${result.articles.length} 篇文章、${diaryCount} 条随记、${learningResourceCount} 条学习资源（课程 ${learningResourceCounts.course} / 书籍 ${learningResourceCounts.book} / 文章 ${learningResourceCounts.article}，${learningResourceTags} 个标签）、${excerptCount} 条摘录、${result.resourceCount} 个本地资源：${errors} 个错误，${warnings} 条整理建议。`);
 			}
 			if (errors || (warnings && process.argv.includes("--strict"))) process.exitCode = 1;
