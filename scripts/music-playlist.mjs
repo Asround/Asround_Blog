@@ -189,6 +189,16 @@ export async function auditLocalMusic({ root, configSource } = {}) {
 				issues.push({ code: "music-field", message: `第 ${index + 1} 首（${label}）缺少非空 ${field}` });
 			}
 		}
+		// duration 为可选静态时长（秒）；出现时必须为正的有限数值，供歌单首帧直接显示时长。
+		let duration = null;
+		if (track.duration !== undefined) {
+			const value = Number(track.duration);
+			if (!Number.isFinite(value) || value <= 0) {
+				issues.push({ code: "music-duration", message: `第 ${index + 1} 首（${label}）duration 应为大于 0 的秒数，实测: ${String(track.duration)}` });
+			} else {
+				duration = value;
+			}
+		}
 		const audio = await inspectPublicFile(root, track.url, "url", index, issues, "音频");
 		const cover = await inspectPublicFile(root, track.cover, "cover", index, issues, "封面");
 		let codecs = null;
@@ -215,6 +225,7 @@ export async function auditLocalMusic({ root, configSource } = {}) {
 		tracks.push({
 			title: label,
 			url: typeof track.url === "string" ? track.url : "",
+			duration,
 			audioBytes: audio?.size ?? 0,
 			coverBytes: cover?.size ?? 0,
 			codecs,

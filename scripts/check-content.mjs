@@ -361,7 +361,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 					message: error && typeof error === "object" && typeof error.detail === "string" ? error.detail : error instanceof Error ? error.message : String(error),
 				});
 			}
-			let music = { checked: false, trackCount: 0, totalAudioBytes: 0 };
+			let music = { checked: false, trackCount: 0, totalAudioBytes: 0, tracks: [] };
 			try {
 				music = await auditLocalMusic({ root: projectRoot });
 				for (const issue of music.issues) {
@@ -378,12 +378,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 				learningResourceCount, learningResourceCounts, learningResourceTags,
 				excerptCount, resourceCount: result.resourceCount,
 				musicTrackCount: music.trackCount, musicTotalBytes: music.totalAudioBytes,
+				musicStaticDurationCount: music.tracks.filter((track) => track.duration > 0).length,
 				errors, warnings, issues,
 			}, null, 2));
 			else {
 				for (const issue of issues) console.log(`${issue.level === "error" ? "ERROR" : "WARN"} ${issue.file}:${issue.line} [${issue.code}] ${issue.message}`);
 				if (music.checked) {
-					console.log(`本地音乐歌单：${music.trackCount} 首，总音频体积 ${(music.totalAudioBytes / 1024 / 1024).toFixed(2)} MiB。`);
+					console.log(`本地音乐歌单：${music.trackCount} 首（${music.tracks.filter((track) => track.duration > 0).length} 首带静态时长），总音频体积 ${(music.totalAudioBytes / 1024 / 1024).toFixed(2)} MiB。`);
 				}
 				console.log(`检查 ${result.articles.length} 篇文章、${diaryCount} 条随记、${learningResourceCount} 条学习资源（课程 ${learningResourceCounts.course} / 书籍 ${learningResourceCounts.book} / 文章 ${learningResourceCounts.article}，${learningResourceTags} 个标签）、${excerptCount} 条摘录、${result.resourceCount} 个本地资源：${errors} 个错误，${warnings} 条整理建议。`);
 			}

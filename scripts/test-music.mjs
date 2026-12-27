@@ -12,6 +12,11 @@ import {
 	inspectM4aCodecs,
 	readMusicConfig,
 } from "./music-playlist.mjs";
+import {
+	MAX_OPEN_RANGE_CHUNK,
+	onRequest,
+	parseByteRange,
+} from "../functions/assets/music/[file].js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -175,5 +180,172 @@ test("真实 config.ts 与真实音频/封面通过校验，且字体字符包�
 		assert.ok(item.audioBytes > 0 && item.audioBytes < MAX_AUDIO_BYTES);
 		assert.equal(item.coverBytes > 0, true);
 		assert.deepEqual(item.codecs, ["mp4a"]);
+		assert.ok(item.duration > 0, `${item.title} 应带静态 duration`);
 	}
+});
+
+/* ------------------- Cloudflare Pages Function: Range 206 ------------------- */
+
+test("parseByteRange 覆盖闭区间/开放区间封顶/后缀区间/416/非法格式", () => {
+	const total = 8_014_297;
+	assert.deepEqual(parseByteRange("bytes=0-1023", total), { start: 0, end: 1023 });
+	assert.deepEqual(parseByteRange("bytes=0-", total), { start: 0, end: MAX_OPEN_RANGE_CHUNK - 1 });
+	assert.deepEqual(parseByteRange("bytes=4000000-", total), {
+		start: 4000000,
+		end: Math.min(4000000 + MAX_OPEN_RANGE_CHUNK - 1, total - 1),
+	});
+	assert.deepEqual(parseByteRange("bytes=7000000-", total), { start: 7000000, end: total - 1 });
+	assert.deepEqual(parseByteRange("bytes=-512", total), { start: total - 512, end: total - 1 });
+	assert.deepEqual(parseByteRange("bytes=-999999999", total), { start: 0, end: total - 1 });
+	assert.deepEqual(parseByteRange("bytes=0-999999999", total), { start: 0, end: total - 1 });
+	assert.equal(parseByteRange("bytes=8014297-", total), null);
+	assert.equal(parseByteRange("bytes=200-100", total), null);
+	assert.equal(parseByteRange("bytes=-0", total), null);
+	assert.equal(parseByteRange("bytes=0-1,4-5", total), null);
+	assert.equal(parseByteRange("items=0-10", total), null);
+	assert.equal(parseByteRange("", total), null);
+	assert.equal(parseByteRange(null, total), null);
+	assert.equal(parseByteRange("bytes=0-10", 0), null);
+});
+
+function makeAssetFetch(payload, { calls = [], contentType = "audio/mp4", etag = '"asset-etag"' } = {}) {
+	return async (request) => {
+		calls.push({ url: request.url, method: request.method, range: request.headers.get("range") });
+		return new Response(payload, {
+			status: 200,
+			headers: { "Content-Type": contentType, ...(etag ? { ETag: etag } : {}) },
+		});
+	};
+}
+
+const AUDIO_URL = "https://example.pages.dev/assets/music/loving-strangers.m4a";
+const PAYLOAD = Uint8Array.from({ length: 4096 }, (_, index) => index % 251);
+
+test("Function HEAD 无 Range 返回 200，带 Range 返回 206，且均无 body", async () => {
+	const calls = [];
+	const response = await onRequest({
+		request: new Request(AUDIO_URL, { method: "HEAD" }),
+		env: { ASSETS: { fetch: makeAssetFetch(PAYLOAD, { calls }) } },
+	});
+	assert.equal(response.status, 200);
+	assert.equal(response.headers.get("Accept-Ranges"), "bytes");
+	assert.equal(response.headers.get("Content-Length"), String(PAYLOAD.length));
+	assert.equal(response.headers.get("Cache-Control"), "public, max-age=2592000");
+	assert.equal(response.headers.get("Content-Type"), "audio/mp4");
+	assert.equal(response.headers.get("ETag"), '"asset-etag"');
+	assert.equal(await response.text(), "");
+	assert.equal(calls.length, 1);
+	assert.equal(calls[0].method, "GET");
+	assert.equal(calls[0].range, null);
+
+	const rangedHead = await onRequest({
+		request: new Request(AUDIO_URL, { method: "HEAD", headers: { Range: "bytes=0-10" } }),
+		env: { ASSETS: { fetch: makeAssetFetch(PAYLOAD) } },
+	});
+	assert.equal(rangedHead.status, 206);
+	assert.equal(rangedHead.headers.get("Accept-Ranges"), "bytes");
+	assert.equal(rangedHead.headers.get("Content-Range"), `bytes 0-10/${PAYLOAD.length}`);
+	assert.equal(rangedHead.headers.get("Content-Length"), "11");
+	assert.equal(rangedHead.headers.get("Cache-Control"), "public, max-age=2592000");
+	assert.equal(await rangedHead.text(), "");
+
+	const big = new Uint8Array(3 * 1024 * 1024).fill(3);
+	const openHead = await onRequest({
+		request: new Request(AUDIO_URL, { method: "HEAD", headers: { Range: "bytes=0-" } }),
+		env: { ASSETS: { fetch: makeAssetFetch(big) } },
+	});
+	assert.equal(openHead.status, 206);
+	assert.equal(openHead.headers.get("Content-Range"), `bytes 0-${MAX_OPEN_RANGE_CHUNK - 1}/${big.length}`);
+	assert.equal(openHead.headers.get("Content-Length"), String(MAX_OPEN_RANGE_CHUNK));
+	assert.equal(await openHead.text(), "");
+});
+
+test("Function 无 Range 的 GET 返回 200 整文件+Accept-Ranges", async () => {
+	const calls = [];
+	const response = await onRequest({
+		request: new Request(AUDIO_URL, { method: "GET" }),
+		env: { ASSETS: { fetch: makeAssetFetch(PAYLOAD, { calls }) } },
+	});
+	assert.equal(response.status, 200);
+	assert.equal(response.headers.get("Accept-Ranges"), "bytes");
+	assert.equal(response.headers.get("Content-Length"), String(PAYLOAD.length));
+	assert.deepEqual(new Uint8Array(await response.arrayBuffer()), PAYLOAD);
+});
+
+test("Function 带 Range 的 GET 返回 206 + Content-Range + 精确切片", async () => {
+	const response = await onRequest({
+		request: new Request(AUDIO_URL, { method: "GET", headers: { Range: "bytes=100-199" } }),
+		env: { ASSETS: { fetch: makeAssetFetch(PAYLOAD) } },
+	});
+	assert.equal(response.status, 206);
+	assert.equal(response.headers.get("Content-Range"), `bytes 100-199/${PAYLOAD.length}`);
+	assert.equal(response.headers.get("Content-Length"), "100");
+	assert.equal(response.headers.get("Accept-Ranges"), "bytes");
+	assert.equal(response.headers.get("Cache-Control"), "public, max-age=2592000");
+	assert.deepEqual(new Uint8Array(await response.arrayBuffer()), PAYLOAD.slice(100, 200));
+});
+
+test("Function 开放区间 bytes=0- 按 2 MiB 封顶，超出文件尾时取文件尾", async () => {
+	const big = new Uint8Array(3 * 1024 * 1024).fill(7);
+	const capped = await onRequest({
+		request: new Request(AUDIO_URL, { method: "GET", headers: { Range: "bytes=0-" } }),
+		env: { ASSETS: { fetch: makeAssetFetch(big) } },
+	});
+	assert.equal(capped.status, 206);
+	assert.equal(capped.headers.get("Content-Range"), `bytes 0-${MAX_OPEN_RANGE_CHUNK - 1}/${big.length}`);
+	assert.equal(capped.headers.get("Content-Length"), String(MAX_OPEN_RANGE_CHUNK));
+	assert.equal((await capped.arrayBuffer()).byteLength, MAX_OPEN_RANGE_CHUNK);
+
+	const tail = await onRequest({
+		request: new Request(AUDIO_URL, { method: "GET", headers: { Range: "bytes=2097152-" } }),
+		env: { ASSETS: { fetch: makeAssetFetch(big) } },
+	});
+	assert.equal(tail.status, 206);
+	assert.equal(tail.headers.get("Content-Range"), `bytes 2097152-${big.length - 1}/${big.length}`);
+});
+
+test("Function 越界或非法 Range 返回 416 + Content-Range: bytes */total", async () => {
+	for (const header of ["bytes=999999-", "bytes=50-10", "bytes=abc", "bytes=0-1,4-5"]) {
+		const response = await onRequest({
+			request: new Request(AUDIO_URL, { method: "GET", headers: { Range: header } }),
+			env: { ASSETS: { fetch: makeAssetFetch(PAYLOAD) } },
+		});
+		assert.equal(response.status, 416, header);
+		assert.equal(response.headers.get("Content-Range"), `bytes */${PAYLOAD.length}`);
+	}
+});
+
+test("Function 非音频/子目录/其他方法透传或拒绝", async () => {
+	const passthroughResponse = new Response("cover-bytes", { status: 200, headers: { "Content-Type": "image/webp" } });
+	let passthroughCalls = 0;
+	const env = {
+		ASSETS: {
+			fetch: async () => {
+				passthroughCalls += 1;
+				return passthroughResponse.clone();
+			},
+		},
+	};
+	for (const path of ["cover/loving-strangers.webp", "notes.txt"]) {
+		const response = await onRequest({
+			request: new Request(`https://example.pages.dev/assets/music/${path}`, { method: "GET" }),
+			env,
+		});
+		assert.equal(response.status, 200);
+		assert.equal(await response.text(), "cover-bytes");
+	}
+	assert.equal(passthroughCalls, 2);
+
+	const denied = await onRequest({
+		request: new Request(AUDIO_URL, { method: "POST" }),
+		env,
+	});
+	assert.equal(denied.status, 405);
+	assert.equal(denied.headers.get("Allow"), "GET, HEAD");
+
+	const upstreamMiss = await onRequest({
+		request: new Request("https://example.pages.dev/assets/music/missing.m4a", { method: "GET" }),
+		env: { ASSETS: { fetch: async () => new Response("Not Found", { status: 404 }) } },
+	});
+	assert.equal(upstreamMiss.status, 404);
 });
