@@ -53,55 +53,60 @@ const VALID_ITEM = `### 示例资源
 - note: 这是一句推荐语。
 `;
 
-test("真实资源文件：3 条真实条目、3Blue1Brown 双链接、空书籍分类、标签聚合与 URL 合法", async () => {
+test("真实资源文件：动态加载 resources.md 并做结构性校验（不硬编码条数/标题）", async () => {
 	const loaded = await loadLearningResources({ rootDir: ROOT });
-	assert.equal(loaded.items.length, 3);
-	assert.deepEqual(loaded.counts, { course: 1, book: 0, article: 2 });
-	assert.equal(loaded.counts.book, 0);
+	assert.ok(loaded.items.length > 0, "src/content/resources/resources.md 至少应有 1 条资源");
 
-	const course = loaded.items.find((item) => item.category === "course");
-	assert.ok(course);
-	assert.match(course.title, /线性代数/);
-	assert.match(course.title, /微积分/);
-	assert.equal(course.author, "3Blue1Brown (Grant Sanderson)");
-	assert.equal(course.links.length, 2);
-	assert.deepEqual(
-		course.links.map((link) => link.url),
-		[
-			"https://www.3blue1brown.com/topics/linear-algebra",
-			"https://www.3blue1brown.com/",
-		],
-	);
-	assert.ok(course.links.every((link) => link.label.trim().length > 0));
-	assert.ok(course.note.trim().length > 0);
-
-	const articles = loaded.items.filter((item) => item.category === "article");
-	assert.equal(articles.length, 2);
-	assert.ok(articles.some((item) => item.title.includes("按键去抖")));
-	assert.ok(articles.some((item) => item.title.includes("FIFO")));
-	assert.equal(
-		articles.find((item) => item.title.includes("按键去抖")).links[0].url,
-		"https://www.mr-wu.cn/in-depth-analysis-of-key-debouncing-technology-in-embedded-development/",
-	);
-	assert.equal(
-		articles.find((item) => item.title.includes("FIFO")).links[0].url,
-		"https://www.cnblogs.com/DoreenLiu/p/17348480.html",
-	);
+	const countedByCategory = { course: 0, book: 0, article: 0 };
+	const expectedTags = [];
+	const seenTags = new Set();
+	const ids = new Set();
+	const seenTitles = new Map();
+	const seenUrls = new Map();
 
 	for (const item of loaded.items) {
-		assert.ok(item.id.trim().length > 0);
-		assert.ok(item.tags.length > 0);
-		assert.ok(item.links.length >= 1);
+		assert.ok(["course", "book", "article"].includes(item.category), `未知分类：${item.category}`);
+		countedByCategory[item.category] += 1;
+		assert.ok(item.id.trim().length > 0, `条目 id 不能为空（${item.title}）`);
+		assert.ok(!ids.has(item.id), `条目 id 必须唯一（${item.id}）`);
+		ids.add(item.id);
+		assert.ok(item.title.trim().length > 0, "条目标题不能为空");
+		assert.ok(item.note.trim().length > 0, `条目「${item.title}」推荐语不能为空`);
+		if (item.author !== undefined) {
+			assert.ok(item.author.trim().length > 0, `条目「${item.title}」作者不应为空串`);
+		}
+
+		const titlesInCat = seenTitles.get(item.category) ?? new Set();
+		assert.ok(!titlesInCat.has(item.title), `同分类重复标题：${item.title}`);
+		titlesInCat.add(item.title);
+		seenTitles.set(item.category, titlesInCat);
+
+		assert.ok(item.links.length >= 1, `条目「${item.title}」至少需要 1 个链接`);
+		const urlsInCat = seenUrls.get(item.category) ?? new Set();
 		for (const link of item.links) {
+			assert.ok(link.label.trim().length > 0, `条目「${item.title}」链接名称不能为空`);
 			const parsed = new URL(link.url);
-			assert.ok(["http:", "https:"].includes(parsed.protocol));
+			assert.ok(["http:", "https:"].includes(parsed.protocol), `仅允许 http/https：${link.url}`);
+			assert.ok(!urlsInCat.has(link.url), `同分类重复链接：${link.url}`);
+			urlsInCat.add(link.url);
+		}
+		seenUrls.set(item.category, urlsInCat);
+
+		for (const tag of item.tags) {
+			assert.ok(tag.trim().length > 0);
+			if (!seenTags.has(tag)) {
+				seenTags.add(tag);
+				expectedTags.push(tag);
+			}
 		}
 	}
-	assert.equal(new Set(loaded.items.map((item) => item.id)).size, loaded.items.length);
 
-	for (const tag of ["数学", "可视化", "嵌入式", "硬件", "消抖", "数字电路", "FPGA", "FIFO"]) {
-		assert.ok(loaded.tags.includes(tag), `标签聚合缺少「${tag}」`);
-	}
+	assert.deepEqual(loaded.counts, countedByCategory);
+	assert.equal(
+		loaded.counts.course + loaded.counts.book + loaded.counts.article,
+		loaded.items.length,
+	);
+	assert.deepEqual(loaded.tags, expectedTags);
 	assert.equal(new Set(loaded.tags).size, loaded.tags.length);
 });
 

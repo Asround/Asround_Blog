@@ -6,6 +6,11 @@ const searchI18n = {
 	initial: i18n(I18nKey.searchModalInitial),
 	recent: i18n(I18nKey.searchRecentPosts),
 	noResults: i18n(I18nKey.searchNoResults),
+	article: i18n(I18nKey.article),
+	about: i18n(I18nKey.about),
+	devices: i18n(I18nKey.devices),
+	friends: i18n(I18nKey.friends),
+	albums: i18n(I18nKey.albums),
 };
 ---
 
@@ -57,13 +62,16 @@ const searchI18n = {
 <script>
 	import "../scripts/search-highlights";
 	import {
+		canonicalSearchKey,
 		escapeSearchHtml,
 		findSearchArticle,
 		highlightSearchText,
+		isStructuredCollectionPath,
 		matchesSearchText,
 		matchingSearchExcerpt,
 		searchResultUrl,
-		type SearchArticle,
+		type SearchEntryKind,
+		type SearchIndexItem,
 	} from "../utils/search-utils";
 
 	/* The header is re-rendered on every ClientRouter navigation, so element
@@ -74,23 +82,17 @@ const searchI18n = {
 	let caseInput: HTMLInputElement | null = null;
 	let resultsEl: HTMLElement | null = null;
 
-	interface FallbackItem extends SearchArticle {
-		title: string;
-		description: string;
-		category: string;
-		categoryRaw: string;
-		tags: string[];
-		date: string;
-		excerpt: string;
-		searchText: string;
-	}
+	type FallbackItem = SearchIndexItem;
 
 	interface ResultCard {
 		url: string;
 		title: string;
 		snippet: string;
 		badge: string;
+		meta: string;
 		tags: string[];
+		score: number;
+		order: number;
 	}
 
 	let pagefindModule: any = null;
@@ -106,6 +108,11 @@ const searchI18n = {
 		if (!/[<&]/.test(value)) return value.replace(/\s+/g, " ").trim();
 		const doc = new DOMParser().parseFromString(value, "text/html");
 		return (doc.body.textContent || "").replace(/\s+/g, " ").trim();
+	}
+
+	function parseKind(value: unknown): SearchEntryKind {
+		if (value === "excerpt" || value === "resource" || value === "diary") return value;
+		return "post";
 	}
 
 	function normalizeFallback(raw: unknown): FallbackItem[] {
@@ -124,6 +131,7 @@ const searchI18n = {
 				const excerpt = String(item.excerpt ?? "");
 				const tags = Array.isArray(item.tags) ? item.tags.map(String) : [];
 				return {
+					kind: parseKind(item.kind),
 					id: String(item.id ?? url),
 					url,
 					paths,
@@ -131,6 +139,7 @@ const searchI18n = {
 					description: String(item.description ?? ""),
 					category: String(item.category ?? ""),
 					categoryRaw: String(item.categoryRaw ?? ""),
+					meta: String(item.meta ?? ""),
 					tags,
 					date: String(item.date ?? ""),
 					excerpt,
@@ -187,31 +196,61 @@ const searchI18n = {
 		if (dialog?.open) dialog.close();
 	}
 
-	function getSearchI18n(): { initial: string; recent: string; noResults: string } {
+	function getSearchI18n(): {
+		initial: string;
+		recent: string;
+		noResults: string;
+		article: string;
+		about: string;
+		devices: string;
+		friends: string;
+		albums: string;
+	} {
 		try {
 			const parsed = JSON.parse(dialog?.dataset.i18n || "{}");
 			return {
 				initial: parsed.initial || "Type keywords to search…",
 				recent: parsed.recent || "Recent Posts",
 				noResults: parsed.noResults || 'No results found for "{query}".',
+				article: parsed.article || "ARTICLE",
+				about: parsed.about || "About",
+				devices: parsed.devices || "Devices",
+				friends: parsed.friends || "Friends",
+				albums: parsed.albums || "Albums",
 			};
 		} catch {
 			return {
 				initial: "Type keywords to search…",
 				recent: "Recent Posts",
 				noResults: 'No results found for "{query}".',
+				article: "ARTICLE",
+				about: "About",
+				devices: "Devices",
+				friends: "Friends",
+				albums: "Albums",
 			};
 		}
+	}
+
+	function staticPageBadge(url: string): string {
+		const t = getSearchI18n();
+		const path = new URL(url, "https://search.local").pathname.replace(/\/+$/, "") || "/";
+		if (path === "/about") return t.about;
+		if (path === "/devices") return t.devices;
+		if (path === "/friends") return t.friends;
+		if (path === "/albums" || path.startsWith("/albums/")) return t.albums;
+		return t.article;
 	}
 
 	function renderDefaultList() {
 		if (!resultsEl) return;
 		const t = getSearchI18n();
-		if (!fallbackIndex || fallbackIndex.length === 0) {
+		const postItems = (fallbackIndex ?? []).filter((item) => item.kind === "post");
+		if (postItems.length === 0) {
 			resultsEl.innerHTML = `<div class="search-empty">${escapeSearchHtml(t.initial)}</div>`;
 			return;
 		}
-		const items = fallbackIndex.slice(0, 7);
+		const items = postItems.slice(0, 7);
 		resultsEl.innerHTML =
 			`<div class="search-group-label font-mono">${escapeSearchHtml(t.recent)}</div>` +
 			items
@@ -219,7 +258,7 @@ const searchI18n = {
 					(it, idx) => `
 				<a href="${escapeSearchHtml(it.url)}" class="search-item" data-idx="${idx}">
 					<div class="search-item-meta font-mono">
-						<span class="ah-badge">${escapeSearchHtml(it.category || "ARTICLE")}</span>
+						<span class="ah-badge">${escapeSearchHtml(it.category || t.article)}</span>
 						<span>${escapeSearchHtml(it.date)}</span>
 					</div>
 					<div class="search-item-title">${escapeSearchHtml(it.title)}</div>
@@ -228,6 +267,36 @@ const searchI18n = {
 				)
 				.join("");
 		activeIdx = -1;
+	}
+
+	function pickBestSnippet(
+		sources: Array<string | undefined>,
+		fallback: string,
+		query: string,
+		useMatchCase: boolean,
+	): string {
+		for (const source of sources) {
+			if (!source) continue;
+			const excerpt = matchingSearchExcerpt(source, query, useMatchCase);
+			if (excerpt) return excerpt;
+		}
+		return fallback.replace(/\s+/g, " ").trim().slice(0, 200);
+	}
+
+	function scoreCard(
+		title: string,
+		meta: string,
+		snippet: string,
+		tags: string[],
+		query: string,
+		useMatchCase: boolean,
+	): number {
+		let score = 0;
+		if (matchesSearchText(title, query, useMatchCase)) score += 100;
+		if (tags.length > 0) score += 35;
+		if (meta && matchesSearchText(meta, query, useMatchCase)) score += 20;
+		if (snippet && matchesSearchText(snippet, query, useMatchCase)) score += 10;
+		return score;
 	}
 
 	async function runSearch(query: string) {
@@ -243,6 +312,7 @@ const searchI18n = {
 		await ensureEngines();
 		if (token !== searchToken) return;
 
+		const t = getSearchI18n();
 		const articles = fallbackIndex ?? [];
 		const seen = new Set<string>();
 		const cards: ResultCard[] = [];
@@ -250,32 +320,52 @@ const searchI18n = {
 		const findArticle = (url: string): FallbackItem | undefined =>
 			findSearchArticle(url, articles) as FallbackItem | undefined;
 
-		const addCard = (url: string, title: string, snippetSource: string, badge: string) => {
+		const addCard = (
+			url: string,
+			title: string,
+			snippetSources: Array<string | undefined>,
+			fallbackSnippet: string,
+			badge: string,
+			meta = "",
+			itemTags: string[] = [],
+		) => {
 			const article = findArticle(url);
 			const canonical = article?.url || url;
 			if (!canonical) return;
-			const key = canonical.replace(/\/+$/, "") || "/";
+			const key = canonicalSearchKey(canonical);
 			if (seen.has(key)) return;
 			seen.add(key);
 
-			const text = [article?.searchText, article?.description, snippetSource]
-				.filter(Boolean)
-				.join(" \n ");
-			const snippet =
-				matchingSearchExcerpt(text, q, matchCase) ||
-				snippetSource.slice(0, 260) ||
-				article?.description ||
-				article?.excerpt ||
-				"";
-			const tags = (article?.tags ?? []).filter((tag) =>
+			const resolvedTitle = title || article?.title || canonical;
+			const resolvedMeta = meta || article?.meta || "";
+			const resolvedBadge = badge || article?.category || staticPageBadge(canonical);
+			const sourceTags = itemTags.length > 0 ? itemTags : (article?.tags ?? []);
+			const matchedTags = sourceTags.filter((tag) =>
 				matchesSearchText(tag, q, matchCase),
+			);
+			const snippet = pickBestSnippet(
+				snippetSources,
+				fallbackSnippet || article?.description || article?.excerpt || "",
+				q,
+				matchCase,
+			);
+			const score = scoreCard(
+				resolvedTitle,
+				resolvedMeta,
+				snippet,
+				matchedTags,
+				q,
+				matchCase,
 			);
 			cards.push({
 				url: canonical,
-				title: title || article?.title || canonical,
+				title: resolvedTitle,
 				snippet,
-				badge: badge || article?.category || "ARTICLE",
-				tags,
+				badge: resolvedBadge,
+				meta: resolvedMeta,
+				tags: matchedTags,
+				score,
+				order: cards.length,
 			});
 		};
 
@@ -283,15 +373,19 @@ const searchI18n = {
 			try {
 				const search = await pagefindModule.search(q);
 				const dataList = await Promise.all(
-					search.results.slice(0, 20).map((r: any) => r.data()),
+					search.results.slice(0, 24).map((r: any) => r.data()),
 				);
 				if (token !== searchToken) return;
 
 				for (const data of dataList) {
 					const url = String(data.url || "");
 					if (!url) continue;
+					// Collection pages (/excerpts/, /resources/, /diary/) are indexed at
+					// item granularity in /search-index.json with exact anchors.
+					if (isStructuredCollectionPath(url)) continue;
+
 					const article = findArticle(url);
-					const title = String(data.meta?.title || article?.title || url);
+					const title = String(article?.title || data.meta?.title || url);
 					const rawContent = stripHtml(
 						[
 							String(data.content || ""),
@@ -304,34 +398,33 @@ const searchI18n = {
 					const pageExcerpt = stripHtml(String(data.excerpt || ""));
 					const haystack = [
 						title,
+						article?.meta,
 						article?.description,
-						rawContent,
 						article?.tags?.join(" "),
 						article?.searchText,
+						rawContent,
+						pageExcerpt,
 					]
 						.filter(Boolean)
 						.join(" ");
 
-					// Pagefind stems and folds case by default; enforce literal case when asked.
-					if (matchCase && !matchesSearchText(haystack, q, true)) continue;
+					// Require literal term match (with quote normalization and case toggle)
+					// so CJK character-splitting in Pagefind never emits unhighlighted noise cards.
+					if (!matchesSearchText(haystack, q, matchCase)) continue;
 
-					// Pagefind's default excerpt may centre on a differently-cased match;
-					// slice our own excerpt from the raw content in case-sensitive mode.
-					const caseExcerpt = matchCase
-						? matchingSearchExcerpt(rawContent, q, true)
-						: "";
-					const snippetSource =
-						caseExcerpt ||
-						article?.searchText ||
-						rawContent ||
-						pageExcerpt ||
-						article?.excerpt ||
-						"";
 					addCard(
 						url,
 						title,
-						snippetSource,
-						article?.category || "MATCH",
+						[
+							article?.searchText,
+							article?.description,
+							rawContent,
+							pageExcerpt,
+						],
+						article?.description || article?.excerpt || rawContent || pageExcerpt,
+						article?.category || staticPageBadge(url),
+						article?.meta || "",
+						article?.tags ?? [],
 					);
 				}
 			} catch {
@@ -344,6 +437,7 @@ const searchI18n = {
 		for (const item of articles) {
 			const haystack = [
 				item.title,
+				item.meta,
 				item.description,
 				item.category,
 				item.categoryRaw,
@@ -355,27 +449,36 @@ const searchI18n = {
 				.join(" ");
 			if (!matchesSearchText(haystack, q, matchCase)) continue;
 
-			const snippetSource =
-				item.searchText || item.excerpt || item.description || "";
-			addCard(item.url, item.title, snippetSource, item.category || "ARTICLE");
+			addCard(
+				item.url,
+				item.title,
+				[item.searchText, item.description, item.excerpt],
+				item.description || item.excerpt,
+				item.category || t.article,
+				item.meta || "",
+				item.tags,
+			);
 		}
 
 		if (token !== searchToken) return;
 
 		if (cards.length === 0) {
-			const msg = getSearchI18n().noResults.replace("{query}", q);
+			const msg = t.noResults.replace("{query}", q);
 			resultsEl.innerHTML = `<div class="search-empty">${escapeSearchHtml(msg)}</div>`;
 			activeIdx = -1;
 			return;
 		}
 
+		cards.sort((a, b) => b.score - a.score || a.order - b.order);
+
 		resultsEl.innerHTML = cards
-			.slice(0, 12)
+			.slice(0, 16)
 			.map(
 				(c, idx) => `
 			<a href="${escapeSearchHtml(searchResultUrl(c.url, q, matchCase))}" class="search-item" data-idx="${idx}">
 				<div class="search-item-meta font-mono">
 					<span class="ah-badge">${escapeSearchHtml(c.badge)}</span>
+					${c.meta ? `<span class="search-item-submeta">${highlightSearchText(c.meta, q, matchCase)}</span>` : ""}
 				</div>
 				<div class="search-item-title">${highlightSearchText(c.title, q, matchCase)}</div>
 				${c.snippet ? `<div class="search-item-desc">${highlightSearchText(c.snippet, q, matchCase)}</div>` : ""}
@@ -419,6 +522,11 @@ const searchI18n = {
 
 		if (target.closest("[data-close-search]")) {
 			event.preventDefault();
+			closeModal();
+			return;
+		}
+
+		if (target.closest("#search-modal .search-item")) {
 			closeModal();
 		}
 	}
@@ -657,6 +765,13 @@ const searchI18n = {
 		font-size: 11px;
 		color: var(--fg-label);
 		margin-bottom: 5px;
+		min-width: 0;
+	}
+	.search-item-submeta {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.search-item-title {
 		font-size: 14.5px;
@@ -676,6 +791,7 @@ const searchI18n = {
 	}
 	.search-item-desc mark,
 	.search-item-title mark,
+	.search-item-submeta mark,
 	.search-tag mark {
 		background: rgba(195, 150, 245, 0.22);
 		color: var(--primary);

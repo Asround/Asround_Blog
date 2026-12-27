@@ -24,12 +24,14 @@ import { dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { loadReadingExcerpts } from "../src/utils/excerpts-loader.ts";
+import { loadLearningResources } from "../src/utils/resources-loader.ts";
 import { readMusicConfig } from "./music-playlist.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = join(ROOT, "dist");
 const SHOTS = join(ROOT, ".prove-it-screenshots");
 const MUSIC_SHOTS = "C:/Users/Asround/AppData/Local/Temp/music-local";
+const SEARCH_FIX_SHOTS = "C:/Users/Asround/AppData/Local/Temp/search-resources-fix";
 const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const TEMP_BAD_CSS = join(ROOT, "src", "styles", "__tmp_bad_font_test.css");
 const TEMP_BAD_CSS_CONTENT = "body { font-family: Geist, Georgia, serif; }\n";
@@ -798,6 +800,219 @@ try {
 		expect("点击『关闭』后正文高亮清除", closed.marks === 0, `${closed.marks} 个残留`);
 		expect("点击『关闭』后导航条移除", closed.panel === 0, `${closed.panel} 个残留`);
 		expect("关闭后 URL 不再包含 highlight=", !closed.url.includes("highlight="), closed.url);
+
+		// --- Item 318: Full-text search across long articles, reading excerpts & learning resources ---
+		mkdirSync(SEARCH_FIX_SHOTS, { recursive: true });
+		const realResources = await loadLearningResources({ rootDir: ROOT });
+		const linalgResource = realResources.items.find((item) => item.title.includes("线性代数"));
+		must("真实 resources.md 存在标题含「线性代数」的学习资源", Boolean(linalgResource));
+
+		const openSearchAndQuery = async (query, { matchCase = false } = {}) => {
+			if (await page.evaluate(() => document.getElementById("search-modal")?.hasAttribute("open") !== true)) {
+				await page.locator("#search-open-btn").click();
+				await page.waitForSelector("#search-modal[open]", { state: "attached" });
+			}
+			const isChecked = await page.locator("#search-modal-case").isChecked();
+			if (isChecked !== matchCase) {
+				await page.locator("#search-modal-case").click();
+				await wait(120);
+			}
+			await page.locator("#search-modal-input").fill(query);
+			await wait(380);
+			return page.evaluate(() => {
+				const items = [...document.querySelectorAll("#search-modal-results .search-item")];
+				return items.map((el) => ({
+					href: el.getAttribute("href") || "",
+					badge: el.querySelector(".ah-badge")?.textContent?.trim() || "",
+					meta: el.querySelector(".search-item-submeta")?.textContent?.trim() || "",
+					title: el.querySelector(".search-item-title")?.textContent?.trim() || "",
+					titleMarks: [...el.querySelectorAll(".search-item-title mark.search-match")].map((m) => m.textContent || ""),
+					desc: el.querySelector(".search-item-desc")?.textContent?.trim() || "",
+					descMarks: [...el.querySelectorAll(".search-item-desc mark.search-match")].map((m) => m.textContent || ""),
+					allMarks: [...el.querySelectorAll("mark.search-match")].map((m) => m.textContent || ""),
+				}));
+			});
+		};
+
+		// 3a) Search「看到」: every card must have <mark>, long article《夏令营与预推免感想》must center around「看到」
+		await page.goto(`${origin}/`, { waitUntil: "load" });
+		const kandaoCards = await openSearchAndQuery("看到", { matchCase: false });
+		must("搜「看到」返回多个结果卡片", kandaoCards.length >= 2, `${kandaoCards.length} 条`);
+		expect(
+			"搜「看到」每张结果卡片均包含「看到」的 <mark> 高亮（无误匹配或无高亮开头截断卡）",
+			kandaoCards.every(
+				(card) => card.allMarks.length > 0 && card.allMarks.every((text) => text === "看到"),
+			),
+			JSON.stringify(
+				kandaoCards
+					.filter((c) => c.allMarks.length === 0)
+					.map((c) => ({ title: c.title, desc: c.desc.slice(0, 60) })),
+			),
+		);
+		const summerCampCard = kandaoCards.find((card) => card.title.includes("夏令营与预推免感想"));
+		must("搜「看到」命中长文《夏令营与预推免感想》", Boolean(summerCampCard));
+		expect(
+			"长文《夏令营与预推免感想》摘要居中截取在「看到」附近并高亮（不再停在文章开头声明）",
+			summerCampCard.descMarks.includes("看到") &&
+				!summerCampCard.desc.includes("听一位朋友说梦话"),
+			summerCampCard.desc,
+		);
+		const kandaoShot = await screenshot("06a-search-kandao.png");
+		copyFileSync(kandaoShot, join(SEARCH_FIX_SHOTS, "search-kandao.png"));
+
+		// Click into 《夏令营与预推免感想》 and verify in-article locator highlights & scrolls to 「看到」
+		await page.locator('#search-modal-results .search-item', { hasText: "夏令营与预推免感想" }).first().click();
+		await page.waitForURL((url) => url.searchParams.get("highlight") === "看到");
+		await page.waitForSelector(".article-search-navigation");
+		await page.waitForFunction(
+			() => document.querySelectorAll("#article-prose mark.article-search-match").length > 0,
+			null,
+			{ timeout: 15_000 },
+		);
+		await wait(350);
+		const summerInArticle = await page.evaluate(() => {
+			const marks = [...document.querySelectorAll("#article-prose mark.article-search-match")];
+			const current = document.querySelector("#article-prose mark.article-search-current");
+			const rect = current?.getBoundingClientRect();
+			return {
+				count: marks.length,
+				allKandao: marks.every((m) => m.textContent === "看到"),
+				scrollY: Math.round(window.scrollY),
+				inViewport: Boolean(rect && rect.top >= -40 && rect.bottom <= window.innerHeight + 40),
+			};
+		});
+		expect(
+			"点击《夏令营与预推免感想》进入长文后高亮全部「看到」并自动滚动到后半段命中位置",
+			summerInArticle.count >= 3 && summerInArticle.allKandao && summerInArticle.scrollY > 500 && summerInArticle.inViewport,
+			JSON.stringify(summerInArticle),
+		);
+
+		// 3b) Search `I'll`: matches curly-quote `I’ll` excerpt item directly (no MATCH / filter bar noise)
+		await page.goto(`${origin}/excerpts/?book=${encodeURIComponent("窥山")}`, { waitUntil: "load" });
+		await page.waitForSelector("[data-excerpt-card]:not([hidden])");
+		const illCards = await openSearchAndQuery("I'll", { matchCase: false });
+		must("搜 I'll 直接命中读书摘录条目", illCards.length >= 1, `${illCards.length} 条`);
+		const illExcerptCard = illCards.find((card) => card.href.startsWith("/excerpts/") && card.href.includes("#excerpt-"));
+		must("搜 I'll 命中带 /excerpts/#excerpt-... 锚点的独立摘录卡片", Boolean(illExcerptCard), JSON.stringify(illCards));
+		expect(
+			"搜 I'll 卡片徽标为『读书摘录』（无整页 MATCH 兜底与顶部筛选栏噪声）且高亮弯引号 I’ll",
+			illExcerptCard.badge === "读书摘录" &&
+				!illCards.some((card) => card.badge === "MATCH" || card.desc.includes("条摘录")) &&
+				illExcerptCard.descMarks.some((m) => /^i['‘’ʼ＇]ll$/i.test(m)),
+			JSON.stringify(illExcerptCard),
+		);
+		const illShot = await screenshot("06b-search-ill.png");
+		copyFileSync(illShot, join(SEARCH_FIX_SHOTS, "search-ill.png"));
+
+		// Verify case toggle still works with quote normalization: lowercase i'll + matchCase -> 0 hits; I'll + matchCase -> >=1 hit
+		const lowerCaseCards = await openSearchAndQuery("i'll", { matchCase: true });
+		expect(
+			"开启『匹配大小写』后搜小写 i'll 不误匹配大写 I’ll",
+			!lowerCaseCards.some((card) => card.href.startsWith("/excerpts/")),
+			`${lowerCaseCards.length} 条`,
+		);
+		const exactCaseCards = await openSearchAndQuery("I'll", { matchCase: true });
+		expect(
+			"开启『匹配大小写』后搜大写 I'll 仍能命中弯引号 I’ll 摘录",
+			exactCaseCards.some((card) => card.href.startsWith("/excerpts/") && card.href.includes("#excerpt-")),
+			`${exactCaseCards.length} 条`,
+		);
+
+		// Click the excerpt card while currently filtered on 《窥山》 -> must reset filter to 全部 and highlight target
+		await page.locator('#search-modal-results .search-item[href*="#excerpt-"]').first().click();
+		await page.waitForFunction(
+			() =>
+				window.location.pathname === "/excerpts/" &&
+				window.location.hash.startsWith("#excerpt-") &&
+				document.querySelectorAll("#excerpts-list mark.article-search-match").length > 0,
+			null,
+			{ timeout: 15_000 },
+		);
+		await wait(350);
+		const excerptLanded = await page.evaluate(() => {
+			const hashId = decodeURIComponent(window.location.hash.slice(1));
+			const target = document.getElementById(hashId);
+			const rect = target?.getBoundingClientRect();
+			const allPillActive = document.querySelector('[data-book-filter=""]')?.classList.contains("is-active") ?? false;
+			const marksInTarget = target
+				? [...target.querySelectorAll("mark.article-search-match")].map((m) => m.textContent || "")
+				: [];
+			return {
+				hashId,
+				found: Boolean(target),
+				visible: Boolean(target && !target.hidden),
+				hasTargetClass: Boolean(target?.classList.contains("is-search-target")),
+				allPillActive,
+				marksInTarget,
+				inViewport: Boolean(rect && rect.top < window.innerHeight && rect.bottom > 0),
+			};
+		});
+		expect(
+			"点击摘录结果从他书筛选态切回『全部』、滚到目标摘录并高亮 I’ll",
+			excerptLanded.found &&
+				excerptLanded.visible &&
+				excerptLanded.hasTargetClass &&
+				excerptLanded.allPillActive &&
+				excerptLanded.marksInTarget.some((m) => /^I['‘’ʼ＇]ll$/.test(m)) &&
+				excerptLanded.inViewport,
+			JSON.stringify(excerptLanded),
+		);
+
+		// 3c) Search「线性代数」: hits learning resource directly, highlights title & note, no filter-bar noise
+		await page.goto(`${origin}/`, { waitUntil: "load" });
+		const linalgCards = await openSearchAndQuery("线性代数", { matchCase: false });
+		must("搜「线性代数」返回结果", linalgCards.length >= 1, `${linalgCards.length} 条`);
+		const linalgCard = linalgCards.find(
+			(card) => card.href.startsWith("/resources/") && card.href.includes("#resource-"),
+		);
+		must("搜「线性代数」直接命中带 /resources/#resource-... 锚点的学习分享条目", Boolean(linalgCard), JSON.stringify(linalgCards));
+		expect(
+			`搜「线性代数」命中『${linalgResource.title}』、徽标为『学习分享』、高亮标题与简介且无顶部筛选栏噪声`,
+			linalgCard.badge === "学习分享" &&
+				linalgCard.title === linalgResource.title &&
+				linalgCard.titleMarks.includes("线性代数") &&
+				(!linalgResource.note.includes("线性代数") || linalgCard.descMarks.includes("线性代数")) &&
+				!linalgCards.some((card) => card.badge === "MATCH" || (card.href.startsWith("/resources/") && !card.href.includes("#resource-"))),
+			JSON.stringify(linalgCard),
+		);
+		const linalgShot = await screenshot("06c-search-linalg.png");
+		copyFileSync(linalgShot, join(SEARCH_FIX_SHOTS, "search-linalg.png"));
+
+		await page.locator('#search-modal-results .search-item[href*="#resource-"]').first().click();
+		await page.waitForFunction(
+			() =>
+				window.location.pathname === "/resources/" &&
+				window.location.hash.startsWith("#resource-") &&
+				document.querySelectorAll("#resources-list mark.article-search-match").length > 0,
+			null,
+			{ timeout: 15_000 },
+		);
+		await wait(350);
+		const resourceLanded = await page.evaluate(() => {
+			const hashId = decodeURIComponent(window.location.hash.slice(1));
+			const target = document.getElementById(hashId);
+			const rect = target?.getBoundingClientRect();
+			const marksInTarget = target
+				? [...target.querySelectorAll("mark.article-search-match")].map((m) => m.textContent || "")
+				: [];
+			return {
+				hashId,
+				found: Boolean(target),
+				visible: Boolean(target && !target.hidden),
+				hasTargetClass: Boolean(target?.classList.contains("is-search-target")),
+				marksInTarget,
+				inViewport: Boolean(rect && rect.top < window.innerHeight && rect.bottom > 0),
+			};
+		});
+		expect(
+			"点击学习分享结果跳至 /resources/#resource-... 并高亮目标卡片与「线性代数」",
+			resourceLanded.found &&
+				resourceLanded.visible &&
+				resourceLanded.hasTargetClass &&
+				resourceLanded.marksInTarget.includes("线性代数") &&
+				resourceLanded.inViewport,
+			JSON.stringify(resourceLanded),
+		);
 	});
 
 	/* ---------------- Check 4 — archive search & category tags ------------- */
@@ -2916,10 +3131,15 @@ try {
 
 	/* ---------------- Check 11 — Learning resources page ------------------ */
 
-	await runStep(11, "Learning resources (/resources/): navbar narrow-desktop fit, cards, filters & mobile", async () => {
+	await runStep(11, "Learning resources (/resources/): navbar narrow-desktop fit, dynamic cards, wide full-width single-column layout, filters & mobile", async () => {
 		const resShotsDir = "C:/Users/Asround/AppData/Local/Temp/site-tweaks-202612";
 		mkdirSync(resShotsDir, { recursive: true });
+		mkdirSync(SEARCH_FIX_SHOTS, { recursive: true });
 		const errorsBeforeResources = browserErrors.length;
+
+		const realResources = await loadLearningResources({ rootDir: ROOT });
+		const expectedTotal = realResources.items.length;
+		const multiLinkItem = realResources.items.find((item) => item.links.length > 1) ?? realResources.items[0];
 
 		const inspectHeaderLayout = async (label, route, width, height = 900) => {
 			await page.setViewportSize({ width, height });
@@ -2981,6 +3201,56 @@ try {
 			return metrics;
 		};
 
+		const measureResourcesLayout = async () =>
+			page.evaluate(() => {
+				const header = document.querySelector(".ah-page-header");
+				const headerStyle = header ? getComputedStyle(header) : null;
+				const headerRect = header?.getBoundingClientRect();
+				const contentLeft = headerRect
+					? headerRect.left + (Number.parseFloat(headerStyle?.paddingLeft ?? "0") || 0)
+					: 0;
+				const contentRight = headerRect
+					? headerRect.right - (Number.parseFloat(headerStyle?.paddingRight ?? "0") || 0)
+					: 0;
+				const gridContent = document.querySelector(".ah-grid-content")?.getBoundingClientRect();
+				const listRect = document.querySelector("#resources-list")?.getBoundingClientRect();
+				const cards = [...document.querySelectorAll("[data-resource-card]")].filter((el) => !el.hidden);
+				const cardRects = cards.slice(0, 4).map((card) => {
+					const rect = card.getBoundingClientRect();
+					return {
+						left: Math.round(rect.left * 10) / 10,
+						right: Math.round(rect.right * 10) / 10,
+						top: Math.round(rect.top * 10) / 10,
+						bottom: Math.round(rect.bottom * 10) / 10,
+						width: Math.round(rect.width * 10) / 10,
+						height: Math.round(rect.height * 10) / 10,
+					};
+				});
+				return {
+					viewportWidth: window.innerWidth,
+					contentLeft: Math.round(contentLeft * 10) / 10,
+					contentRight: Math.round(contentRight * 10) / 10,
+					gridRight: Math.round((gridContent?.right ?? 0) * 10) / 10,
+					listLeft: Math.round((listRect?.left ?? 0) * 10) / 10,
+					listRight: Math.round((listRect?.right ?? 0) * 10) / 10,
+					listWidth: Math.round((listRect?.width ?? 0) * 10) / 10,
+					cardRects,
+					columnCount: new Set(cardRects.map((rect) => Math.round(rect.left))).size,
+					visibleCards: cards.length,
+					overflow:
+						Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth,
+				};
+			});
+
+		const isFullWidthSingleColumn = (layout) =>
+			layout.columnCount === 1 &&
+			layout.cardRects.length >= 2 &&
+			Math.abs(layout.cardRects[0].left - layout.contentLeft) <= 2 &&
+			Math.abs(layout.cardRects[1].left - layout.cardRects[0].left) <= 1 &&
+			Math.abs(layout.cardRects[0].width - layout.listWidth) <= 2 &&
+			Math.abs(layout.cardRects[1].width - layout.listWidth) <= 2 &&
+			layout.cardRects[1].top > layout.cardRects[0].bottom;
+
 		// 1) Narrow desktop (880px & 960px) on homepage (includes layout toggle button) & /resources/
 		await inspectHeaderLayout("窄桌面 880px 首页", "/", 880, 900);
 		await inspectHeaderLayout("窄桌面 960px 首页", "/", 960, 900);
@@ -2991,13 +3261,13 @@ try {
 		// 2) Desktop 1440×900 on /resources/
 		await inspectHeaderLayout("桌面端 1440px 学习分享页", "/resources/", 1440, 900);
 
-		const initialState = await page.evaluate(() => {
+		const initialState = await page.evaluate((sampleId) => {
 			const navActive = document.querySelector('.site-header .nav-list a.nav-pill[href="/resources/"]');
 			const cards = [...document.querySelectorAll("[data-resource-card]")];
 			const visibleCards = cards.filter((card) => !card.hidden);
-			const threeBlue = cards.find((card) => (card.textContent || "").includes("3Blue1Brown"));
-			const threeBlueLinks = threeBlue
-				? [...threeBlue.querySelectorAll("a.resource-link-btn")].map((a) => ({
+			const sampleCard = cards.find((card) => card.dataset.id === sampleId);
+			const sampleLinks = sampleCard
+				? [...sampleCard.querySelectorAll("a.resource-link-btn")].map((a) => ({
 					label: (a.textContent || "").trim(),
 					href: a.getAttribute("href") || "",
 					target: a.getAttribute("target") || "",
@@ -3010,9 +3280,10 @@ try {
 				totalCards: cards.length,
 				visibleCards: visibleCards.length,
 				emptyHidden: document.getElementById("resources-empty")?.hidden ?? null,
-				threeBlueLinks,
+				sampleLinks,
+				allHaveAnchorId: cards.every((card) => (card.id || "").startsWith("resource-")),
 			};
-		});
+		}, multiLinkItem.id);
 
 		expect(
 			"顶栏「学习分享」在 /resources/ 页带 .active 高亮",
@@ -3020,23 +3291,62 @@ try {
 			JSON.stringify({ navIsActive: initialState.navIsActive, text: initialState.navActiveText }),
 		);
 		expect(
-			"初始渲染全部 3 条学习分享资源且空态隐藏",
-			initialState.totalCards === 3 && initialState.visibleCards === 3 && initialState.emptyHidden === true,
-			`total=${initialState.totalCards}, visible=${initialState.visibleCards}`,
+			`初始渲染全部 ${expectedTotal} 条学习分享资源、每条具备 #resource-... 锚点且空态隐藏`,
+			initialState.totalCards === expectedTotal &&
+				initialState.visibleCards === expectedTotal &&
+				initialState.allHaveAnchorId &&
+				initialState.emptyHidden === true,
+			`total=${initialState.totalCards}, visible=${initialState.visibleCards}, expected=${expectedTotal}`,
 		);
 		expect(
-			"3Blue1Brown 卡片含 2 个 target=_blank 且带 noopener 的外链按钮",
-			initialState.threeBlueLinks.length === 2 &&
-				initialState.threeBlueLinks.every(
+			`示例卡片『${multiLinkItem.title}』含 ${multiLinkItem.links.length} 个 target=_blank 且带 noopener 的外链按钮`,
+			initialState.sampleLinks.length === multiLinkItem.links.length &&
+				initialState.sampleLinks.every(
 					(link) => link.target === "_blank" && link.rel.split(/\s+/).includes("noopener"),
 				),
-			JSON.stringify(initialState.threeBlueLinks),
+			JSON.stringify(initialState.sampleLinks),
+		);
+
+		const resLayout1440 = await measureResourcesLayout();
+		expect(
+			"1440×900 宽屏：学习分享列表左右边界与页头内容边界齐平（偏差 ≤ 2px，无右侧留白）",
+			Math.abs(resLayout1440.listRight - resLayout1440.contentRight) <= 2 &&
+				Math.abs(resLayout1440.contentLeft - resLayout1440.listLeft) <= 2 &&
+				resLayout1440.gridRight - resLayout1440.listRight <= 40,
+			JSON.stringify({ ...resLayout1440, cardRects: undefined }),
+		);
+		expect(
+			"1440×900 宽屏：全宽单列纵向堆叠（禁止双列网格）",
+			expectedTotal < 2 || isFullWidthSingleColumn(resLayout1440),
+			JSON.stringify(resLayout1440.cardRects.slice(0, 2)),
 		);
 
 		const desktopShot = await screenshot("38-resources-desktop.png");
 		copyFileSync(desktopShot, join(resShotsDir, "issue13-resources-desktop.png"));
 
-		// 3) Category & tag interactive filters
+		// 2b) Wide Desktop 1920×1080 on /resources/
+		await page.setViewportSize({ width: 1920, height: 1080 });
+		await wait(250);
+		const resLayout1920 = await measureResourcesLayout();
+		expect(
+			"1920×1080 宽屏：学习分享列表左右边界与页头内容边界齐平（偏差 ≤ 2px，无右侧大片留白）",
+			Math.abs(resLayout1920.listRight - resLayout1920.contentRight) <= 2 &&
+				Math.abs(resLayout1920.contentLeft - resLayout1920.listLeft) <= 2 &&
+				resLayout1920.gridRight - resLayout1920.listRight <= 40,
+			JSON.stringify({ ...resLayout1920, cardRects: undefined }),
+		);
+		expect(
+			"1920×1080 宽屏：保持全宽单列纵向堆叠且 0px 横向溢出",
+			(expectedTotal < 2 || isFullWidthSingleColumn(resLayout1920)) && resLayout1920.overflow <= 0,
+			JSON.stringify(resLayout1920.cardRects.slice(0, 2)),
+		);
+		const desktop1920Shot = await screenshot("38b-resources-desktop-1920.png");
+		copyFileSync(desktop1920Shot, join(SEARCH_FIX_SHOTS, "resources-desktop-1920.png"));
+
+		await page.setViewportSize(VIEWPORT);
+		await wait(150);
+
+		// 3) Category & tag interactive filters (dynamically derived from resources.md)
 		const readVisibleState = () =>
 			page.evaluate(() => {
 				const visible = [...document.querySelectorAll("[data-resource-card]")].filter((el) => !el.hidden);
@@ -3049,48 +3359,57 @@ try {
 				};
 			});
 
-		await page.locator('[data-category-filter="course"]').click();
-		await wait(120);
-		const afterCourse = await readVisibleState();
-		expect(
-			"点击「网络课程」筛选只剩 1 条",
-			afterCourse.visibleCount === 1 && !afterCourse.emptyVisible,
-			JSON.stringify(afterCourse),
-		);
+		for (const [cat, label] of [
+			["course", "网络课程"],
+			["book", "电子书籍"],
+			["article", "博客与文章"],
+		]) {
+			const expectedCount = realResources.counts[cat];
+			await page.locator(`[data-category-filter="${cat}"]`).click();
+			await wait(120);
+			const state = await readVisibleState();
+			if (expectedCount === 0) {
+				expect(
+					`点击「${label}」展示空态提示且 0 条卡片可见`,
+					state.visibleCount === 0 && state.emptyVisible && state.emptyText.length > 0,
+					JSON.stringify(state),
+				);
+			} else {
+				expect(
+					`点击「${label}」筛选剩 ${expectedCount} 条`,
+					state.visibleCount === expectedCount && !state.emptyVisible,
+					JSON.stringify(state),
+				);
+			}
+		}
 
-		await page.locator('[data-category-filter="book"]').click();
-		await wait(120);
-		const afterBook = await readVisibleState();
-		expect(
-			"点击「电子书籍」展示空态提示且 0 条卡片可见",
-			afterBook.visibleCount === 0 && afterBook.emptyVisible && afterBook.emptyText.length > 0,
-			JSON.stringify(afterBook),
+		// Pick a category with items that has a selective tag for secondary narrowing
+		const sampleCatWithTags = ["article", "course", "book"].find(
+			(cat) => realResources.counts[cat] > 0 && realResources.items.some((item) => item.category === cat && item.tags.length > 0),
 		);
-
-		await page.locator('[data-category-filter="article"]').click();
-		await wait(120);
-		const afterArticle = await readVisibleState();
-		expect(
-			"点击「博客与文章」剩 2 条",
-			afterArticle.visibleCount === 2 && !afterArticle.emptyVisible,
-			JSON.stringify(afterArticle),
-		);
-
-		await page.locator('[data-tag-filter="FPGA"]').click();
-		await wait(120);
-		const afterTag = await readVisibleState();
-		expect(
-			"点击标签 chip「#FPGA」二次收窄为 1 条（FIFO 文章）",
-			afterTag.visibleCount === 1 && afterTag.titles[0]?.includes("FIFO"),
-			JSON.stringify(afterTag),
-		);
+		if (sampleCatWithTags) {
+			await page.locator(`[data-category-filter="${sampleCatWithTags}"]`).click();
+			await wait(120);
+			const catItems = realResources.items.filter((item) => item.category === sampleCatWithTags);
+			const sampleTag = catItems.find((item) => item.tags.length > 0).tags[0];
+			const expectedTagItems = catItems.filter((item) => item.tags.includes(sampleTag));
+			await page.locator(`[data-tag-filter="${sampleTag}"]`).click();
+			await wait(120);
+			const afterTag = await readVisibleState();
+			expect(
+				`点击标签 chip「#${sampleTag}」二次收窄为 ${expectedTagItems.length} 条`,
+				afterTag.visibleCount === expectedTagItems.length &&
+					expectedTagItems.every((item) => afterTag.titles.includes(item.title)),
+				JSON.stringify(afterTag),
+			);
+		}
 
 		await page.locator("#resources-clear-btn").click();
 		await wait(120);
 		const afterReset = await readVisibleState();
 		expect(
-			"点击「清除筛选」恢复全部 3 条资源",
-			afterReset.visibleCount === 3 && !afterReset.emptyVisible,
+			`点击「清除筛选」恢复全部 ${expectedTotal} 条资源`,
+			afterReset.visibleCount === expectedTotal && !afterReset.emptyVisible,
 			JSON.stringify(afterReset),
 		);
 
@@ -3106,12 +3425,15 @@ try {
 			visibleCards: [...document.querySelectorAll("[data-resource-card]")].filter((el) => !el.hidden).length,
 		}));
 		expect(
-			"移动端 390×844 /resources/ 渲染 3 条卡片且 0px 横向溢出",
-			mobilePageInfo.innerWidth === 390 && mobilePageInfo.visibleCards === 3 && mobilePageInfo.overflow <= 0,
+			`移动端 390×844 /resources/ 渲染 ${expectedTotal} 条卡片且 0px 横向溢出`,
+			mobilePageInfo.innerWidth === 390 &&
+				mobilePageInfo.visibleCards === expectedTotal &&
+				mobilePageInfo.overflow <= 0,
 			JSON.stringify(mobilePageInfo),
 		);
 		const mobileShot = await screenshot("39-resources-mobile.png");
 		copyFileSync(mobileShot, join(resShotsDir, "issue13-resources-mobile.png"));
+		copyFileSync(mobileShot, join(SEARCH_FIX_SHOTS, "resources-mobile-390.png"));
 
 		await page.locator("#mobile-menu-toggle").click();
 		await wait(200);

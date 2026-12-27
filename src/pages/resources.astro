@@ -56,14 +56,18 @@ const resourcesI18n = {
 						<p class="ah-page-subtitle">{i18n(I18nKey.resourcesSubtitle)}</p>
 					</div>
 
-					<div class="resources-count font-mono" aria-label={`${totalCount} ${i18n(I18nKey.resourcesCountLabel)}`}>
+					<div
+						class="resources-count font-mono"
+						aria-label={`${totalCount} ${i18n(I18nKey.resourcesCountLabel)}`}
+						data-pagefind-ignore="all"
+					>
 						<span class="resources-count-num">{totalCount}</span>
 						<span class="resources-count-label">{i18n(I18nKey.resourcesCountLabel)}</span>
 					</div>
 				</div>
 			</header>
 
-			<section class="resources-filters">
+			<section class="resources-filters" data-pagefind-ignore="all">
 				<div
 					class="resources-category-row"
 					role="group"
@@ -148,6 +152,7 @@ const resourcesI18n = {
 						items.map((item) => (
 							<article
 								class="resource-card"
+								id={`resource-${item.id}`}
 								data-resource-card
 								data-id={item.id}
 								data-category={item.category}
@@ -179,7 +184,7 @@ const resourcesI18n = {
 									)}
 
 									{item.links.length > 1 && (
-										<span class="res-links-meta font-mono">
+										<span class="res-links-meta font-mono" data-pagefind-ignore="all">
 											{i18nFormat(I18nKey.resourcesLinksCount, { count: item.links.length })}
 										</span>
 									)}
@@ -223,7 +228,7 @@ const resourcesI18n = {
 					}
 				</div>
 
-				<div class="resources-empty" id="resources-empty" hidden>
+				<div class="resources-empty" id="resources-empty" hidden data-pagefind-ignore="all">
 					<div class="resources-empty-icon" aria-hidden="true">
 						<svg
 							viewBox="0 0 24 24"
@@ -412,7 +417,28 @@ const resourcesI18n = {
 		clearBtn?.addEventListener("click", resetAll);
 		emptyResetBtn?.addEventListener("click", resetAll);
 
+		const revealHashResource = (): void => {
+			if (!root.isConnected) return;
+			const raw = window.location.hash.replace(/^#/, "");
+			if (!raw) return;
+			let target = document.getElementById(raw);
+			if (!target) {
+				try {
+					const decoded = decodeURIComponent(raw);
+					if (decoded !== raw) target = document.getElementById(decoded);
+				} catch {
+					// ignore malformed hash
+				}
+			}
+			if (target?.matches("[data-resource-card]") && target.hidden) {
+				resetAll();
+			}
+		};
+
+		window.addEventListener("hashchange", revealHashResource);
+
 		applyFilters();
+		revealHashResource();
 	}
 
 	if (document.readyState === "loading") {
@@ -601,8 +627,10 @@ const resourcesI18n = {
 		display: flex;
 		flex-direction: column;
 		gap: 16px;
-		max-width: 920px;
 		font-size: var(--reading-font-size, 16px);
+	}
+	.resources-list[hidden] {
+		display: none;
 	}
 
 	.resource-card {
@@ -614,6 +642,9 @@ const resourcesI18n = {
 		border-radius: var(--radius);
 		background: var(--card);
 		transition: border-color 0.16s ease, background-color 0.16s ease;
+	}
+	.resource-card[hidden] {
+		display: none;
 	}
 	@media (min-width: 768px) {
 		.resource-card {
@@ -765,12 +796,14 @@ const resourcesI18n = {
 		align-items: center;
 		justify-content: center;
 		gap: 14px;
-		max-width: 920px;
 		padding: 52px 24px;
 		border: 1px dashed var(--line-strong);
 		border-radius: var(--radius);
 		background: rgba(16, 15, 14, 0.72);
 		text-align: center;
+	}
+	.resources-empty[hidden] {
+		display: none;
 	}
 	.resources-empty-icon {
 		width: 46px;

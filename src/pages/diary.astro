@@ -48,7 +48,7 @@ const entries = (await loadDiaryEntries()).slice(0, 30);
 						<p class="ah-page-subtitle">{i18n(I18nKey.diarySubtitle)}</p>
 					</div>
 
-					<div class="diary-count font-mono">
+					<div class="diary-count font-mono" data-pagefind-ignore="all">
 						<span class="diary-count-num">{entries.length}</span>
 						<span class="diary-count-label">{i18n(I18nKey.diaryCount)}</span>
 					</div>
@@ -56,10 +56,10 @@ const entries = (await loadDiaryEntries()).slice(0, 30);
 			</header>
 
 			<section class="diary-body" data-diary-i18n={JSON.stringify(diaryRelativeI18n)}>
-				<div class="diary-list">
+				<div class="diary-list" id="diary-list">
 					{
 						entries.map((item, entryIndex) => (
-							<article class="diary-card">
+							<article class="diary-card" id={`diary-${item.id}`} data-diary-card>
 								<div class="diary-text ah-prose" set:html={item.contentHtml} />
 
 								{item.images.length > 0 && (
@@ -93,7 +93,7 @@ const entries = (await loadDiaryEntries()).slice(0, 30);
 										<time class="diary-date" datetime={item.date}>
 											{formatDiaryDateTime(item.date)}
 										</time>
-										<span class="diary-ago font-mono">
+										<span class="diary-ago font-mono" data-pagefind-ignore="all">
 											<svg
 												viewBox="0 0 24 24"
 												fill="none"
@@ -118,7 +118,7 @@ const entries = (await loadDiaryEntries()).slice(0, 30);
 					}
 				</div>
 
-				<p class="diary-tips">{i18n(I18nKey.diaryTips)}</p>
+				<p class="diary-tips" data-pagefind-ignore="all">{i18n(I18nKey.diaryTips)}</p>
 			</section>
 		</div>
 	</div>

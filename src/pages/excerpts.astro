@@ -26,7 +26,7 @@ const { items, books, total } = await loadReadingExcerpts();
 						<p class="ah-page-subtitle">{i18n(I18nKey.excerptsSubtitle)}</p>
 					</div>
 
-					<div class="excerpts-stats font-mono">
+					<div class="excerpts-stats font-mono" data-pagefind-ignore="all">
 						<span class="excerpts-stat">
 							<strong class="excerpts-stat-num is-primary">{total}</strong>
 							<span class="excerpts-stat-label">{i18n(I18nKey.excerptsCount)}</span>
@@ -43,7 +43,7 @@ const { items, books, total } = await loadReadingExcerpts();
 			<section class="excerpts-body" data-excerpts-root>
 				{
 					total === 0 ? (
-						<div class="excerpts-empty">
+						<div class="excerpts-empty" data-pagefind-ignore="all">
 							<svg
 								class="excerpts-empty-icon"
 								viewBox="0 0 24 24"
@@ -67,6 +67,7 @@ const { items, books, total } = await loadReadingExcerpts();
 									class="excerpts-filter-bar"
 									role="group"
 									aria-label={i18n(I18nKey.excerptsFilterAria)}
+									data-pagefind-ignore="all"
 								>
 									<button
 										type="button"
@@ -95,7 +96,7 @@ const { items, books, total } = await loadReadingExcerpts();
 								{items.map((item) => (
 									<article
 										class="excerpt-card"
-										id={item.id}
+										id={`excerpt-${item.id}`}
 										data-excerpt-card
 										data-book={item.book}
 									>
@@ -129,7 +130,7 @@ const { items, books, total } = await loadReadingExcerpts();
 												)}
 											</cite>
 
-											<div class="excerpt-actions">
+											<div class="excerpt-actions" data-pagefind-ignore="all">
 												<button
 													type="button"
 													class="excerpt-copy-btn"
@@ -177,7 +178,7 @@ const { items, books, total } = await loadReadingExcerpts();
 								))}
 							</div>
 
-							<div class="excerpts-empty" id="excerpts-filter-empty" hidden>
+							<div class="excerpts-empty" id="excerpts-filter-empty" hidden data-pagefind-ignore="all">
 								<svg
 									class="excerpts-empty-icon"
 									viewBox="0 0 24 24"
@@ -268,11 +269,40 @@ const { items, books, total } = await loadReadingExcerpts();
 		}
 	}
 
+	function findHashExcerptCard(): HTMLElement | null {
+		const raw = window.location.hash.replace(/^#/, "");
+		if (!raw) return null;
+		let el = document.getElementById(raw);
+		if (!el) {
+			try {
+				const decoded = decodeURIComponent(raw);
+				if (decoded !== raw) el = document.getElementById(decoded);
+			} catch {
+				// ignore malformed hash
+			}
+		}
+		return el?.matches("[data-excerpt-card]") ? el : null;
+	}
+
 	function syncExcerptsFromUrl(): void {
 		const root = document.querySelector<HTMLElement>("[data-excerpts-root]");
 		if (!root) return;
 		const book = new URLSearchParams(window.location.search).get("book") ?? "";
+		const targetCard = findHashExcerptCard();
+		if (targetCard && book && (targetCard.dataset.book ?? "") !== book) {
+			applyBookFilter("", true);
+			return;
+		}
 		applyBookFilter(book, false);
+	}
+
+	function syncExcerptsOnHashChange(): void {
+		const root = document.querySelector<HTMLElement>("[data-excerpts-root]");
+		if (!root) return;
+		const targetCard = findHashExcerptCard();
+		if (targetCard && targetCard.hidden) {
+			applyBookFilter("", true);
+		}
 	}
 
 	async function handleCopyButton(button: HTMLButtonElement): Promise<void> {
@@ -329,6 +359,7 @@ const { items, books, total } = await loadReadingExcerpts();
 		w.__ahExcerptsBound = true;
 		document.addEventListener("click", onDocumentClick);
 		window.addEventListener("popstate", syncExcerptsFromUrl);
+		window.addEventListener("hashchange", syncExcerptsOnHashChange);
 		document.addEventListener("astro:page-load", syncExcerptsFromUrl);
 	}
 

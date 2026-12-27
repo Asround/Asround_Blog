@@ -32,7 +32,7 @@ const allDevices = categories.flatMap(([category, items]) =>
 			</header>
 
 			<section class="devices-body">
-				<div class="filter-container" aria-label={i18n(I18nKey.deviceCategoryAria)}>
+				<div class="filter-container" aria-label={i18n(I18nKey.deviceCategoryAria)} data-pagefind-ignore="all">
 					{
 						categories.map(([brand], index) => (
 							<button

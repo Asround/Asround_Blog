@@ -35,7 +35,7 @@ const rows = chronoPosts.map((post) => {
 		dateLabel: formatDateCN(post.data.published).slice(5),
 		datetime: post.data.published.toISOString(),
 		year: post.data.published.getUTCFullYear(),
-		searchText: cleanSearchText(post.body ?? "").slice(0, 3000),
+		searchText: cleanSearchText(post.body ?? ""),
 	};
 });
 
