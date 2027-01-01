@@ -22,19 +22,19 @@
 	},
 	"dependencies": {
 		"@astrojs/check": "^0.9.12",
-		"@astrojs/markdown-remark": "^7.3.4",
+		"@astrojs/markdown-remark": "^7.4.0",
 		"@astrojs/rss": "^4.0.19",
 		"@astrojs/sitemap": "^3.7.4",
 		"@expressive-code/core": "^0.44.4",
 		"@expressive-code/plugin-collapsible-sections": "^0.44.3",
 		"@expressive-code/plugin-line-numbers": "^0.44.3",
 		"@fancyapps/ui": "6.1.10",
-		"astro": "7.4.2",
+		"astro": "7.5.4",
 		"astro-expressive-code": "^0.44.3",
 		"giscus": "1.6.0",
 		"hastscript": "^9.0.1",
 		"katex": "^0.19.1",
-		"markdown-it": "^14.3.3",
+		"markdown-it": "^14.4.1",
 		"node-html-parser": "^7.1.0",
 		"pagefind": "^1.5.2",
 		"qrcode": "1.5.4",
@@ -46,8 +46,8 @@
 		"remark-directive": "^3.0.1",
 		"remark-github-admonitions-to-directives": "^1.0.5",
 		"remark-math": "^6.0.0",
-		"sanitize-html": "^2.18.1",
-		"satori": "0.10.11",
+		"sanitize-html": "^2.19.0",
+		"satori": "0.67.2",
 		"sharp": "^0.35.5",
 		"typescript": "^5.9.3",
 		"unist-util-visit": "^5.2.0"
@@ -59,7 +59,7 @@
 		"@types/qrcode": "1.5.6",
 		"@types/sanitize-html": "^2.16.2",
 		"fontmin": "^1.1.1",
-		"playwright-core": "1.64.1"
+		"playwright-core": "1.66.1"
 	},
 	"packageManager": "pnpm@10.22.0",
 	"pnpm": {
