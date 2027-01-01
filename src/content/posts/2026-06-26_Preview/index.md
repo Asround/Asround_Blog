@@ -40,6 +40,7 @@ permalink: "Update-Preview"
    1. VIM/NVIM 学习推荐:(临时收录, 不一定添加)
       1. https://openvim.com/
       2. https://www.vimninja.com/vimtutor
+         1. free version?
       3. https://jeffbailey.us/blog/2025/06/07/learn-neovim/
          1. https://jeffbailey.us/playgrounds/neovim/?v=56746a35b327a4507b92bd1c26fb28d1&autostart=1
 

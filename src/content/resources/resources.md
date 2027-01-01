@@ -12,8 +12,8 @@
 - author: 3Blue1Brown (Grant Sanderson)
 - tags: 数学, 可视化, 线性代数
 - links:
-  - [B站 / YouTube 视频课程](https://www.3blue1brown.com/topics/linear-algebra)
-  - [官方文字教程（含交互动画）](https://www.3blue1brown.com/)
+  - [官网视频课程](https://www.3blue1brown.com/topics/linear-algebra)
+  - [B 站视频课程](https://www.bilibili.com/video/BV1Ys411k7yQ/)
 - note: 几乎没有任何复杂计算, 专注于构建几何直觉, 帮你补上大部分国内线性代数缺失的一课.
 
 ## 电子书籍
