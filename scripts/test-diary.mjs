@@ -101,15 +101,15 @@ test("时间解析：无时区按东八区，显式时区保留并归一化偏�
 	}
 });
 
-test("真实随记：12 条、自动编号 #01–#12、东八区 ISO、Markdown 链接与 12 张图片尺寸", async () => {
+test("真实随记：13 条、自动编号 #01–#13、东八区 ISO、Markdown 链接与 12 张图片尺寸", async () => {
 	const entries = await loadDiaryEntries({ rootDir: ROOT });
-	assert.equal(entries.length, 12);
+	assert.equal(entries.length, 13);
 	assert.deepEqual(
 		entries.map((entry) => entry.id),
-		[12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
+		[13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
 	);
 	assert.ok(entries.every((entry) => entry.date.endsWith("+08:00")));
-	assert.equal(entries[0].date, "2026-12-15T23:00:00+08:00");
+	assert.equal(entries[0].date, "2027-01-01T19:30:00+08:00");
 	assert.equal(entries.at(-1).date, "2026-02-08T12:30:00+08:00");
 	for (let index = 1; index < entries.length; index++) {
 		assert.ok(
@@ -126,6 +126,10 @@ test("真实随记：12 条、自动编号 #01–#12、东八区 ISO、Markdown 
 	);
 	assert.ok(!id2.contentHtml.includes("text-[var(--primary)]"));
 	assert.ok(entries.every((entry) => !entry.contentHtml.includes("<img")));
+
+	const id13 = entries.find((entry) => entry.id === 13);
+	assert.ok(id13.contentHtml.includes("新年快乐"));
+	assert.equal(id13.images.length, 0);
 
 	const id12 = entries.find((entry) => entry.id === 12);
 	assert.ok(id12.contentHtml.includes("重构了博客的视觉风格"));

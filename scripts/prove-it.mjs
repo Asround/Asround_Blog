@@ -3008,7 +3008,7 @@ try {
 
 	/* ---------------- Check 10 — Diary page -------------------------------- */
 
-	await runStep(10, "Diary: 12 entries, auto ids, East-8 time, images, Fancybox, responsive screenshots", async () => {
+	await runStep(10, "Diary: 13 entries, auto ids, East-8 time, images, Fancybox, responsive screenshots", async () => {
 		const diaryShotsDir = "C:/Users/Asround/AppData/Local/Temp/diary-refactor";
 		mkdirSync(diaryShotsDir, { recursive: true });
 		const errorsBeforeDiary = browserErrors.length;
@@ -3062,20 +3062,20 @@ try {
 			};
 		});
 
-		expect("随记页渲染 12 条随记", diaryInfo.cards === 12, `cards=${diaryInfo.cards}`);
+		expect("随记页渲染 13 条随记", diaryInfo.cards === 13, `cards=${diaryInfo.cards}`);
 		expect(
-			"自动编号最新为 #12、最早为 #01 且倒序完整",
-			diaryInfo.ids.join(",") === "#12,#11,#10,#09,#08,#07,#06,#05,#04,#03,#02,#01",
+			"自动编号最新为 #13、最早为 #01 且倒序完整",
+			diaryInfo.ids.join(",") === "#13,#12,#11,#10,#09,#08,#07,#06,#05,#04,#03,#02,#01",
 			diaryInfo.ids.join(","),
 		);
 		expect(
 			"时间统一带东八区 +08:00 偏移",
-			diaryInfo.dateTimes.length === 12 && diaryInfo.dateTimes.every((value) => value.endsWith("+08:00")),
+			diaryInfo.dateTimes.length === 13 && diaryInfo.dateTimes.every((value) => value.endsWith("+08:00")),
 			JSON.stringify(diaryInfo.dateTimes.slice(0, 2)),
 		);
 		expect(
-			"首条时间按 Asia/Shanghai 显示为 2026年12月15日 23:00",
-			diaryInfo.dates[0]?.includes("2026") && diaryInfo.dates[0]?.includes("12") && diaryInfo.dates[0]?.includes("15") && diaryInfo.dates[0]?.includes("23:00"),
+			"首条时间按 Asia/Shanghai 显示为 2027年1月1日 19:30",
+			diaryInfo.dates[0]?.includes("2027年1月1日 19:30"),
 			diaryInfo.dates[0],
 		);
 		expect(
@@ -3085,7 +3085,7 @@ try {
 		);
 		expect(
 			"相对时间已填充且非占位符",
-			diaryInfo.relative.length === 12 && diaryInfo.relative.every((value) => value && value !== "…"),
+			diaryInfo.relative.length === 13 && diaryInfo.relative.every((value) => value && value !== "…"),
 			JSON.stringify(diaryInfo.relative.slice(0, 2)),
 		);
 		expect("id 2 的 Markdown 链接渲染正确", diaryInfo.hasAnchor);
@@ -3155,8 +3155,8 @@ try {
 			cards: document.querySelectorAll(".diary-card").length,
 		}));
 		expect(
-			"移动端 390×844 渲染 12 条且 0px 横向溢出",
-			mobileInfo.innerWidth === 390 && mobileInfo.cards === 12 && mobileInfo.overflow <= 0,
+			"移动端 390×844 渲染 13 条且 0px 横向溢出",
+			mobileInfo.innerWidth === 390 && mobileInfo.cards === 13 && mobileInfo.overflow <= 0,
 			JSON.stringify(mobileInfo),
 		);
 		const mobileShot = await screenshot("36-diary-mobile.png");
