@@ -3880,6 +3880,7 @@ try {
 		);
 		const copyState = await page.evaluate(async () => {
 			const btn = document.querySelector("[data-excerpt-copy]");
+			const checkIcon = btn?.querySelector(".icon-check");
 			let clipboardText = "";
 			try {
 				clipboardText = await navigator.clipboard.readText();
@@ -3889,21 +3890,27 @@ try {
 			return {
 				state: btn?.dataset.state || "",
 				hasCopiedClass: btn?.classList.contains("is-copied") ?? false,
-				label: btn?.querySelector(".excerpt-copy-label")?.textContent?.trim() || "",
+				visibleText: btn?.textContent?.trim() || "",
+				title: btn?.getAttribute("title") || "",
+				checkVisible: checkIcon ? getComputedStyle(checkIcon).display !== "none" : false,
 				clipboardText,
 			};
 		});
 		expect(
-			"点击一键复制按钮反馈『已复制』且剪贴板写入真实 quoteText",
+			"点击纯图标复制按钮反馈『已复制』且剪贴板写入真实 quoteText",
 			copyState.state === "copied" &&
 				copyState.hasCopiedClass &&
-				copyState.label === "已复制" &&
+				copyState.visibleText === "" &&
+				copyState.title === "已复制" &&
+				copyState.checkVisible &&
 				expectedQuote.length > 0 &&
 				normalizeText(expectedQuote) === expectedQuotes[0] &&
 				copyState.clipboardText === expectedQuote,
 			JSON.stringify({
 				state: copyState.state,
-				label: copyState.label,
+				visibleText: copyState.visibleText,
+				title: copyState.title,
+				checkVisible: copyState.checkVisible,
 				matched: copyState.clipboardText === expectedQuote,
 				prefix: expectedQuote.slice(0, 48),
 			}),

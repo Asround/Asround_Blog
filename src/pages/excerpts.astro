@@ -139,13 +139,15 @@ const { items, books, total } = await loadReadingExcerpts();
 													data-copy-label={i18n(I18nKey.excerptsCopy)}
 													data-copied-label={i18n(I18nKey.excerptsCopied)}
 													data-failed-label={i18n(I18nKey.excerptsCopyFailed)}
+													data-default-aria={`${i18n(I18nKey.excerptsCopy)}：${item.book}`}
+													title={i18n(I18nKey.excerptsCopy)}
 													aria-label={`${i18n(I18nKey.excerptsCopy)}：${item.book}`}
 												>
 													<svg
 														class="icon-copy"
 														viewBox="0 0 24 24"
-														width="13"
-														height="13"
+														width="14"
+														height="14"
 														fill="none"
 														stroke="currentColor"
 														stroke-width="1.8"
@@ -159,8 +161,8 @@ const { items, books, total } = await loadReadingExcerpts();
 													<svg
 														class="icon-check"
 														viewBox="0 0 24 24"
-														width="13"
-														height="13"
+														width="14"
+														height="14"
 														fill="none"
 														stroke="currentColor"
 														stroke-width="2"
@@ -170,7 +172,6 @@ const { items, books, total } = await loadReadingExcerpts();
 													>
 														<path d="M20 6 9 17l-5-5" />
 													</svg>
-													<span class="excerpt-copy-label">{i18n(I18nKey.excerptsCopy)}</span>
 												</button>
 											</div>
 										</footer>
@@ -309,24 +310,27 @@ const { items, books, total } = await loadReadingExcerpts();
 		const quote = button.dataset.quote ?? "";
 		if (!quote) return;
 
-		const labelEl = button.querySelector<HTMLElement>(".excerpt-copy-label");
 		const defaultLabel = button.dataset.copyLabel || "Copy";
 		const copiedLabel = button.dataset.copiedLabel || "Copied";
 		const failedLabel = button.dataset.failedLabel || "Copy failed";
+		const defaultAria = button.dataset.defaultAria || defaultLabel;
 
 		const prevTimer = copyTimers.get(button);
 		if (prevTimer !== undefined) window.clearTimeout(prevTimer);
 
 		const ok = await copyTextWithFallback(quote);
+		const feedbackLabel = ok ? copiedLabel : failedLabel;
 		button.dataset.state = ok ? "copied" : "failed";
 		button.classList.toggle("is-copied", ok);
 		button.classList.toggle("is-failed", !ok);
-		if (labelEl) labelEl.textContent = ok ? copiedLabel : failedLabel;
+		button.title = feedbackLabel;
+		button.setAttribute("aria-label", feedbackLabel);
 
 		const timer = window.setTimeout(() => {
 			delete button.dataset.state;
 			button.classList.remove("is-copied", "is-failed");
-			if (labelEl) labelEl.textContent = defaultLabel;
+			button.title = defaultLabel;
+			button.setAttribute("aria-label", defaultAria);
 			copyTimers.delete(button);
 		}, 1800);
 		copyTimers.set(button, timer);
@@ -663,16 +667,15 @@ const { items, books, total } = await loadReadingExcerpts();
 	.excerpt-copy-btn {
 		display: inline-flex;
 		align-items: center;
-		gap: 6px;
-		padding: 5px 10px;
+		justify-content: center;
+		width: 30px;
+		height: 30px;
+		padding: 0;
 		border: 1px solid var(--border);
 		border-radius: 6px;
 		background: rgba(255, 255, 255, 0.025);
 		color: var(--fg-muted);
-		font-size: 12px;
-		line-height: 1.25;
 		cursor: pointer;
-		white-space: nowrap;
 		transition:
 			border-color 0.15s ease,
 			background-color 0.15s ease,
